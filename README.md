@@ -6,7 +6,8 @@
 
 <p align="center">
   <b>Give AI Agents Compositional Telepathy — Without Losing Human Oversight.</b><br/>
-  <i>Unitary Fourier-Phase Superposition • Hierarchical ISTA Resonator Factorization • Zero-Training Cross-Model Procrustes Alignment • Phase-Preserving Stego Firewall • Ready-to-Run MCP Server</i>
+  <i>Unitary Fourier-Phase Superposition • Hierarchical ISTA Resonator Factorization • Zero-Training Cross-Model Procrustes Alignment • Phase-Preserving Stego Firewall • Ready-to-Run MCP Server</i><br/><br/>
+  <a href="https://song-nguyet.github.io/holoneuralese/"><b>🚀 Launch Live Interactive Mind-Reader & Telepathy Studio (GitHub Pages)</b></a>
 </p>
 
 ---
@@ -34,7 +35,7 @@ $$\psi = \sum_{k=1}^{K} \alpha_k \, \big(R_k \circledast V_k\big), \qquad u \cir
 ## Quickstart (30 Seconds)
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/holoneuralese.git
+git clone https://github.com/song-nguyet/holoneuralese.git
 cd holoneuralese
 pip install -e ".[viz]"
 
@@ -124,7 +125,7 @@ Open [`docs/index.html`](docs/index.html) locally or enable **GitHub Pages -> De
 @software{holoneuralese2026,
   title  = {HoloNeuralese: Unitary Holographic Thought Protocol and Algebraic Mind-Reader for Multi-Agent AI},
   year   = {2026},
-  url    = {https://github.com/YOUR_USERNAME/holoneuralese}
+  url    = {https://github.com/song-nguyet/holoneuralese}
 }
 ```
 
