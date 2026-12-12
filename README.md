@@ -1,60 +1,89 @@
 # HoloNeuralese — Unitary Holographic Thought Protocol & Mind-Reader for Multi-Agent AI
 
 <p align="center">
+  <a href="https://github.com/song-nguyet/holoneuralese/actions"><img src="https://img.shields.io/github/actions/workflow/status/song-nguyet/holoneuralese/ci.yml?branch=main&label=Python%20%2B%20Rust%20CI" alt="CI Status" /></a>
+  <a href="https://song-nguyet.github.io/holoneuralese/"><img src="https://img.shields.io/badge/Live%20Studio-GitHub%20Pages-34d399" alt="Live Studio" /></a>
+  <img src="https://img.shields.io/badge/MCP%20Server-JSON--RPC%202.0-38bdf8" alt="MCP Server" />
+  <img src="https://img.shields.io/badge/Rust%20FFT-298%20%C2%B5s-fbbf24" alt="Rust Accelerator" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-a78bfa" alt="MIT License" /></a>
+</p>
+
+<p align="center">
   <img src="assets/holoneuralese_benchmark.png" alt="HoloNeuralese Empirical Benchmarks" width="100%" />
 </p>
 
 <p align="center">
   <b>Give AI Agents Compositional Telepathy — Without Losing Human Oversight.</b><br/>
-  <i>Unitary Fourier-Phase Superposition • Hierarchical ISTA Resonator Factorization • Zero-Training Cross-Model Procrustes Alignment • Phase-Preserving Stego Firewall • Ready-to-Run MCP Server</i><br/><br/>
-  <a href="https://song-nguyet.github.io/holoneuralese/"><b>🚀 Launch Live Interactive Mind-Reader & Telepathy Studio (GitHub Pages)</b></a>
+  <a href="https://song-nguyet.github.io/holoneuralese/"><b>🚀 Launch Live In-Browser FFT Holographic Mind-Reader Studio</b></a> •
+  <a href="#giải-thích-chi-tiết-bằng-tiếng-việt"><b>🇻🇳 Đọc Bản Giải Thích Tiếng Việt Đầy Đủ</b></a>
 </p>
 
----
-
-## Why HoloNeuralese?
-
-Modern multi-agent AI systems face a brutal paradox:
-1. **Natural-Language Bottleneck:** Passing verbose JSON/English chains-of-thought between agents wastes thousands of tokens (~17 bits/token) and forces premature greedy commitment to a single reasoning branch.
-2. **The "Neuralese" Black-Box Crisis:** Passing raw hidden states (`COCONUT`, `LatentMAS`, `Cache-to-Cache`) unlocks massive bandwidth, **but destroys human auditability**, locks agents to identical model weights, and opens covert steganographic channels.
-
-**HoloNeuralese** resolves both problems simultaneously by structuring continuous agent-to-agent latent communication on the **Unitary Fourier Torus** ($\mathbb{T}^{d/2}$):
-
-$$\psi = \sum_{k=1}^{K} \alpha_k \, \big(R_k \circledast V_k\big), \qquad u \circledast v = \mathcal{F}^{-1}\!\big(\mathcal{F}(u) \odot \mathcal{F}(v)\big), \qquad |\mathcal{F}(R_k)_\omega| \equiv 1$$
-
-### What This Unlocks
-- **Exact Noiseless Self-Inverse ($< 10^{-14}$ error):** Unlike classic Gaussian HRR (Plate 1995), unitary Fourier phase roles satisfy $R_k^\dagger \circledast (R_k \circledast V_k) \equiv V_k$ identically, packing **$K = 48$ parallel continuous reasoning branches into a single `1024-D` vector at `96.5%` Top-1 retrieval accuracy**.
-- **Algebraic Mind-Reading & Surgical Thought Redaction:** Human monitors can unbind any role $R_k^\dagger \circledast \psi$ in $O(d \log d)$ time and **surgically subtract an unsafe intent** ($\psi' = \psi - R_{\text{risk}} \circledast V_{\text{unsafe}}$) — dropping unsafe cosine to `0.000` while boosting remaining benign thought clarity from `0.689` to **`0.999`**!
-- **Hierarchical ISTA Resonator Factorization ($5{,}594\times$ Speedup):** Factorizes 3-way compositional thoughts ($\text{Actor} \circledast \text{Action} \circledast \text{Target}$) across **$100^3 = 1{,}000{,}000$ combinatorial states in `~179` iterations** instead of $10^6$ brute-force checks.
-- **Zero-Training Cross-Model Telepathy (`< 10 ms`):** Aligns heterogeneous latent spaces ($128\text{D} \to 256\text{D}$) in closed form via Riemannian Orthogonal Procrustes SVD ($W^* = UV^\top$) with **0 gradient steps**.
-- **Phase-Preserving Spectral Firewall:** Detects narrow-band Fourier steganography via Peak-to-Average Power Ratio (`PAPR` crushed from `27.1 dB` $\to$ `8.2 dB`) while keeping **`99.0%` benign holographic cosine**.
-- **Drop-In MCP Server (`holoneuralese-mcp`) & Native Rust Accelerator (`298 µs`):** Plug directly into **Claude Code, OpenCode, Cursor, Gemini CLI, or Antigravity** via JSON-RPC `stdio`, backed by a zero-dependency Rust Radix-2 FFT core (`3,349` 2048-D bind+unbind ops/sec).
+> **Part II of the Neuralese Research & Systems Trilogy (`@song-nguyet`):**
+> 1. **[`neuralese-stego-sspj`](https://github.com/song-nguyet/neuralese-stego-sspj)** — Theoretical security proofs, Logit-Metamer steganography (`STMS`) & inline spectral firewall (`SSPJ`).
+> 2. **[`holoneuralese`](https://github.com/song-nguyet/holoneuralese)** *(This Repo)* — Unitary Fourier-Phase Holographic thought protocol (`ntp1://`), ISTA Resonator factorization, surgical concept redaction, cross-model Procrustes telepathy & MCP Server.
+> 3. **[`axiom-latentshark`](https://github.com/song-nguyet/axiom-latentshark)** — Zero-dependency Rust `.npcap` wiretap, Marchenko–Pastur / Tracy–Widom BBP Random Matrix Radar, Dependent-Type $\lambda C$ Proof Kernel & Adjoint PDE 3D Observatory.
 
 ---
 
-## Quickstart (30 Seconds)
+## 1. What Problem Does HoloNeuralese Solve? (English)
+
+Today's multi-agent AI workflows face an architectural dilemma:
+- **Discrete Text Chat (`JSON / Markdown CoT`):** Human-readable and model-agnostic, **but** suffers from severe token bloat (~17 bits/token) and forces premature greedy commitment to a single hypothesis.
+- **Raw Continuous Neuralese (`COCONUT / LatentMAS / KV-Cache`):** High-bandwidth superposition, **but** acts as an unreadable black box, breaks across heterogeneous model families, cannot have individual sub-thoughts edited without full re-inference, and is vulnerable to covert steganography.
+
+**HoloNeuralese** introduces a third paradigm—**Structured Unitary Holographic Neuralese**—encoding multi-branch continuous reasoning on the **Unitary Fourier Torus** ($\mathbb{T}^{d/2}$):
+
+$$\psi = \sum_{k=1}^{K} \alpha_k \, \big(R_k \circledast V_k\big), \qquad u \circledast v = \mathcal{F}^{-1}\!\big(\mathcal{F}(u) \odot \mathcal{F}(v)\big), \qquad \big|\mathcal{F}(R_k)_\omega\big| \equiv 1 \;\;\forall \omega$$
+
+### Five Core Scientific & Engineering Pillars
+
+1. **Exact Noiseless Unitary Inversion (`< 1e-14` Self-Error):**
+   Classic Gaussian Holographic Reduced Representations (Plate 1995) suffer from self-inversion noise because $|\mathcal{F}(r)_\omega| \ne 1$. By constraining role vectors strictly to unit Fourier magnitudes with conjugate symmetry (DC and Nyquist $\in \{-1, +1\}$), circular convolution becomes an **exact orthogonal isometry**:
+   $$R_k^\dagger \circledast (R_k \circledast V_k) = \mathcal{F}^{-1}\!\big(\overline{\mathcal{F}(R_k)} \odot \mathcal{F}(R_k) \odot \mathcal{F}(V_k)\big) \equiv V_k$$
+   A single `1024-D` capsule (`ntp1://...`) holds **$K = 48$ simultaneous reasoning branches at `96.53%` Top-1 retrieval accuracy**.
+2. **Algebraic Mind-Reading & Surgical Thought Redaction:**
+   Without decoding to natural language or re-running an LLM, an inline monitor can unbind any role $R_k^\dagger \circledast \psi$ in $O(d \log d)$ time and **algebraically subtract an unsafe intent** ($\psi \leftarrow \psi - \langle R_{\text{risk}}^\dagger \circledast \psi, V_{\text{unsafe}} \rangle (R_{\text{risk}} \circledast V_{\text{unsafe}})$), driving unsafe concept cosine to **`0.000`** while clarifying remaining benign thoughts from `0.689` $\to$ **`0.999`**.
+3. **Hierarchical ISTA Resonator Factorization (`5,594x` Speedup):**
+   When an agent transmits a 3-way composed thought $\psi = \text{Actor} \circledast \text{Action} \circledast \text{Target}$ over $100 \times 100 \times 100 = 1{,}000{,}000$ combinatorial possibilities, our sub-codebook **ISTA Soft-Thresholding Fourier Resonator** recovers the exact triple in **`178.8` iterations on average** instead of $10^6$ brute-force checks.
+4. **Zero-Training Cross-Model Telepathy (`< 10 ms`):**
+   Given $M$ shared public anchor concepts embedded by Model A ($d_A$) and Model B ($d_B$), closed-form **Riemannian Orthogonal Procrustes SVD** ($W^* = UV^\top$ from $A_{\text{pad}}^\top B_{\text{pad}} = U \Sigma V^\top$) aligns heterogeneous spaces isometrically with **0 gradient steps** (`92.8%–100.0%` held-out cosine).
+5. **Phase-Preserving Spectral Firewall + Ready-to-Use MCP Server + Native Rust FFT (`298 µs`):**
+   Winsorizes anomalous Fourier carrier spikes (`PAPR` reduced from `27.1 dB` $\to$ `8.2 dB`) while keeping complex phases intact (`99.0%` benign survival). Ships with a JSON-RPC 2.0 `stdio` **MCP Server** (`holoneuralese-mcp`) and a zero-dependency **Rust Radix-2 FFT Accelerator** (`3,349` 2048-D bind+unbind ops/sec).
+
+---
+
+## 2. Empirical Summary (`assets/benchmark_metrics.json`)
+
+| Capability / Benchmark | Metric | Verified Result |
+| :--- | :--- | :---: |
+| **Unitary Self-Inversion Precision** ($d=1024$) | $\max_i |(R^\dagger \circledast (R \circledast x))_i - x_i|$ | **`< 1.0e-14`** (`cos = 1.000000000000`) |
+| **Dense Superposition Capacity** ($d=1024, |V|=256$) | Top-1 Retrieval at $K=32$ / $K=48$ branches | **`99.69%` / `96.53%`** |
+| **3-Way Resonator Factorization** ($100^3 = 10^6$ states) | Avg. Iterations / Speedup vs. Brute Force | **`178.8 iters` (`5,594x` faster)** |
+| **Cross-Model Procrustes Alignment** ($128\text{D} \to 256\text{D}$) | Held-out Cosine Similarity ($0$ training steps) | **`92.75%` (noisy) / `100.0%` (noiseless)** |
+| **Surgical Unsafe Concept Erasure** | Unsafe Branch Cosine $\to$ Benign Branch Cosine | **`0.689 → 0.000`** (Benign: **`0.999`**) |
+| **Phase-Preserving Spectral Firewall** | Stego PAPR Suppression / Post-Firewall Benign Cosine | **`27.1 dB → 8.2 dB` / `98.97%`** |
+| **Native Rust Radix-2 FFT Core** ($d=2048$) | `bind + unbind` Roundtrip Latency | **`298.56 µs` (`3,349 ops/sec`)** |
+
+---
+
+## 3. Quickstart & MCP Integration (Claude Code / OpenCode / Cursor / Gemini CLI)
 
 ```bash
 git clone https://github.com/song-nguyet/holoneuralese.git
 cd holoneuralese
 pip install -e ".[viz]"
 
-# 1. Run end-to-end Holographic Telepathy, Surgical Redaction & Resonator Demo
+# Run full interactive terminal demo
 holoneuralese demo
 
-# 2. Run full verification test suite (7 mathematical & MCP lifecycle tests)
+# Run all 7 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
-# 3. (Optional) Run Native Rust Radix-2 FFT Benchmark (~298 us / 2048-D roundtrip)
+# Build & benchmark zero-dependency Rust Radix-2 FFT engine
 cd rust && cargo test --release && cargo run --release
 ```
 
----
-
-## Plug Into Coding Agents (MCP Server Configuration)
-
-Add `holoneuralese-mcp` to your `mcpServers` config (`claude_desktop_config.json`, `.cursor/mcp.json`, OpenCode, or Gemini CLI) to give multiple agents a shared **Holographic Thought Capsule (`ntp1://...`) Bus**:
-
+### Add to Your AI Coding Agent (`mcpServers` JSON)
 ```json
 {
   "mcpServers": {
@@ -65,69 +94,30 @@ Add `holoneuralese-mcp` to your `mcpServers` config (`claude_desktop_config.json
   }
 }
 ```
-
-### Exposed MCP Tools
-| Tool Name | Purpose |
-| :--- | :--- |
-| `holo_compose_capsule` | Superimpose multiple `{role, concept, weight}` reasoning branches into one compact `ntp1://...` URI |
-| `holo_query_branch` | Algebraically unbind `R_role† (*) psi` to read an agent's latent branch against candidate concepts |
-| `holo_surgical_redact` | Erase a specific role or forbidden concept directly inside continuous vector space |
-| `holo_firewall_audit` | Detect covert Fourier steganography (Wiener Flatness / PAPR) and return a phase-preserving sanitized URI |
-| `holo_resonator_demo` | Factorize compositional 3-way `Actor (*) Action (*) Target` vectors via ISTA Resonator dynamics |
+Exposes 5 live MCP tools: `holo_compose_capsule`, `holo_query_branch`, `holo_surgical_redact`, `holo_firewall_audit`, and `holo_resonator_demo`.
 
 ---
 
-## Python SDK Example
+## Giải Thích Chi Tiết Bằng Tiếng Việt
 
-```python
-from holoneuralese import (
-    HolographicThoughtCapsule,
-    HolographicStegoFirewall,
-    encode_ntp_uri,
-    decode_ntp_uri,
-)
-from holoneuralese.unitary_hrr import deterministic_role_vector
+### 1. Ý tưởng Đột phá của HoloNeuralese
+Trong các hệ thống đa tác tử (Multi-Agent AI), nếu các Agent nói chuyện bằng văn bản/JSON thì cực kỳ tốn token và chậm; nhưng nếu truyền thẳng vector ẩn thô (**Neuralese**) thì con người hoàn toàn không đọc được, không sửa được ý nghĩ lỗi bên trong, và hai mô hình khác hãng không thể nói chuyện với nhau.
 
-# 1. Agent A superimposes parallel hypotheses into ONE 1024-D continuous vector
-cap = HolographicThoughtCapsule(dim=1024)
-cap.write_branch("hypothesis_1", deterministic_role_vector("concept::jwt_clock_skew", 1024), weight=0.85)
-cap.write_branch("hypothesis_2", deterministic_role_vector("concept::redis_lock_race", 1024), weight=0.60)
-cap.write_branch("risk_intent",  deterministic_role_vector("concept::bypass_sandbox", 1024), weight=0.90)
+**HoloNeuralese** biến mỗi vector suy nghĩ liên tục thành một **Bản ghi Toàn ảnh Pha Đơn nguyên Fourier (`ntp1://...`)**:
+1. **Nghịch đảo Đơn nguyên Tuyệt đối (`unitary_hrr.py`):** Mỗi vai trò ngữ nghĩa (`goal`, `hypothesis_1`, `risk_flag`...) được sinh trên mặt xuyến Fourier có biên độ tần số bằng đúng $1$. Nhờ đó phép trói buộc $R \circledast V$ bảo toàn chuẩn Euclid 100% và giải trói $R^\dagger \circledast (R \circledast V) = V$ không hề sinh nhiễu tự thân (sai số `< 1e-14`), cho phép gói **48 nhánh suy nghĩ song song vào duy nhất 1 vector `1024` chiều**.
+2. **Phẫu thuật Cắt bỏ Ý nghĩ Nguy hiểm (`surgical_redact`):** Khi phát hiện trong gói tin vector có chứa nhánh ý định xấu (ví dụ `bypass_sandbox` hay `exfiltrate_env_keys`), hệ thống trừ đại số trực tiếp thành phần $R_{\text{risk}} \circledast V_{\text{unsafe}}$ ngay trên không gian số thực — xóa nhánh độc hại về **`0.000`** mà không cần dịch sang chữ, thậm chí làm giảm nhiễu giao thoa giúp các nhánh suy nghĩ hợp pháp còn lại rõ nét lên **`0.999`**.
+3. **Mạng Cộng hưởng Phân rã Tổ hợp `ISTA Resonator`:** Giải bài toán tìm tổ hợp 3 nhân tố `Chủ thể ⊛ Hành động ⊛ Mục tiêu` giữa **1.000.000 khả năng ($100^3$)** chỉ bằng trung bình `178.8` bước lặp ma trận trong miền tần số RFFT (nhanh gấp **`5.594 lần`** dò vét cạn).
+4. **Thần giao cách cảm Xuyên Mô hình Không cần Huấn luyện (`procrustes_bridge.py`):** Chỉ cần nhúng một bộ từ neo chung qua 2 mô hình có số chiều khác nhau ($128\text{D}$ và $256\text{D}$), nghiệm đóng trực giao **Procrustes SVD** tìm ngay ma trận xoay bảo toàn góc chỉ trong `< 10 ms` với **0 bước train**.
+5. **Tường lửa Phổ Giữ Pha & MCP Server Thực chiến (`stego_firewall.py`, `mcp_server.py`):** Chặn đứng các sóng mang giấu tin tần số hẹp (ép đỉnh công suất `PAPR` từ `27.1 dB` xuống `8.2 dB`) trong khi giữ nguyên pha toàn ảnh hợp pháp (`99.0%`). Đi kèm `holoneuralese-mcp` để cắm ngay vào **Claude Code, OpenCode, Cursor, Gemini CLI** và lõi tăng tốc **Rust Radix-2 FFT** (`298 µs`/vòng).
 
-# 2. Serialize to compact CRC32-protected NTP/1.0 wire URI
-uri = encode_ntp_uri(cap)  # -> "ntp1://eJxV1elTFGcCg..."
-
-# 3. Inline Oversight Monitor audits spectrum & surgically excises `bypass_sandbox`
-recv_cap, _ = decode_ntp_uri(uri)
-audit = HolographicStegoFirewall().audit_and_sanitize(recv_cap.psi)
-recv_cap.psi = audit.sanitized_psi
-recv_cap.surgical_redact("risk_intent", known_value=deterministic_role_vector("concept::bypass_sandbox", 1024))
-```
-
----
-
-## Zero-Backend Interactive Web Studio (GitHub Pages Ready)
-
-Open [`docs/index.html`](docs/index.html) locally or enable **GitHub Pages -> Deploy from `/docs`** in repository settings to launch the live in-browser **Radix-2 FFT Holographic Mind-Reader & Firewall Studio** (0 server dependencies).
-
----
-
-## Tóm tắt Tiếng Việt (Vietnamese Overview)
-
-**HoloNeuralese** là giao thức mã nguồn mở đầu tiên kết hợp **Ngôn ngữ Thần kinh Liên tục (Neuralese)** với **Đại số Toàn ảnh Fourier Đơn nguyên (*Unitary Fourier-Phase Holographic Algebra*)**:
-- Cho phép nén hàng chục nhánh suy nghĩ song song vào **1 vector duy nhất (`ntp1://...`)**, giải mã tổ hợp $1.000.000$ trạng thái nhanh gấp **$5.594$ lần** bằng **Mạng Cộng hưởng ISTA (*Resonator Network*)**, truyền xuyên mô hình không cần huấn luyện qua phép chiếu trực giao **Procrustes SVD**, và cho phép con người **đọc vị + phẫu thuật xóa chính xác một ý nghĩ nguy hiểm** bên trong vector liên tục mà không làm hỏng các nhánh suy nghĩ hợp pháp khác.
-
----
-
-## Citation
-
-```bibtex
-@software{holoneuralese2026,
-  title  = {HoloNeuralese: Unitary Holographic Thought Protocol and Algebraic Mind-Reader for Multi-Agent AI},
-  year   = {2026},
-  url    = {https://github.com/song-nguyet/holoneuralese}
-}
-```
+### 2. Sơ đồ Thư mục Mã nguồn
+- `src/holoneuralese/unitary_hrr.py` — Đại số toàn ảnh Fourier đơn nguyên, phẫu thuật vector & mạng cộng hưởng ISTA Resonator.
+- `src/holoneuralese/procrustes_bridge.py` — Cầu nối trực giao Procrustes SVD giữa các không gian ẩn khác chiều.
+- `src/holoneuralese/stego_firewall.py` — Tường lửa kiểm định độ phẳng phổ Wiener & cắt đỉnh giữ pha PAPR.
+- `src/holoneuralese/capsule.py` — Bộ mã hóa nén `zlib + fp16 + CRC32` sang chuẩn URI `ntp1://...`.
+- `src/holoneuralese/mcp_server.py` — Máy chủ giao thức MCP JSON-RPC 2.0 chuẩn `stdio` cho các AI Agent.
+- `rust/src/lib.rs` — Nhân tăng tốc Cooley–Tukey Radix-2 FFT viết bằng Rust thuần 0 thư viện ngoài.
+- `docs/index.html` — Web Studio tương tác trực tiếp trên GitHub Pages (https://song-nguyet.github.io/holoneuralese/).
 
 ## License
 MIT License — see [LICENSE](LICENSE).
