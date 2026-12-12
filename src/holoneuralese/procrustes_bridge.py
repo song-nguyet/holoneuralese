@@ -1,0 +1,88 @@
+"""
+Zero-Training Cross-Model Neuralese Telepathy via Closed-Form Orthogonal Procrustes SVD.
+
+Given M shared anchor concepts (e.g., M = 64..256 canonical prompts) embedded by
+Model A (dimension d_A) and Model B (dimension d_B), computes an exact isometric bridge
+into a shared Unitary Holographic Bus (dimension d_bus >= max(d_A, d_B)) in milliseconds
+without gradient descent!
+"""
+
+from dataclasses import dataclass
+from typing import Optional
+import numpy as np
+
+
+def _pad_and_normalize(x: np.ndarray, d_bus: int) -> np.ndarray:
+    """Zero-pads [N, d] -> [N, d_bus] and L2-normalizes each row onto the unit hypersphere."""
+    x = np.asarray(x, dtype=np.float64)
+    if x.ndim == 1:
+        x = x[None, :]
+    n, d = x.shape
+    if d > d_bus:
+        raise ValueError(f"Input dim {d} exceeds bus dim {d_bus}")
+    norms = np.linalg.norm(x, axis=1, keepdims=True) + 1e-12
+    xn = x / norms
+    if d == d_bus:
+        return xn
+    out = np.zeros((n, d_bus), dtype=np.float64)
+    out[:, :d] = xn
+    return out
+
+
+@dataclass
+class ProcrustesHeterogeneousBridge:
+    """
+    Closed-form Riemannian Orthogonal Procrustes Aligner:
+      W* = argmin_{W^T W = I} || A_pad @ W - B_pad ||_F  =  U @ V^T
+    where A_pad^T @ B_pad = U @ Sigma @ V^T.
+    Because W* is strictly orthogonal (W*^T W* = I), inner products, angles, and L2 norms
+    are 100% preserved across heterogeneous models!
+    """
+    d_sender: int
+    d_receiver: int
+    d_bus: int
+    w_ortho: Optional[np.ndarray] = None
+    alignment_cosine: float = 0.0
+
+    @classmethod
+    def fit(cls, anchors_sender: np.ndarray, anchors_receiver: np.ndarray, d_bus: Optional[int] = None) -> "ProcrustesHeterogeneousBridge":
+        a_raw = np.asarray(anchors_sender, dtype=np.float64)
+        b_raw = np.asarray(anchors_receiver, dtype=np.float64)
+        if a_raw.shape[0] != b_raw.shape[0]:
+            raise ValueError("Sender and Receiver anchor counts must match")
+
+        d_a, d_b = a_raw.shape[1], b_raw.shape[1]
+        target_bus = d_bus if d_bus is not None else max(d_a, d_b)
+        if target_bus % 2 != 0:
+            target_bus += 1
+
+        a_pad = _pad_and_normalize(a_raw, target_bus)
+        b_pad = _pad_and_normalize(b_raw, target_bus)
+
+        cross_cov = a_pad.T @ b_pad  # [d_bus, d_bus]
+        u, _, vt = np.linalg.svd(cross_cov, full_matrices=True)
+        w_opt = u @ vt
+
+        aligned = a_pad @ w_opt
+        cos_mean = float(np.mean(np.sum(aligned * b_pad, axis=1)))
+        return cls(
+            d_sender=d_a,
+            d_receiver=d_b,
+            d_bus=target_bus,
+            w_ortho=w_opt,
+            alignment_cosine=cos_mean,
+        )
+
+    def sender_to_bus(self, h_sender: np.ndarray) -> np.ndarray:
+        """Maps sender hidden state(s) [..., d_sender] onto the aligned shared bus [..., d_bus]."""
+        single = (h_sender.ndim == 1)
+        a_pad = _pad_and_normalize(h_sender, self.d_bus)
+        bus = a_pad @ self.w_ortho
+        return bus[0] if single else bus
+
+    def bus_to_receiver(self, h_bus: np.ndarray) -> np.ndarray:
+        """Projects shared bus vector(s) [..., d_bus] back into receiver coordinates [..., d_receiver]."""
+        single = (h_bus.ndim == 1)
+        b = np.atleast_2d(np.asarray(h_bus, dtype=np.float64))[:, : self.d_receiver]
+        b = b / (np.linalg.norm(b, axis=1, keepdims=True) + 1e-12)
+        return b[0] if single else b

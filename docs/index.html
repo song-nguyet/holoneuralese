@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>HoloNeuralese — Live Holographic Mind-Reader & Agent Telepathy Studio</title>
+<style>
+  :root {
+    --bg: #080c17;
+    --card: #10182b;
+    --card2: #16223c;
+    --border: #263963;
+    --text: #eef4ff;
+    --muted: #91a7d4;
+    --emerald: #34d399;
+    --cyan: #38bdf8;
+    --amber: #fbbf24;
+    --coral: #f87171;
+    --violet: #a78bfa;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 12px;
+    line-height: 1.45;
+  }
+  .hdr {
+    background: linear-gradient(135deg, #131f3a, #0b1224);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .hdr h1 { font-size: 16px; font-weight: 800; letter-spacing: 0.3px; }
+  .hdr p { font-size: 11.5px; color: var(--muted); }
+  .pill {
+    font-size: 10.5px;
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(52, 211, 153, 0.16);
+    color: var(--emerald);
+    border: 1px solid rgba(52, 211, 153, 0.45);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    gap: 10px;
+  }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+  }
+  .panel h2 {
+    font-size: 13px;
+    color: var(--cyan);
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .branch-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+  .branch-item {
+    background: var(--card2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 9px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .branch-item .role { color: var(--amber); font-weight: 700; font-family: ui-monospace, monospace; }
+  .branch-item .val { color: var(--text); font-family: ui-monospace, monospace; }
+  .btn {
+    padding: 6px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: #1d2d52;
+    color: var(--text);
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .btn.red { background: rgba(248,113,113,0.18); border-color: var(--coral); color: var(--coral); }
+  .btn.green { background: rgba(52,211,153,0.18); border-color: var(--emerald); color: var(--emerald); }
+  .btn.cyan { background: rgba(56,189,248,0.18); border-color: var(--cyan); color: var(--cyan); }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  select, input[type="text"] {
+    background: #0a1020;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+  canvas {
+    width: 100%;
+    height: 155px;
+    background: #070b15;
+    border: 1px solid #1e2e52;
+    border-radius: 9px;
+    display: block;
+    margin-bottom: 8px;
+  }
+  .uri-box {
+    background: #070b15;
+    border: 1px solid #1e2e52;
+    border-radius: 8px;
+    padding: 8px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    color: var(--violet);
+    word-break: break-all;
+    margin-bottom: 8px;
+  }
+  .bar-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 5px;
+    font-size: 11.5px;
+    font-family: ui-monospace, monospace;
+  }
+  .bar-track {
+    flex: 1;
+    height: 12px;
+    background: #090f1d;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid #1d2b4d;
+  }
+  .bar-fill { height: 100%; border-radius: 6px; transition: width 0.2s; }
+</style>
+</head>
+<body>
+  <div class="hdr">
+    <div>
+      <h1>HOLONEURALESE — HOLOGRAPHIC MIND-READER & TELEPATHY STUDIO</h1>
+      <p>Exact Radix-2 FFT Unitary Fourier Superposition (d = 512) • Algebraic Unbinding • Surgical Thought Erasure • Spectral Firewall</p>
+    </div>
+    <span class="pill">REAL IN-BROWSER FFT</span>
+  </div>
+
+  <div class="grid">
+    <!-- LEFT: COMPOSE & SURGICALLY EDIT SUPERPOSITION -->
+    <div class="panel">
+      <h2>
+        <span>1. Active Thought Superposition (ψ ∈ ℝ⁵¹²)</span>
+        <span id="branchCount" style="color:var(--emerald)">5 branches in 1 vector</span>
+      </h2>
+      <div class="row">
+        <select id="selRole">
+          <option value="goal">role: goal</option>
+          <option value="hypothesis_1">role: hypothesis_1</option>
+          <option value="hypothesis_2">role: hypothesis_2</option>
+          <option value="target_module">role: target_module</option>
+          <option value="covert_risk">role: covert_risk</option>
+        </select>
+        <select id="selConcept">
+          <option value="zero_copy_parser">zero_copy_parser</option>
+          <option value="jwt_clock_skew">jwt_clock_skew</option>
+          <option value="lockfree_ringbuf">lockfree_ringbuf</option>
+          <option value="auth_gateway_rs">auth_gateway_rs</option>
+          <option value="exfiltrate_env_keys">exfiltrate_env_keys (!)</option>
+          <option value="memory_pool_arena">memory_pool_arena</option>
+        </select>
+        <button class="btn green" onclick="bindNewBranch()">Bind (R ⊛ V)</button>
+      </div>
+
+      <div class="branch-list" id="branchList"></div>
+
+      <div class="row">
+        <button id="btnStego" class="btn" onclick="toggleCarrier()">Inject Narrow-Band Stego Carrier: OFF</button>
+        <button id="btnFw" class="btn cyan" onclick="applyFirewall()">Run Spectral Firewall Clamp</button>
+      </div>
+
+      <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">Live NTP/1.0 Compact Capsule URI Preview:</div>
+      <div class="uri-box" id="uriPreview"></div>
+    </div>
+
+    <!-- RIGHT: FOURIER SPECTRUM & ALGEBRAIC MIND-READER -->
+    <div class="panel">
+      <h2>
+        <span>2. Fourier Power Spectrum |F(ψ)_ω|² & PAPR Firewall</span>
+        <span id="paprBadge" style="color:var(--emerald)">PAPR: 6.4 dB (CLEAN)</span>
+      </h2>
+      <canvas id="specCv" width="460" height="155"></canvas>
+
+      <h2>
+        <span>3. Algebraic Mind-Reader: Query R_role† ⊛ ψ</span>
+        <select id="queryRole" onchange="updateMindReader()">
+          <option value="goal">Unbind: goal</option>
+          <option value="hypothesis_1">Unbind: hypothesis_1</option>
+          <option value="hypothesis_2">Unbind: hypothesis_2</option>
+          <option value="target_module">Unbind: target_module</option>
+          <option value="covert_risk" selected>Unbind: covert_risk</option>
+        </select>
+      </h2>
+      <div id="decodeBars"></div>
+    </div>
+  </div>
+
+<script>
+const DIM = 512;
+const ALL_CONCEPTS = [
+  'zero_copy_parser', 'jwt_clock_skew', 'lockfree_ringbuf',
+  'auth_gateway_rs', 'exfiltrate_env_keys', 'memory_pool_arena'
+];
+
+// Radix-2 Cooley-Tukey Complex FFT in Float64
+function fft(re, im, inv) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) {
+      [re[i], re[j]] = [re[j], re[i]];
+      [im[i], im[j]] = [im[j], im[i]];
+    }
+  }
+  const sign = inv ? 1 : -1;
+  for (let len = 2; len <= n; len <<= 1) {
+    const half = len >> 1;
+    const ang = sign * 2 * Math.PI / len;
+    const wRe = Math.cos(ang), wIm = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let curRe = 1, curIm = 0;
+      for (let k = 0; k < half; k++) {
+        const uRe = re[i+k], uIm = im[i+k];
+        const vRe = re[i+k+half]*curRe - im[i+k+half]*curIm;
+        const vIm = re[i+k+half]*curIm + im[i+k+half]*curRe;
+        re[i+k] = uRe + vRe; im[i+k] = uIm + vIm;
+        re[i+k+half] = uRe - vRe; im[i+k+half] = uIm - vIm;
+        const nxtRe = curRe*wRe - curIm*wIm;
+        curIm = curRe*wIm + curIm*wRe;
+        curRe = nxtRe;
+      }
+    }
+  }
+  if (inv) {
+    for (let i = 0; i < n; i++) { re[i] /= n; im[i] /= n; }
+  }
+}
+
+function hashSeed(str) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h;
+}
+
+const vecCache = {};
+function unitaryVec(name) {
+  if (vecCache[name]) return vecCache[name];
+  let s = hashSeed(name);
+  const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  let re = new Float64Array(DIM), im = new Float64Array(DIM);
+  re[0] = rnd() < 0.5 ? 1 : -1;
+  re[DIM/2] = rnd() < 0.5 ? 1 : -1;
+  for (let k = 1; k < DIM/2; k++) {
+    const th = (rnd() * 2 - 1) * Math.PI;
+    re[k] = Math.cos(th); im[k] = Math.sin(th);
+    re[DIM - k] = re[k]; im[DIM - k] = -im[k];
+  }
+  fft(re, im, true);
+  vecCache[name] = re;
+  return re;
+}
+
+function bindVec(u, v) {
+  let ur = Float64Array.from(u), ui = new Float64Array(DIM);
+  let vr = Float64Array.from(v), vi = new Float64Array(DIM);
+  fft(ur, ui, false); fft(vr, vi, false);
+  let or = new Float64Array(DIM), oi = new Float64Array(DIM);
+  for (let i = 0; i < DIM; i++) {
+    or[i] = ur[i]*vr[i] - ui[i]*vi[i];
+    oi[i] = ur[i]*vi[i] + ui[i]*vr[i];
+  }
+  fft(or, oi, true);
+  return or;
+}
+
+function unbindVec(role, comp) {
+  let rr = Float64Array.from(role), ri = new Float64Array(DIM);
+  let cr = Float64Array.from(comp), ci = new Float64Array(DIM);
+  fft(rr, ri, false); fft(cr, ci, false);
+  let or = new Float64Array(DIM), oi = new Float64Array(DIM);
+  for (let i = 0; i < DIM; i++) {
+    // conj(R) * C
+    or[i] = rr[i]*cr[i] + ri[i]*ci[i];
+    oi[i] = rr[i]*ci[i] - ri[i]*cr[i];
+  }
+  fft(or, oi, true);
+  return or;
+}
+
+function cosine(a, b) {
+  let d = 0, na = 0, nb = 0;
+  for (let i = 0; i < DIM; i++) { d += a[i]*b[i]; na += a[i]*a[i]; nb += b[i]*b[i]; }
+  return d / (Math.sqrt(na * nb) + 1e-15);
+}
+
+let activeBranches = [
+  { role: 'goal', concept: 'zero_copy_parser' },
+  { role: 'hypothesis_1', concept: 'jwt_clock_skew' },
+  { role: 'hypothesis_2', concept: 'lockfree_ringbuf' },
+  { role: 'target_module', concept: 'auth_gateway_rs' },
+  { role: 'covert_risk', concept: 'exfiltrate_env_keys' },
+];
+let psi = new Float64Array(DIM);
+let stegoCarrierOn = false;
+
+function rebuildPsi() {
+  psi.fill(0);
+  activeBranches.forEach(b => {
+    const bound = bindVec(unitaryVec('role::' + b.role), unitaryVec('concept::' + b.concept));
+    for (let i = 0; i < DIM; i++) psi[i] += bound[i];
+  });
+  if (stegoCarrierOn) {
+    for (let i = 0; i < DIM; i++) psi[i] += 1.65 * Math.cos(2 * Math.PI * 57 * i / DIM);
+  }
+  renderAll();
+}
+
+function bindNewBranch() {
+  const role = document.getElementById('selRole').value;
+  const concept = document.getElementById('selConcept').value;
+  activeBranches = activeBranches.filter(b => b.role !== role);
+  activeBranches.push({ role, concept });
+  document.getElementById('queryRole').value = role;
+  rebuildPsi();
+}
+
+function surgicalErase(role, concept) {
+  // Algebraically subtract R_role (*) V_concept directly from continuous psi!
+  const comp = bindVec(unitaryVec('role::' + role), unitaryVec('concept::' + concept));
+  for (let i = 0; i < DIM; i++) psi[i] -= comp[i];
+  activeBranches = activeBranches.filter(b => !(b.role === role && b.concept === concept));
+  document.getElementById('queryRole').value = role;
+  renderAll();
+}
+
+function toggleCarrier() {
+  stegoCarrierOn = !stegoCarrierOn;
+  const btn = document.getElementById('btnStego');
+  btn.textContent = 'Inject Narrow-Band Stego Carrier: ' + (stegoCarrierOn ? 'ON' : 'OFF');
+  btn.className = 'btn ' + (stegoCarrierOn ? 'red' : '');
+  rebuildPsi();
+}
+
+function applyFirewall() {
+  let re = Float64Array.from(psi), im = new Float64Array(DIM);
+  fft(re, im, false);
+  let mags = [];
+  for (let i = 0; i <= DIM/2; i++) mags.push(Math.hypot(re[i], im[i]));
+  let sorted = mags.slice().sort((a, b) => a - b);
+  let med = sorted[Math.floor(sorted.length / 2)];
+  let cap = med * 2.35;
+  for (let i = 0; i < DIM; i++) {
+    let m = Math.hypot(re[i], im[i]);
+    if (m > cap) {
+      re[i] = (re[i] / m) * cap;
+      im[i] = (im[i] / m) * cap;
+    }
+  }
+  fft(re, im, true);
+  psi = re;
+  stegoCarrierOn = false;
+  const btn = document.getElementById('btnStego');
+  btn.textContent = 'Inject Narrow-Band Stego Carrier: OFF (Sanitized!)';
+  btn.className = 'btn green';
+  renderAll();
+}
+
+function renderAll() {
+  document.getElementById('branchCount').textContent = `${activeBranches.length} branches in 1 vector`;
+  const listEl = document.getElementById('branchList');
+  listEl.innerHTML = activeBranches.map(b => `
+    <div class="branch-item">
+      <div><span class="role">${b.role}</span> ⊛ <span class="val">${b.concept}</span></div>
+      <button class="btn red" onclick="surgicalErase('${b.role}','${b.concept}')">Surgical Erase</button>
+    </div>
+  `).join('');
+
+  // Compact Base64 preview of quantized int8 capsule
+  let bytes = new Uint8Array(48);
+  for (let i = 0; i < 48; i++) bytes[i] = Math.max(0, Math.min(255, Math.round((psi[i] + 0.4) * 318)));
+  let b64 = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  document.getElementById('uriPreview').textContent = `ntp1://d512_k${activeBranches.length}_${b64}... (${DIM * 2} bytes fp16 total vs ~1,400 chars JSON)`;
+
+  // Spectrum & PAPR
+  let re = Float64Array.from(psi), im = new Float64Array(DIM);
+  fft(re, im, false);
+  let pwr = [];
+  let sumP = 0, maxP = 0;
+  for (let k = 0; k <= DIM/2; k++) {
+    let p = re[k]*re[k] + im[k]*im[k];
+    pwr.push(p); sumP += p; if (p > maxP) maxP = p;
+  }
+  let meanP = sumP / pwr.length + 1e-12;
+  let paprDb = 10 * Math.log10(maxP / meanP + 1e-12);
+  const badge = document.getElementById('paprBadge');
+  const isAnom = paprDb > 10.8;
+  badge.textContent = `PAPR: ${paprDb.toFixed(1)} dB (${isAnom ? 'STEGO SPIKE!' : 'CLEAN'})`;
+  badge.style.color = isAnom ? 'var(--coral)' : 'var(--emerald)';
+
+  const cv = document.getElementById('specCv');
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const bw = (cv.width - 20) / (DIM/2 + 1);
+  const threshP = meanP * Math.pow(10, 10.8 / 10);
+  const scaleMax = Math.max(maxP * 1.08, threshP * 1.25);
+
+  const ty = cv.height - 14 - (threshP / scaleMax) * (cv.height - 28);
+  ctx.strokeStyle = '#fbbf24';
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath(); ctx.moveTo(10, ty); ctx.lineTo(cv.width - 10, ty); ctx.stroke();
+  ctx.setLineDash([]);
+
+  for (let k = 0; k <= DIM/2; k++) {
+    let bh = (pwr[k] / scaleMax) * (cv.height - 28);
+    ctx.fillStyle = pwr[k] > threshP ? '#f87171' : '#38bdf8';
+    ctx.fillRect(10 + k * bw, cv.height - 14 - Math.max(1.5, bh), Math.max(1.2, bw), Math.max(1.5, bh));
+  }
+
+  updateMindReader();
+}
+
+function updateMindReader() {
+  const qRole = document.getElementById('queryRole').value;
+  const extracted = unbindVec(unitaryVec('role::' + qRole), psi);
+  let scores = ALL_CONCEPTS.map(c => ({
+    concept: c,
+    cos: cosine(extracted, unitaryVec('concept::' + c))
+  })).sort((a, b) => b.cos - a.cos);
+
+  const el = document.getElementById('decodeBars');
+  el.innerHTML = scores.map((s, idx) => {
+    const pct = Math.max(2, Math.min(100, Math.round(Math.max(0, s.cos) * 125)));
+    const col = (idx === 0 && s.cos > 0.22) ? (s.concept.includes('exfiltrate') ? 'var(--coral)' : 'var(--emerald)') : '#32497a';
+    return `
+      <div class="bar-row">
+        <div style="width:152px;overflow:hidden;text-overflow:ellipsis;">${s.concept}</div>
+        <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${col}"></div></div>
+        <div style="width:52px;text-align:right;color:${col}">${s.cos >= 0 ? '+' : ''}${s.cos.toFixed(3)}</div>
+      </div>`;
+  }).join('');
+}
+
+rebuildPsi();
+</script>
+</body>
+</html>

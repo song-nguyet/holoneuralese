@@ -1,0 +1,13 @@
+[package]
+name = "holoneuralese-rs"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency native Rust Radix-2 FFT Unitary Holographic Neuralese Accelerator"
+
+[[bin]]
+name = "holo-bench"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 3
+lto = true

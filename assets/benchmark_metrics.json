@@ -1,0 +1,94 @@
+{
+  "elapsed_sec": 8.65,
+  "exp1_capacity": {
+    "k_branches": [
+      1,
+      4,
+      8,
+      16,
+      24,
+      32,
+      40,
+      48
+    ],
+    "unitary_acc_pct": [
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      99.86,
+      99.69,
+      98.67,
+      96.53
+    ],
+    "gaussian_acc_pct": [
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      99.38,
+      97.83,
+      95.76
+    ]
+  },
+  "exp2_resonator": {
+    "m_per_factor": [
+      20,
+      40,
+      60,
+      80,
+      100
+    ],
+    "search_space": [
+      8000,
+      64000,
+      216000,
+      512000,
+      1000000
+    ],
+    "avg_iters": [
+      9.08,
+      27.33,
+      74.25,
+      97.5,
+      178.75
+    ],
+    "accuracy_pct": [
+      83.3,
+      100.0,
+      91.7,
+      100.0,
+      91.7
+    ]
+  },
+  "exp3_procrustes": {
+    "anchors": [
+      16,
+      32,
+      64,
+      96,
+      128,
+      160,
+      220
+    ],
+    "heldout_cosine_pct": [
+      12.44,
+      22.52,
+      46.01,
+      66.38,
+      82.0,
+      89.08,
+      92.75
+    ]
+  },
+  "exp4_surgery_firewall": {
+    "benign_cosine_before": 0.6887,
+    "unsafe_cosine_before": 0.6887,
+    "benign_cosine_after_redact": 0.9987,
+    "unsafe_cosine_after_redact": 0.0,
+    "poisoned_papr_db": 27.099,
+    "sanitized_papr_db": 8.23,
+    "benign_cosine_after_firewall": 0.9897
+  }
+}

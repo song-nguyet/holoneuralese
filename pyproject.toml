@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "holoneuralese"
+version = "0.1.0"
+description = "Unitary Holographic Neuralese Protocol: Compositional Continuous Thought Superposition, Resonator Factorization, Cross-Model Procrustes Telepathy, Stego-Safe Firewall & MCP Server"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+keywords = [
+    "neuralese",
+    "latent-reasoning",
+    "hyperdimensional-computing",
+    "holographic-reduced-representations",
+    "resonator-networks",
+    "multi-agent-systems",
+    "mechanistic-interpretability",
+    "mcp-server",
+]
+dependencies = [
+    "numpy>=1.26.0",
+]
+
+[project.optional-dependencies]
+viz = ["pillow>=10.0.0"]
+torch = ["torch>=2.2.0", "transformers>=4.45.0"]
+
+[project.scripts]
+holoneuralese = "holoneuralese.cli:main"
+holoneuralese-mcp = "holoneuralese.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
