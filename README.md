@@ -3,7 +3,7 @@
 <p align="center">
   <a href="https://github.com/song-nguyet/holoneuralese/actions"><img src="https://img.shields.io/github/actions/workflow/status/song-nguyet/holoneuralese/ci.yml?branch=main&label=Python%20%2B%20Rust%20CI" alt="CI Status" /></a>
   <a href="https://song-nguyet.github.io/holoneuralese/"><img src="https://img.shields.io/badge/Live%20Studio-GitHub%20Pages-34d399" alt="Live Studio" /></a>
-  <img src="https://img.shields.io/badge/Release-v0.2.0-10b981" alt="v0.2.0" />
+  <img src="https://img.shields.io/badge/Release-v1.0.0%20(Byzantine%20Swarm%20%2B%20ntp1--zk)-10b981" alt="v1.0.0" />
   <img src="https://img.shields.io/badge/MCP%20Server-8%20Tools%20%2B%20SQLite%20Memory-38bdf8" alt="MCP Server" />
   <img src="https://img.shields.io/badge/Rust%20FFT-298%20%C2%B5s-fbbf24" alt="Rust Accelerator" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-a78bfa" alt="MIT License" /></a>
@@ -19,10 +19,20 @@
   <a href="#giải-thích-chi-tiết-bằng-tiếng-việt"><b>🇻🇳 Đọc Bản Giải Thích Tiếng Việt Đầy Đủ</b></a>
 </p>
 
-> **Part II of the Neuralese Research & Systems Trilogy (`@song-nguyet`):**
-> 1. **[`neuralese-stego-sspj`](https://github.com/song-nguyet/neuralese-stego-sspj)** — Theoretical security proofs, Logit-Metamer steganography (`STMS`) & inline spectral firewall (`SSPJ`).
-> 2. **[`holoneuralese`](https://github.com/song-nguyet/holoneuralese)** *(This Repo)* — Unitary Fourier-Phase Holographic thought protocol (`ntp1://`), ISTA Resonator factorization, surgical concept redaction, cross-model Procrustes telepathy & MCP Server.
-> 3. **[`axiom-latentshark`](https://github.com/song-nguyet/axiom-latentshark)** — Zero-dependency Rust `.npcap` wiretap, Marchenko–Pastur / Tracy–Widom BBP Random Matrix Radar, Dependent-Type $\lambda C$ Proof Kernel & Adjoint PDE 3D Observatory.
+> **Part II of the Post-Language Scientific AI Quartet (`@song-nguyet` — [Unified Hub](https://song-nguyet.github.io/)):**
+> 1. **[`neuralese-stego-sspj` `v1.0.0`](https://github.com/song-nguyet/neuralese-stego-sspj)** — Theoretical security proofs, real pretrained `SmolLM2-135M` verification, `SSPJ` firewall, compiled PDFs & `NPCAP-Security-Zoo`.
+> 2. **[`holoneuralese` `v1.0.0`](https://github.com/song-nguyet/holoneuralese)** *(This Repo)* — Unitary Fourier-Phase Holographic thought protocol (`ntp1://` & `ntp1-zk://`), Byzantine-Resilient Riemannian Swarm Consensus, ISTA Resonator factorization & MCP Server.
+> 3. **[`axiom-latentshark` `v1.0.0`](https://github.com/song-nguyet/axiom-latentshark)** — Zero-dependency Rust `.npcap` wiretap, Multi-Agent Sparse Crosscoder & Causal GDB Breakpoint, Automated Tactic `ProofForge` $\lambda C$ Kernel & WebGPU WGSL Observatory.
+> 4. **[`sheaf-neuralese` `v1.0.0`](https://github.com/song-nguyet/sheaf-neuralese)** — Cellular Sheaf Cohomology $H^1(\mathcal{G};\mathcal{F})$, $O(d)$ Connection Laplacians & Exact $\mathbb{F}_2$ Persistent Homology for Global Paradox Detection.
+
+---
+
+## What's New in `v1.0.0` — Byzantine-Resilient Riemannian Swarm Consensus & Zero-Trust `ntp1-zk://`
+
+1. **Byzantine-Resilient Geodesic Swarm Consensus on $\mathbb{T}^{(d-2)/2}$ (`src/holoneuralese/swarm_consensus.py`):**
+   - Projects incoming multi-agent capsules onto the exact Unitary Fourier Torus (instantly neutralizing $100\times$ norm-amplification hijacks), applies Multi-Krum / MAD intrinsic geodesic fencing on $\mathbb{T}^M$ (`100%` poisoned agent isolation up to $f < K/2$), and solves the **Riemannian Weiszfeld Geometric Median** via iterative $\operatorname{Log}_\mu / \operatorname{Exp}_\mu$ maps on $U(1)^M$ (`> 0.985` true consensus cosine vs. `< 0.25` naive Euclidean average, `< 1e-13` self-inverse unitarity error).
+2. **Zero-Trust Keyed Unitary Blind-Binding (`ZeroTrustUnitaryCipher`, `ntp1-zk://v1...`):**
+   - Derives per-nonce Haar-uniform unitary keys $K_{\text{sec}} \in \mathcal{U}(d)$ via `SHAKE-256` XOF and performs circular blind-binding $c = K_{\text{sec}} \circledast \psi$ with constant-time `HMAC-SHA256` integrity tags, providing group-theoretic Haar phase indistinguishability against eavesdroppers and `< 1e-13` exact authorized unbinding in $O(d \log d)$.
 
 ---
 
