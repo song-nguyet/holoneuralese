@@ -1,8 +1,12 @@
 [package]
 name = "holoneuralese-rs"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-description = "Zero-dependency native Rust Radix-2 FFT Unitary Holographic Neuralese Accelerator"
+description = "Zero-dependency native Rust Radix-2 FFT Unitary Holographic Neuralese Accelerator & C-ABI FFI"
+
+[lib]
+name = "holoneuralese_rs"
+crate-type = ["rlib", "cdylib"]
 
 [[bin]]
 name = "holo-bench"

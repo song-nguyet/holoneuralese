@@ -131,29 +131,35 @@ class HolographicThoughtCapsule:
         order = np.argsort(sims)[::-1]
         return [(names[int(i)], float(sims[int(i)])) for i in order]
 
-    def surgical_redact(self, role: str, known_value: Optional[np.ndarray] = None) -> float:
+    def surgical_redact(
+        self,
+        role: str,
+        known_value: Optional[np.ndarray] = None,
+        subspace_basis: Optional[np.ndarray] = None,
+    ) -> float:
         """
         Surgically erases a specific thought branch from the continuous superposition `psi`
         WITHOUT decoding to text or destroying co-existing branches!
-        If `known_value` is provided (e.g., a forbidden concept prototype `v_bad`), projects out
-        `<R_role^dagger (*) psi, v_bad> * (R_role (*) v_bad)`.
-        Returns the removed energy fraction.
+        - `subspace_basis` (`Q in R^{dim x m}`, e.g. from `BochnerUnitaryEncoder.tangent_cone_basis`):
+          projects out `Q @ (Q^T @ unbound)` to excise an entire first-order semantic paraphrase neighborhood!
+        - `known_value` (`v in R^{dim}`): projects out exact 1D direction `<unbound, v> * v`.
         """
         e_before = float(np.dot(self.psi, self.psi) + 1e-15)
         r_vec = deterministic_role_vector(role, self.dim, self.namespace_seed)
         unbound = unbind(r_vec, self.psi)
 
-        if known_value is not None:
+        if subspace_basis is not None:
+            proj = subspace_basis @ (subspace_basis.T @ unbound)
+            component = bind(r_vec, proj)
+        elif known_value is not None:
             kv = np.asarray(known_value, dtype=np.float64)
             kv = kv / (np.linalg.norm(kv) + 1e-15)
             coeff = float(np.dot(unbound, kv))
             component = coeff * bind(r_vec, kv)
         else:
-            component = bind(r_vec, unbound)
+            raise ValueError("Provide either `known_value` or `subspace_basis` to avoid subtracting identity R*R^dagger")
 
         self.psi = self.psi - component
-        if role in self.manifest_roles and known_value is None:
-            self.manifest_roles.remove(role)
         removed_e = float(np.dot(component, component))
         return removed_e / e_before
 

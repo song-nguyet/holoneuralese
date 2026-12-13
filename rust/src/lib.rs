@@ -136,6 +136,44 @@ pub fn cosine(a: &[f64], b: &[f64]) -> f64 {
     dot / (na.sqrt() * nb.sqrt() + 1e-15)
 }
 
+/// C-ABI FFI entrypoint for Python ctypes zero-dependency acceleration (`holo_bind_f64`).
+#[no_mangle]
+pub unsafe extern "C" fn holo_bind_f64(
+    u_ptr: *const f64,
+    v_ptr: *const f64,
+    out_ptr: *mut f64,
+    dim: usize,
+) -> i32 {
+    if u_ptr.is_null() || v_ptr.is_null() || out_ptr.is_null() || !dim.is_power_of_two() || dim < 4 {
+        return -1;
+    }
+    let u = std::slice::from_raw_parts(u_ptr, dim);
+    let v = std::slice::from_raw_parts(v_ptr, dim);
+    let res = bind(u, v);
+    let out = std::slice::from_raw_parts_mut(out_ptr, dim);
+    out.copy_from_slice(&res);
+    0
+}
+
+/// C-ABI FFI entrypoint for Python ctypes zero-dependency acceleration (`holo_unbind_f64`).
+#[no_mangle]
+pub unsafe extern "C" fn holo_unbind_f64(
+    role_ptr: *const f64,
+    comp_ptr: *const f64,
+    out_ptr: *mut f64,
+    dim: usize,
+) -> i32 {
+    if role_ptr.is_null() || comp_ptr.is_null() || out_ptr.is_null() || !dim.is_power_of_two() || dim < 4 {
+        return -1;
+    }
+    let r = std::slice::from_raw_parts(role_ptr, dim);
+    let c = std::slice::from_raw_parts(comp_ptr, dim);
+    let res = unbind(r, c);
+    let out = std::slice::from_raw_parts_mut(out_ptr, dim);
+    out.copy_from_slice(&res);
+    0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

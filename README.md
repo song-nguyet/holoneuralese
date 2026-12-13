@@ -3,7 +3,8 @@
 <p align="center">
   <a href="https://github.com/song-nguyet/holoneuralese/actions"><img src="https://img.shields.io/github/actions/workflow/status/song-nguyet/holoneuralese/ci.yml?branch=main&label=Python%20%2B%20Rust%20CI" alt="CI Status" /></a>
   <a href="https://song-nguyet.github.io/holoneuralese/"><img src="https://img.shields.io/badge/Live%20Studio-GitHub%20Pages-34d399" alt="Live Studio" /></a>
-  <img src="https://img.shields.io/badge/MCP%20Server-JSON--RPC%202.0-38bdf8" alt="MCP Server" />
+  <img src="https://img.shields.io/badge/Release-v0.2.0-10b981" alt="v0.2.0" />
+  <img src="https://img.shields.io/badge/MCP%20Server-8%20Tools%20%2B%20SQLite%20Memory-38bdf8" alt="MCP Server" />
   <img src="https://img.shields.io/badge/Rust%20FFT-298%20%C2%B5s-fbbf24" alt="Rust Accelerator" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-a78bfa" alt="MIT License" /></a>
 </p>
@@ -94,7 +95,11 @@ cd rust && cargo test --release && cargo run --release
   }
 }
 ```
-Exposes 5 live MCP tools: `holo_compose_capsule`, `holo_query_branch`, `holo_surgical_redact`, `holo_firewall_audit`, and `holo_resonator_demo`.
+Exposes **8 live MCP tools (`v0.2.0`)**:
+- `holo_compose_capsule`, `holo_query_branch`, `holo_surgical_redact` *(now supporting `semantic_rff=true` fuzzy Bochner Random Fourier Feature semantics & paraphrase-resilient thought redaction!)*
+- `holo_firewall_audit`, `holo_resonator_demo`
+- **Persistent Zero-Token Episodic Memory Bus (`SQLite WAL`):** `holo_memory_commit`, `holo_memory_recall`, and `holo_memory_merge` — share compressed reasoning states across sessions without bloating the LLM context window!
+- **Zero-Overhead Rust C-ABI FFI (`native_accel.py`):** Python `fast_bind` / `fast_unbind` automatically loads compiled `libholoneuralese_rs` via `ctypes`.
 
 ---
 

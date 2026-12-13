@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "holoneuralese"
-version = "0.1.0"
+version = "0.2.0"
 description = "Unitary Holographic Neuralese Protocol: Compositional Continuous Thought Superposition, Resonator Factorization, Cross-Model Procrustes Telepathy, Stego-Safe Firewall & MCP Server"
 readme = "README.md"
 requires-python = ">=3.10"

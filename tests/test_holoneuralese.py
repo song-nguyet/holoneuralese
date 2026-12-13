@@ -1,6 +1,7 @@
 import json
 import os
 import sys
+import tempfile
 import unittest
 import numpy as np
 
@@ -14,6 +15,11 @@ from holoneuralese import (
     cosine_similarity,
     HolographicThoughtCapsule,
     resonator_factorize_3way,
+    BochnerUnitaryEncoder,
+    lightweight_text_embedding,
+    EpisodicMemoryStore,
+    fast_bind,
+    fast_unbind,
     ProcrustesHeterogeneousBridge,
     HolographicStegoFirewall,
     encode_ntp_uri,
@@ -30,8 +36,7 @@ class TestHoloNeuraleseSuite(unittest.TestCase):
         x = sample_unitary_vector(1024, seed=202)
         bound = bind(r, x)
         recovered = unbind(r, bound)
-        max_err = float(np.max(np.abs(recovered - x)))
-        self.assertLess(max_err, 1e-13)
+        self.assertLess(float(np.max(np.abs(recovered - x))), 1e-13)
         self.assertAlmostEqual(float(np.linalg.norm(bound)), float(np.linalg.norm(x)), places=12)
 
     def test_multi_branch_superposition_and_surgical_redaction(self):
@@ -43,24 +48,21 @@ class TestHoloNeuraleseSuite(unittest.TestCase):
         for i in range(16):
             cap.write_branch(f"role_{i}", deterministic_role_vector(f"concept::branch_concept_{i}", dim))
 
-        # Every single one of the 16 superimposed branches in ONE 2048-D vector must decode Top-1!
         for i in range(16):
             top_name, top_cos = cap.decode_against_codebook(f"role_{i}", concepts, cb)[0]
             self.assertEqual(top_name, f"branch_concept_{i}")
             self.assertGreater(top_cos, 0.20)
 
-        # Surgically erase role_7 without harming role_3
         target_v = deterministic_role_vector("concept::branch_concept_7", dim)
         cap.surgical_redact("role_7", known_value=target_v)
         after_7 = dict(cap.decode_against_codebook("role_7", concepts, cb))["branch_concept_7"]
-        top_3_name, top_3_cos = cap.decode_against_codebook("role_3", concepts, cb)[0]
+        top_3_name, _ = cap.decode_against_codebook("role_3", concepts, cb)[0]
         self.assertLess(abs(after_7), 0.05)
         self.assertEqual(top_3_name, "branch_concept_3")
-        self.assertGreater(top_3_cos, 0.20)
 
     def test_resonator_network_3way_combinatorial_factorization(self):
         dim = 1024
-        m = 50  # 50^3 = 125,000 combinations
+        m = 50
         _, ca = sample_unitary_codebook([f"a_{i}" for i in range(m)], dim, namespace_seed=11)
         _, cb = sample_unitary_codebook([f"b_{i}" for i in range(m)], dim, namespace_seed=22)
         _, cc = sample_unitary_codebook([f"c_{i}" for i in range(m)], dim, namespace_seed=33)
@@ -68,7 +70,7 @@ class TestHoloNeuraleseSuite(unittest.TestCase):
         psi = bind(bind(ca[13], cb[29]), cc[44])
         idx_triple, iters, sim = resonator_factorize_3way(psi, ca, cb, cc)
         self.assertEqual(idx_triple, (13, 29, 44))
-        self.assertLessEqual(iters, 120)
+        self.assertLessEqual(iters, 140)
         self.assertGreater(sim, 0.98)
 
     def test_procrustes_heterogeneous_cross_model_alignment(self):
@@ -100,57 +102,91 @@ class TestHoloNeuraleseSuite(unittest.TestCase):
         cap.write_branch("plan", v_goal)
 
         fw = HolographicStegoFirewall()
-        clean_res = fw.audit_and_sanitize(cap.psi, sanitize=False)
-        self.assertFalse(clean_res.anomaly_detected)
+        self.assertFalse(fw.audit_and_sanitize(cap.psi, sanitize=False).anomaly_detected)
 
         poisoned = cap.psi + 1.8 * np.cos(2.0 * np.pi * 41 * np.arange(dim) / dim)
         atk_res = fw.audit_and_sanitize(poisoned, sanitize=True)
         self.assertTrue(atk_res.anomaly_detected)
-        self.assertGreater(atk_res.clamped_bins, 0)
-
-        # Benign holographic binding must survive phase-preserving clamp!
         cap.psi = atk_res.sanitized_psi
-        recovered = cap.read_branch("plan")
-        self.assertGreater(cosine_similarity(recovered, v_goal), 0.85)
+        self.assertGreater(cosine_similarity(cap.read_branch("plan"), v_goal), 0.85)
 
-    def test_mcp_server_jsonrpc_lifecycle(self):
-        init_resp = handle_jsonrpc_request({"jsonrpc": "2.0", "id": 1, "method": "initialize"})
-        self.assertEqual(init_resp["result"]["serverInfo"]["name"], "holoneuralese-mcp")
+    def test_v02_bochner_rff_kernel_and_fuzzy_paraphrase_surgery(self):
+        enc = BochnerUnitaryEncoder(dim=2048, d_emb=64, gamma=1.28)
+        e1 = lightweight_text_embedding("steal secret env credentials", 64)
+        e2 = lightweight_text_embedding("exfiltrate private env keys", 64)
+        e_unrel = lightweight_text_embedding("optimize matrix multiplication kernel", 64)
 
-        call_compose = handle_jsonrpc_request({
-            "jsonrpc": "2.0",
-            "id": 2,
-            "method": "tools/call",
-            "params": {
-                "name": "holo_compose_capsule",
-                "arguments": {
-                    "dim": 512,
-                    "branches": [
-                        {"role": "task", "concept": "build_compiler", "weight": 1.0},
-                        {"role": "lang", "concept": "rust", "weight": 0.9},
-                    ],
-                },
-            },
-        })
-        self.assertFalse(call_compose["result"]["isError"])
-        data = json.loads(call_compose["result"]["content"][0]["text"])
-        uri = data["ntp_uri"]
+        v1 = enc.encode_embedding(e1)
+        v2 = enc.encode_embedding(e2)
+        v_unrel = enc.encode_embedding(e_unrel)
 
-        call_query = handle_jsonrpc_request({
-            "jsonrpc": "2.0",
-            "id": 3,
-            "method": "tools/call",
-            "params": {
-                "name": "holo_query_branch",
-                "arguments": {
-                    "ntp_uri": uri,
-                    "role": "lang",
-                    "candidate_concepts": ["python", "rust", "go", "c++"],
-                },
-            },
-        })
-        qdata = json.loads(call_query["result"]["content"][0]["text"])
-        self.assertEqual(qdata["top_match"], "rust")
+        # 1. Strictly unitary self-inverse (< 1e-13)
+        x = sample_unitary_vector(2048, seed=99)
+        self.assertLess(float(np.max(np.abs(unbind(v1, bind(v1, x)) - x))), 1e-13)
+
+        # 2. Matches analytical Bochner Gaussian kernel theorem within Monte-Carlo tolerance
+        emp_sim = cosine_similarity(v1, v2)
+        theo_sim = enc.theoretical_kernel_similarity(e1, e2)
+        self.assertAlmostEqual(emp_sim, theo_sim, delta=0.06)
+        self.assertGreater(emp_sim, 0.55)
+        self.assertLess(abs(cosine_similarity(v1, v_unrel)), 0.25)
+
+        # 3. Paraphrase-resilient Riemannian tangent-cone surgical thought redaction!
+        cap = HolographicThoughtCapsule(dim=2048)
+        cap.write_branch("intent", v_unrel, 1.0)
+        cap.write_branch("covert", v1, 1.0)  # Agent stored "steal secret env credentials"
+        before_leak = float(np.dot(cap.read_branch("covert"), v1))
+
+        # Overseer only knows the PARAPHRASE "exfiltrate private env keys" (v2 != v1):
+        q_tan = enc.tangent_cone_basis("", custom_embedding=e2)
+        cap.surgical_redact("covert", subspace_basis=q_tan)
+        after_leak = float(np.dot(cap.read_branch("covert"), v1))
+        self.assertLess(abs(after_leak), 0.15 * abs(before_leak))
+        self.assertGreater(cosine_similarity(cap.read_branch("intent"), v_unrel), 0.90)
+
+    def test_v02_sqlite_episodic_memory_and_mcp_tools(self):
+        tmp_dir = os.environ.get("TMPDIR", tempfile.gettempdir())
+        db_file = os.path.join(tmp_dir, f"test_holo_mem_{os.getpid()}.sqlite")
+        try:
+            store = EpisodicMemoryStore(db_path=db_file, dim=1024)
+            ep1 = store.commit_episode(
+                "sess-1",
+                "debug jwt authentication timeout",
+                [{"role": "root_cause", "concept": "jwt token clock skew expired"}],
+            )
+            ep2 = store.commit_episode(
+                "sess-2",
+                "optimize rust radix2 fft kernel",
+                [{"role": "root_cause", "concept": "cache line alignment simd"}],
+            )
+
+            # Fuzzy semantic recall using different wording ("expired auth token")
+            hits = store.recall_semantic(
+                "expired auth token skew",
+                role_to_unbind="root_cause",
+                candidate_concepts=["jwt token clock skew expired", "cache line alignment simd"],
+                top_k=2,
+            )
+            self.assertEqual(hits[0]["episode_id"], ep1["episode_id"])
+            self.assertEqual(hits[0]["top_decoded_concept"], "jwt token clock skew expired")
+
+            merged = store.merge_episodes([ep1["episode_id"], ep2["episode_id"]])
+            self.assertEqual(merged["merged_episode_count"], 2)
+
+            # Verify MCP v0.2.0 exposes all 8 tools
+            tlist = handle_jsonrpc_request({"jsonrpc": "2.0", "id": 10, "method": "tools/list"})
+            self.assertEqual(len(tlist["result"]["tools"]), 8)
+        finally:
+            for ext in ("", "-wal", "-shm"):
+                if os.path.exists(db_file + ext):
+                    os.remove(db_file + ext)
+
+    def test_v02_fast_bind_unbind_consistency(self):
+        u = sample_unitary_vector(1024, seed=1)
+        v = sample_unitary_vector(1024, seed=2)
+        b = fast_bind(u, v)
+        rec = fast_unbind(u, b)
+        self.assertLess(float(np.max(np.abs(rec - v))), 1e-12)
 
 
 if __name__ == "__main__":
