@@ -3,7 +3,7 @@
 <p align="center">
   <a href="https://github.com/song-nguyet/holoneuralese/actions"><img src="https://img.shields.io/github/actions/workflow/status/song-nguyet/holoneuralese/ci.yml?branch=main&label=Python%20%2B%20Rust%20CI" alt="CI Status" /></a>
   <a href="https://song-nguyet.github.io/holoneuralese/"><img src="https://img.shields.io/badge/Live%20Studio-GitHub%20Pages-34d399" alt="Live Studio" /></a>
-  <img src="https://img.shields.io/badge/Release-v1.0.0%20(Byzantine%20Swarm%20%2B%20ntp1--zk)-10b981" alt="v1.0.0" />
+  <img src="https://img.shields.io/badge/Release-v2.0.0%20(Universal%20Torus%20Bus%20%2B%20PDF)-10b981" alt="v2.0.0" />
   <img src="https://img.shields.io/badge/MCP%20Server-8%20Tools%20%2B%20SQLite%20Memory-38bdf8" alt="MCP Server" />
   <img src="https://img.shields.io/badge/Rust%20FFT-298%20%C2%B5s-fbbf24" alt="Rust Accelerator" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-a78bfa" alt="MIT License" /></a>

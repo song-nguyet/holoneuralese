@@ -1,0 +1,45 @@
+name: Compile HoloNeuralese LaTeX PDF & Python Wheel Release
+
+on:
+  push:
+    branches: [main]
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-paper-and-wheel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Tectonic & Compile HoloNeuralese_Paper_v2.0.pdf
+        run: |
+          curl --proto '=https' --tlsv1.2 -fsSL https://drop-sh.fullyjustified.net | sh
+          sudo mv tectonic /usr/local/bin/tectonic
+          cd paper && tectonic -X compile main_holoneuralese.tex
+          cp main_holoneuralese.pdf ../HoloNeuralese_Paper_v2.0.pdf
+          ls -lh ../HoloNeuralese_Paper_v2.0.pdf
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build Wheel & Source Distribution
+        run: |
+          pip install --quiet build
+          python -m build
+          ls -lh dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: holoneuralese-v2-paper-and-dist
+          path: |
+            HoloNeuralese_Paper_v2.0.pdf
+            dist/*
+      - name: Attach PDF & Python Packages to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event.release.tag_name }}"
+          if [ -z "$TAG" ]; then TAG="v2.0.0"; fi
+          gh release upload "$TAG" HoloNeuralese_Paper_v2.0.pdf dist/* --clobber || true

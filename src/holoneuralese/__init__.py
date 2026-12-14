@@ -28,8 +28,11 @@ from .swarm_consensus import (
     project_to_unitary_torus,
 )
 
-__version__ = "1.0.0"
+from .heterogeneous_torus_bus import UniversalTorusBus
+
+__version__ = "2.0.0"
 __all__ = [
+    "UniversalTorusBus",
     "sample_unitary_vector",
     "sample_unitary_codebook",
     "bind",
