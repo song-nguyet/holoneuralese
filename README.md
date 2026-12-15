@@ -3,7 +3,7 @@
 <p align="center">
   <a href="https://github.com/song-nguyet/holoneuralese/actions"><img src="https://img.shields.io/github/actions/workflow/status/song-nguyet/holoneuralese/ci.yml?branch=main&label=Python%20%2B%20Rust%20CI" alt="CI Status" /></a>
   <a href="https://song-nguyet.github.io/holoneuralese/"><img src="https://img.shields.io/badge/Live%20Studio-GitHub%20Pages-34d399" alt="Live Studio" /></a>
-  <img src="https://img.shields.io/badge/Release-v2.0.0%20(Universal%20Torus%20Bus%20%2B%20PDF)-10b981" alt="v2.0.0" />
+  <a href="https://github.com/song-nguyet/holoneuralese/releases/latest"><img src="https://img.shields.io/github/v/release/song-nguyet/holoneuralese?label=Release&color=10b981" alt="Latest release" /></a>
   <img src="https://img.shields.io/badge/MCP%20Server-8%20Tools%20%2B%20SQLite%20Memory-38bdf8" alt="MCP Server" />
   <img src="https://img.shields.io/badge/Rust%20FFT-298%20%C2%B5s-fbbf24" alt="Rust Accelerator" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-a78bfa" alt="MIT License" /></a>
@@ -19,15 +19,21 @@
   <a href="#giải-thích-chi-tiết-bằng-tiếng-việt"><b>🇻🇳 Đọc Bản Giải Thích Tiếng Việt Đầy Đủ</b></a>
 </p>
 
-> **Part II of the Post-Language Scientific AI Quartet (`@song-nguyet` — [Unified Hub](https://song-nguyet.github.io/)):**
-> 1. **[`neuralese-stego-sspj` `v1.0.0`](https://github.com/song-nguyet/neuralese-stego-sspj)** — Theoretical security proofs, real pretrained `SmolLM2-135M` verification, `SSPJ` firewall, compiled PDFs & `NPCAP-Security-Zoo`.
-> 2. **[`holoneuralese` `v1.0.0`](https://github.com/song-nguyet/holoneuralese)** *(This Repo)* — Unitary Fourier-Phase Holographic thought protocol (`ntp1://` & `ntp1-zk://`), Byzantine-Resilient Riemannian Swarm Consensus, ISTA Resonator factorization & MCP Server.
-> 3. **[`axiom-latentshark` `v1.0.0`](https://github.com/song-nguyet/axiom-latentshark)** — Zero-dependency Rust `.npcap` wiretap, Multi-Agent Sparse Crosscoder & Causal GDB Breakpoint, Automated Tactic `ProofForge` $\lambda C$ Kernel & WebGPU WGSL Observatory.
-> 4. **[`sheaf-neuralese` `v1.0.0`](https://github.com/song-nguyet/sheaf-neuralese)** — Cellular Sheaf Cohomology $H^1(\mathcal{G};\mathcal{F})$, $O(d)$ Connection Laplacians & Exact $\mathbb{F}_2$ Persistent Homology for Global Paradox Detection.
+> **Part of the 12-repository Post-Language AI Decalogy (`@song-nguyet`) — [Unified Hub & Live 3D Observatory](https://song-nguyet.github.io/).**
+> Sibling repos: [`neuralese-stego-sspj`](https://github.com/song-nguyet/neuralese-stego-sspj) · [`axiom-latentshark`](https://github.com/song-nguyet/axiom-latentshark) · [`sheaf-neuralese`](https://github.com/song-nguyet/sheaf-neuralese) · [`neuralese-sdk`](https://github.com/song-nguyet/neuralese-sdk) · [`neuralese-pocket-lab`](https://github.com/song-nguyet/neuralese-pocket-lab) · [`jko-neuralese`](https://github.com/song-nguyet/jko-neuralese) — full 12-repo table at the hub.
 
 ---
 
-## What's New in `v1.0.0` — Byzantine-Resilient Riemannian Swarm Consensus & Zero-Trust `ntp1-zk://`
+## What's New in `v2.0.0` — Universal Heterogeneous Unitary Torus Bus & Compiled Paper PDF
+
+1. **Universal Heterogeneous Unitary Torus Bus (`src/holoneuralese/heterogeneous_torus_bus.py`):**
+   - Connects heterogeneous LLM dimensions (`Qwen2.5`, `SmolLM2`, `Llama-3`) onto a shared Unitary Fourier Torus via SVD Stiefel Semi-Isometries with Byzantine-resilient Riemannian Weiszfeld consensus (`12/12` tests OK).
+2. **Compiled Conference LaTeX Paper PDF (`HoloNeuralese_Paper_v2.0.pdf`) & Python Wheel/SDist** attached automatically via Tectonic CI + `CITATION.cff`.
+   - Download the paper and packages from the [v2.0.0 release](https://github.com/song-nguyet/holoneuralese/releases/tag/v2.0.0).
+
+---
+
+## v1.0.0 Release Notes — Byzantine-Resilient Riemannian Swarm Consensus & Zero-Trust `ntp1-zk://`
 
 1. **Byzantine-Resilient Geodesic Swarm Consensus on $\mathbb{T}^{(d-2)/2}$ (`src/holoneuralese/swarm_consensus.py`):**
    - Projects incoming multi-agent capsules onto the exact Unitary Fourier Torus (instantly neutralizing $100\times$ norm-amplification hijacks), applies Multi-Krum / MAD intrinsic geodesic fencing on $\mathbb{T}^M$ (`100%` poisoned agent isolation up to $f < K/2$), and solves the **Riemannian Weiszfeld Geometric Median** via iterative $\operatorname{Log}_\mu / \operatorname{Exp}_\mu$ maps on $U(1)^M$ (`> 0.985` true consensus cosine vs. `< 0.25` naive Euclidean average, `< 1e-13` self-inverse unitarity error).
