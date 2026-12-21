@@ -37,6 +37,7 @@ jobs:
             HoloNeuralese_Paper_v2.0.pdf
             dist/*
       - name: Attach PDF & Python Packages to GitHub Release
+        if: github.event_name != 'push'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

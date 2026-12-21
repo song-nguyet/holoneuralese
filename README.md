@@ -1,5 +1,7 @@
 # HoloNeuralese — Unitary Holographic Thought Protocol & Mind-Reader for Multi-Agent AI
 
+> **Zenodo DOI:** [`10.5281/zenodo.25467742`](https://doi.org/10.5281/zenodo.25467742) (record version `2.0.0`; archived from the archive-only patch release `v2.0.1`).
+
 <p align="center">
   <a href="https://github.com/song-nguyet/holoneuralese/actions"><img src="https://img.shields.io/github/actions/workflow/status/song-nguyet/holoneuralese/ci.yml?branch=main&label=Python%20%2B%20Rust%20CI" alt="CI Status" /></a>
   <a href="https://song-nguyet.github.io/holoneuralese/"><img src="https://img.shields.io/badge/Live%20Studio-GitHub%20Pages-34d399" alt="Live Studio" /></a>
