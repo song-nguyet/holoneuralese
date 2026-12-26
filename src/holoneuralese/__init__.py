@@ -1,6 +1,6 @@
 """
 HoloNeuralese v1.0.0 — Unitary Holographic Neuralese Protocol, Bochner Semantic Encoder,
-Byzantine-Resilient Riemannian Swarm Consensus, Zero-Trust Unitary Cipher (`ntp1-zk://`),
+Byzantine-Resilient Riemannian Swarm Consensus, Shared-Key Unitary Cipher (`ntp1-keyed://`, legacy `ntp1-zk://`),
 Persistent Episodic Memory Bus, Native Rust FFI & MCP Server.
 """
 
@@ -23,6 +23,7 @@ from .capsule import encode_ntp_uri, decode_ntp_uri
 from .swarm_consensus import (
     RiemannianSwarmConsensus,
     SwarmConsensusResult,
+    SharedKeyUnitaryCipher,
     ZeroTrustUnitaryCipher,
     naive_euclidean_average,
     project_to_unitary_torus,
@@ -53,6 +54,7 @@ __all__ = [
     "decode_ntp_uri",
     "RiemannianSwarmConsensus",
     "SwarmConsensusResult",
+    "SharedKeyUnitaryCipher",
     "ZeroTrustUnitaryCipher",
     "naive_euclidean_average",
     "project_to_unitary_torus",

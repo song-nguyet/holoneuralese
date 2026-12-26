@@ -36,12 +36,12 @@
 
 ---
 
-## v1.0.0 Release Notes — Byzantine-Resilient Riemannian Swarm Consensus & Zero-Trust `ntp1-zk://`
+## v1.0.0 Release Notes — Byzantine-Resilient Riemannian Swarm Consensus & Shared-Key `ntp1-keyed://`
 
 1. **Byzantine-Resilient Geodesic Swarm Consensus on $\mathbb{T}^{(d-2)/2}$ (`src/holoneuralese/swarm_consensus.py`):**
    - Projects incoming multi-agent capsules onto the exact Unitary Fourier Torus (instantly neutralizing $100\times$ norm-amplification hijacks), applies Multi-Krum / MAD intrinsic geodesic fencing on $\mathbb{T}^M$ (`100%` poisoned agent isolation up to $f < K/2$), and solves the **Riemannian Weiszfeld Geometric Median** via iterative $\operatorname{Log}_\mu / \operatorname{Exp}_\mu$ maps on $U(1)^M$ (`> 0.985` true consensus cosine vs. `< 0.25` naive Euclidean average, `< 1e-13` self-inverse unitarity error).
-2. **Zero-Trust Keyed Unitary Blind-Binding (`ZeroTrustUnitaryCipher`, `ntp1-zk://v1...`):**
-   - Derives per-nonce Haar-uniform unitary keys $K_{\text{sec}} \in \mathcal{U}(d)$ via `SHAKE-256` XOF and performs circular blind-binding $c = K_{\text{sec}} \circledast \psi$ with constant-time `HMAC-SHA256` integrity tags, providing group-theoretic Haar phase indistinguishability against eavesdroppers and `< 1e-13` exact authorized unbinding in $O(d \log d)$.
+2. **Shared-Key Authenticated Unitary Phase Masking (`SharedKeyUnitaryCipher`, `ntp1-keyed://v1...`; legacy aliases `ZeroTrustUnitaryCipher` and `ntp1-zk://`):**
+   - Derives a per-nonce pseudorandom unitary mask $K_{\text{sec}} \in \mathcal{U}(d)$ via `SHAKE-256` from a pre-shared symmetric secret, applies circular phase masking $c = K_{\text{sec}} \circledast \psi$, and authenticates the payload with a 128-bit truncated `HMAC-SHA256` tag. This is **symmetric authenticated keyed transport** with exact authorized unmasking (`< 1e-13` in $O(d \log d)$); it is **not** a zero-knowledge proof, asymmetric key exchange, or forward-secret AEAD. Security assumes a high-entropy pre-shared secret and unique nonces—reusing a nonce reveals relative plaintexts (`c1 ⊛ c2† = ψ1 ⊛ ψ2†`).
 
 ---
 
