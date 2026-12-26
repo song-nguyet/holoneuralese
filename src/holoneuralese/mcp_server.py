@@ -1,5 +1,5 @@
 """
-HoloNeuralese v0.2.0 MCP Server (Model Context Protocol JSON-RPC 2.0 over stdio).
+HoloNeuralese v2.0.0 MCP Server (Model Context Protocol JSON-RPC 2.0 over stdio).
 
 Exposes 8 tools to Claude Code, OpenCode, Gemini CLI, Cursor, and Antigravity:
   1. holo_compose_capsule     (Exact or Bochner-Semantic unitary superposition -> ntp1://)
@@ -286,7 +286,7 @@ def handle_jsonrpc_request(req: Dict[str, Any]) -> Dict[str, Any]:
             "result": {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "holoneuralese-mcp", "version": "0.2.0"},
+                "serverInfo": {"name": "holoneuralese-mcp", "version": "2.0.0"},
             },
         }
     if method.startswith("notifications/"):

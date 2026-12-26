@@ -173,7 +173,7 @@ class TestHoloNeuraleseSuite(unittest.TestCase):
             merged = store.merge_episodes([ep1["episode_id"], ep2["episode_id"]])
             self.assertEqual(merged["merged_episode_count"], 2)
 
-            # Verify MCP v0.2.0 exposes all 8 tools
+            # Verify MCP v2.0.0 exposes all 8 tools
             tlist = handle_jsonrpc_request({"jsonrpc": "2.0", "id": 10, "method": "tools/list"})
             self.assertEqual(len(tlist["result"]["tools"]), 8)
         finally:
