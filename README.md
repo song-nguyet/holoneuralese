@@ -122,6 +122,13 @@ Exposes **8 live MCP tools (`v0.2.0`)**:
 
 ---
 
+## Security Limit: bare capsules have no branch integrity (measured 2026-12-27, issue #3)
+
+Anyone who knows a role vector can flip that branch to an arbitrary value
+with alpha ~= 1.0 (one branch-weight unit). Integrity requires the
+shared-key cipher layer (`ntp1-keyed://`); never trust a bare capsule from
+an untrusted sender. Pinned by `tests/test_branch_integrity_limit.py`.
+
 ## Giải Thích Chi Tiết Bằng Tiếng Việt
 
 ### 1. Ý tưởng Đột phá của HoloNeuralese
