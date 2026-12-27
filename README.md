@@ -175,3 +175,37 @@ A capsule beats JSON text only in compact binary form at large K
 (int4, d=1024, K=32: 512 bytes vs ~780 bytes JSON, ~99.7% retrieval).
 The `ntp1://` URI form (~2,699 chars for 2 branches) is far larger than
 JSON. Quote the binary form, not the URI, for bandwidth claims.
+
+## Stage-2 real sentence cross-model (measured 2026-12-27, issue #8)
+
+1,500 real sentences (STS-B train, deduped, seed 20261227), held-out 300,
+10 splits, nearest neighbor over the full 1,500-sentence codebook.
+Script: `benchmarks/stage2_sentence_cross_model.py`.
+
+MiniLM-L6-v2 (384d) -> bge-small-en-v1.5 (384d), orthogonal Procrustes:
+
+| anchors | Top-1 | Top-5 | cosine |
+|---|---|---|---|
+| 100 | 0.447 | 0.857 | 0.356 |
+| 200 | 0.828 | 0.993 | 0.460 |
+| 400 | 0.940 | 1.000 | 0.543 |
+| 600 | 0.957 | 1.000 | 0.576 |
+| 800 | 0.965 | 1.000 | 0.597 |
+
+Asymmetric MiniLM (384d) -> bge-base-en-v1.5 (768d):
+
+| method | anchors | Top-1 | Top-5 | cosine |
+|---|---|---|---|---|
+| Procrustes | 400 | 0.837 | 0.992 | 0.475 |
+| Procrustes | 800 | 0.922 | 1.000 | 0.523 |
+| Procrustes | 1200 | 0.921 | 0.999 | 0.543 |
+| Whitened Procrustes | 800 | 0.871 | 0.989 | 0.724 |
+| Whitened Procrustes | 1200 | 0.921 | 0.997 | 0.761 |
+| Ridge (lambda=10) | 1200 | 0.693 | 0.940 | 0.774 |
+| Reverse 768->384 Procrustes | 1200 | 0.838 | 0.971 | 0.561 |
+
+Hypothesis "+10 Top-1 points from whitening/ridge" **failed**: whitening
+matches Procrustes Top-1 at 1,200 anchors (0.921) with higher cosine
+(0.761 vs 0.543) but collapses at 400 anchors (0.154); ridge is worse on
+Top-1 despite the highest cosine. Sentence-level asymmetric transfer is
+far stronger than the earlier word-level 65-76% (92.2% at 800 anchors).
