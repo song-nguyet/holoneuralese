@@ -66,7 +66,7 @@ $$\psi = \sum_{k=1}^{K} \alpha_k \, \big(R_k \circledast V_k\big), \qquad u \cir
 3. **Hierarchical ISTA Resonator Factorization (`5,594x` Speedup):**
    When an agent transmits a 3-way composed thought $\psi = \text{Actor} \circledast \text{Action} \circledast \text{Target}$ over $100 \times 100 \times 100 = 1{,}000{,}000$ combinatorial possibilities, our sub-codebook **ISTA Soft-Thresholding Fourier Resonator** recovers the exact triple in **`178.8` iterations on average** instead of $10^6$ brute-force checks.
 4. **Zero-Training Cross-Model Telepathy (`< 10 ms`):**
-   Given $M$ shared public anchor concepts embedded by Model A ($d_A$) and Model B ($d_B$), closed-form **Riemannian Orthogonal Procrustes SVD** ($W^* = UV^\top$ from $A_{\text{pad}}^\top B_{\text{pad}} = U \Sigma V^\top$) aligns heterogeneous spaces isometrically with **0 gradient steps** (`92.8%–100.0%` held-out cosine).
+   Given $M$ shared public anchor concepts embedded by Model A ($d_A$) and Model B ($d_B$), closed-form **Riemannian Orthogonal Procrustes SVD** ($W^* = UV^\top$ from $A_{\text{pad}}^\top B_{\text{pad}} = U \Sigma V^\top$) aligns heterogeneous spaces isometrically with **0 gradient steps** (`92.8%–100.0%` held-out cosine on synthetic anchors; **real embeddings**: MiniLM→BGE-small 384d Top-1 94.0% at 1,500 anchors/2,000 words, asymmetric 384↔768 only 65–76% — anchors ≳3–4× dimension required, issue #3).
 5. **Phase-Preserving Spectral Firewall + Ready-to-Use MCP Server + Native Rust FFT (`298 µs`):**
    Winsorizes anomalous **narrowband** Fourier carrier spikes (`PAPR` reduced from `27.1 dB` $\to$ `8.2 dB`) while keeping complex phases intact (`99.0%` benign survival). **Limit (measured 2026-12-27, issue #3): spread-spectrum steganography bypasses this firewall** — 32 embedded bits recover at 99.8–100% after sanitization with 0–2% detection at every tested amplitude, because spread-spectrum energy is statistically indistinguishable from a legitimate capsule (spectral flatness/PAPR/kurtosis overlap completely). Narrowband-carrier defense only, not a general steganography defense. Ships with a JSON-RPC 2.0 `stdio` **MCP Server** (`holoneuralese-mcp`) and a zero-dependency **Rust Radix-2 FFT Accelerator** (`3,349` 2048-D bind+unbind ops/sec).
 
@@ -152,3 +152,12 @@ Trong các hệ thống đa tác tử (Multi-Agent AI), nếu các Agent nói ch
 
 ## License
 MIT License — see [LICENSE](LICENSE).
+
+---
+
+## Bandwidth, honestly (measured 2026-12-27, issue #3)
+
+A capsule beats JSON text only in compact binary form at large K
+(int4, d=1024, K=32: 512 bytes vs ~780 bytes JSON, ~99.7% retrieval).
+The `ntp1://` URI form (~2,699 chars for 2 branches) is far larger than
+JSON. Quote the binary form, not the URI, for bandwidth claims.
