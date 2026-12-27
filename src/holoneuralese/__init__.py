@@ -30,9 +30,23 @@ from .swarm_consensus import (
 )
 
 from .heterogeneous_torus_bus import UniversalTorusBus
+from .integrity import (
+    AuthenticatedCapsule,
+    project_quantized,
+    reconstruct_from_decoded,
+    seal_capsule,
+    verify_branch,
+    verify_capsule,
+)
 
 __version__ = "2.0.0"
 __all__ = [
+    "AuthenticatedCapsule",
+    "project_quantized",
+    "reconstruct_from_decoded",
+    "seal_capsule",
+    "verify_branch",
+    "verify_capsule",
     "UniversalTorusBus",
     "sample_unitary_vector",
     "sample_unitary_codebook",
