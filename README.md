@@ -1,4 +1,4 @@
-# HoloNeuralese — Unitary Holographic Thought Protocol & Mind-Reader for Multi-Agent AI
+# HoloNeuralese — Vector exchange between AI models
 
 > **Zenodo DOI:** [`10.5281/zenodo.25467742`](https://doi.org/10.5281/zenodo.25467742) (record version `2.0.0`; archived from the archive-only patch release `v2.0.1`).
 
@@ -17,7 +17,7 @@
 
 <p align="center">
   <b>Give AI Agents Compositional Telepathy — Without Losing Human Oversight.</b><br/>
-  <a href="https://song-nguyet.github.io/holoneuralese/"><b>🚀 Launch Live In-Browser FFT Holographic Mind-Reader Studio</b></a> •
+  <a href="https://song-nguyet.github.io/holoneuralese/"><b>Launch the in-browser vector demo</b></a> •
   <a href="#giải-thích-chi-tiết-bằng-tiếng-việt"><b>🇻🇳 Đọc Bản Giải Thích Tiếng Việt Đầy Đủ</b></a>
 </p>
 
