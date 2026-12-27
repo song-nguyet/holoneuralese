@@ -132,6 +132,17 @@ with alpha ~= 1.0 (one branch-weight unit). Integrity requires the
 shared-key cipher layer (`ntp1-keyed://`); never trust a bare capsule from
 an untrusted sender. Pinned by `tests/test_branch_integrity_limit.py`.
 
+**Stage-1 fix (roadmap issue #8, `integrity.py`):** `seal_capsule()` adds
+HMAC-SHA256 tags (16 B capsule + 16 B/branch + 16 B nonce; 544 B at K=32,
+seal/verify ~0.68 ms) — the alpha ~= 1.0 flip and any psi edit fail
+`verify_capsule()`, and per-branch tags bind each role to its exact sealed
+value. Against spread-spectrum steganography, detection is infeasible, so
+`reconstruct_from_decoded()` projects psi onto the valid branch subspace at
+the receiving boundary: measured bit recovery 0–6.7% (firewall alone:
+99.5–100%) with Top-1 retrieval preserved (99.4–100%). Coordinate
+quantization alone (int8/int4) does **not** erase the payload. Numbers:
+`benchmarks/stage1_integrity.py`, gate pinned by `tests/test_stage1_integrity.py`.
+
 ## Giải Thích Chi Tiết Bằng Tiếng Việt
 
 ### 1. Ý tưởng Đột phá của HoloNeuralese
