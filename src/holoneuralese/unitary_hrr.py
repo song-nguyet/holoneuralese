@@ -259,3 +259,30 @@ def resonator_factorize_3way(
                     return best_indices, steps_used, sim
 
     return best_indices, steps_used, best_sim
+
+
+def resonator_factorize_3way_checked(
+    composite_psi: np.ndarray,
+    codebook_a: np.ndarray,
+    codebook_b: np.ndarray,
+    codebook_c: np.ndarray,
+    confidence_threshold: float = 0.5,
+    **kwargs,
+) -> dict:
+    """Resonator factorization with an explicit confidence flag.
+
+    The bare resonator fails silently: on failure it still returns indices
+    whose reconstruction similarity is low. Callers should check
+    ``confident`` (similarity >= threshold) before trusting the triple.
+    Measured 2026-12-27 (issue #3): successes reconstruct at sim ~1.0,
+    failures well below 0.5.
+    """
+    indices, steps, sim = resonator_factorize_3way(
+        composite_psi, codebook_a, codebook_b, codebook_c, **kwargs
+    )
+    return {
+        "indices": indices,
+        "steps": steps,
+        "similarity": sim,
+        "confident": bool(sim >= confidence_threshold),
+    }
