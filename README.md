@@ -209,3 +209,34 @@ matches Procrustes Top-1 at 1,200 anchors (0.921) with higher cosine
 (0.761 vs 0.543) but collapses at 400 anchors (0.154); ridge is worse on
 Top-1 despite the highest cosine. Sentence-level asymmetric transfer is
 far stronger than the earlier word-level 65-76% (92.2% at 800 anchors).
+
+## Stage-3 downstream vs equal-byte JSON (measured 2026-12-27, issue #8)
+
+Agent A (MiniLM) hands agent B (bge-small, different family) a batch of K
+real AG News sentences (2,000 sampled, seed 20261227; 800 anchors, 700
+centroid-train, 500 test). Capsule: Procrustes to B space, projection
+384->1024, unitary bind, int4 = **512 bytes/batch**. Baseline: JSON array of
+rarity-chosen keywords, <=512 bytes/batch, embedded by B itself. B routes
+each sentence to 1 of 4 topics and identifies it in the 500-sentence
+codebook. Script: `benchmarks/stage3_downstream.py`.
+
+| K | capsule route | JSON route | capsule id | JSON id |
+|---|---|---|---|---|
+| 1 | 0.800 | **0.850** (178 B full text) | 1.000 | 1.000 |
+| 8 | 0.734 | **0.772** | 0.922 | **0.975** |
+| 16 | **0.720** | 0.652 | 0.708 | **0.845** |
+| 32 | **0.597** | 0.496 | 0.386 | **0.594** |
+
+**Gate verdict: partial.** The capsule wins topic routing at K>=16 at equal
+bytes, but loses exact identification at every K and loses the
+single-sentence case outright (full text is smaller than the capsule).
+Positioning narrowed accordingly: this is a structured vector protocol for
+batch state/routing, not general-purpose telepathy replacing text.
+
+**Blind redaction (monitor knows the role, not the target vector):**
+subtracting the full decoded branch estimate blocks the bad branch
+(98–99.5%) but destroys benign branches (id 0.926->0.022 at K=8) because
+the estimate carries cross-talk. Reconstruct-excluding (decode benign
+branches, snap to codebook, rebuild without the bad branch) blocks
+99–100% with benign id preserved (0.926->0.926, 0.717->0.716,
+0.397->0.385) — but requires an authoritative codebook at the boundary.
