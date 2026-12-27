@@ -68,7 +68,7 @@ $$\psi = \sum_{k=1}^{K} \alpha_k \, \big(R_k \circledast V_k\big), \qquad u \cir
 4. **Zero-Training Cross-Model Telepathy (`< 10 ms`):**
    Given $M$ shared public anchor concepts embedded by Model A ($d_A$) and Model B ($d_B$), closed-form **Riemannian Orthogonal Procrustes SVD** ($W^* = UV^\top$ from $A_{\text{pad}}^\top B_{\text{pad}} = U \Sigma V^\top$) aligns heterogeneous spaces isometrically with **0 gradient steps** (`92.8%–100.0%` held-out cosine).
 5. **Phase-Preserving Spectral Firewall + Ready-to-Use MCP Server + Native Rust FFT (`298 µs`):**
-   Winsorizes anomalous Fourier carrier spikes (`PAPR` reduced from `27.1 dB` $\to$ `8.2 dB`) while keeping complex phases intact (`99.0%` benign survival). Ships with a JSON-RPC 2.0 `stdio` **MCP Server** (`holoneuralese-mcp`) and a zero-dependency **Rust Radix-2 FFT Accelerator** (`3,349` 2048-D bind+unbind ops/sec).
+   Winsorizes anomalous **narrowband** Fourier carrier spikes (`PAPR` reduced from `27.1 dB` $\to$ `8.2 dB`) while keeping complex phases intact (`99.0%` benign survival). **Limit (measured 2026-12-27, issue #3): spread-spectrum steganography bypasses this firewall** — 32 embedded bits recover at 99.8–100% after sanitization with 0–2% detection at every tested amplitude, because spread-spectrum energy is statistically indistinguishable from a legitimate capsule (spectral flatness/PAPR/kurtosis overlap completely). Narrowband-carrier defense only, not a general steganography defense. Ships with a JSON-RPC 2.0 `stdio` **MCP Server** (`holoneuralese-mcp`) and a zero-dependency **Rust Radix-2 FFT Accelerator** (`3,349` 2048-D bind+unbind ops/sec).
 
 ---
 
