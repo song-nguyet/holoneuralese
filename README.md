@@ -240,3 +240,36 @@ the estimate carries cross-talk. Reconstruct-excluding (decode benign
 branches, snap to codebook, rebuild without the bad branch) blocks
 99–100% with benign id preserved (0.926->0.926, 0.717->0.716,
 0.397->0.385) — but requires an authoritative codebook at the boundary.
+
+## Stage-4 scale & performance (measured 2026-12-27, issue #8)
+
+Machine: Muse VM, 4 CPU, ~8 GB RAM. Script: `benchmarks/stage4_scale_perf.py`,
+seed 20261227.
+
+**4a. Capacity rule at scale** (codebook 512, 10 trials; harder than the
+200-codebook of the original sweep):
+
+| d | K | d/K | Top-1 |
+|---|---|---|---|
+| 1024 | 48 | 21.3 | 0.923 |
+| 4096 | 128 | 32.0 | 0.993 |
+| 4096 | 192 | 21.3 | 0.938 |
+| 4096 | 256 | 16.0 | 0.822 |
+| 8192 | 256 | 32.0 | 0.994 |
+| 8192 | 384 | 21.3 | 0.930 |
+
+The K≈d/21 rule holds at d=4096/8192 within noise (~93% at codebook 512,
+~99% at d/K=32); degradation stays graceful, no cliff.
+
+**4b. Rust FFT re-measured.** `cargo run --release --bin holo-bench`
+(rustup minimal, cargo 1.101.0, this VM, 2026-12-27): bind+unbind at d=2048
+= **355–375 µs/op** over 3 runs, self-inverse cosine 1.000000000000 — same
+order as the claimed 298.56 µs, slower on this shared VM. Honest comparison:
+NumPy on the same VM does the same roundtrip in **146 µs/op** (pocketfft,
+multithreaded), i.e. the Rust core is currently *slower* than NumPy here;
+its value is zero-dependency embedding, not speed on this machine.
+
+**4c. Procrustes fit time** (d=1024, real MiniLM/BGE anchors projected):
+full SVD 1.2–1.9 s on this VM (not ~30 s as feared); randomized SVD
+rank 256 fits in **0.51–0.60 s** with Top-1 within 0.4 points of full
+(0.938 vs 0.942 at 1,500 anchors). Gate <1 s met by randomized SVD.
