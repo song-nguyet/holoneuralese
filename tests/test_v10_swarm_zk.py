@@ -10,6 +10,7 @@ if SRC not in sys.path:
 
 from holoneuralese import (
     RiemannianSwarmConsensus,
+    SharedKeyUnitaryCipher,
     ZeroTrustUnitaryCipher,
     cosine_similarity,
     naive_euclidean_average,
@@ -51,14 +52,14 @@ class TestHoloNeuraleseV10SwarmAndZK(unittest.TestCase):
         robust_cos = cosine_similarity(res.consensus_vector, true_plan)
         self.assertGreater(robust_cos, 0.985)
 
-    def test_zero_trust_unitary_cipher_blindness_and_hmac_tamper_defense(self):
+    def test_shared_key_unitary_cipher_masking_and_hmac_tamper_defense(self):
         rng = np.random.default_rng(99)
         dim = 512
         psi = sample_unitary_vector(dim, rng)
-        cipher = ZeroTrustUnitaryCipher("super-secret-swarm-master-key-2027")
+        cipher = SharedKeyUnitaryCipher("super-secret-swarm-master-key-2027")
 
         uri, ct_vec = cipher.seal_uri(psi)
-        self.assertTrue(uri.startswith("ntp1-zk://v1.512."))
+        self.assertTrue(uri.startswith("ntp1-keyed://v1.512."))
 
         # Eavesdropper sees Haar-indistinguishable orthogonal phase vector
         leak_cos = abs(cosine_similarity(ct_vec, psi))

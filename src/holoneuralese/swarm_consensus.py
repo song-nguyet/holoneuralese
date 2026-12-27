@@ -1,5 +1,6 @@
 """
-HoloNeuralese v1.0.0 — Byzantine-Resilient Riemannian Swarm Consensus & Zero-Trust Unitary Cipher (`ntp1-zk://`).
+HoloNeuralese — Byzantine-Resilient Riemannian Swarm Consensus & Shared-Key
+Authenticated Unitary Phase Masking (`ntp1-keyed://`).
 
 1. `RiemannianSwarmConsensus`:
    - Projects incoming multi-agent capsules onto the Unitary Fourier Torus T^{(d-2)/2}
@@ -9,11 +10,14 @@ HoloNeuralese v1.0.0 — Byzantine-Resilient Riemannian Swarm Consensus & Zero-T
    - Solves the intrinsic Riemannian Weiszfeld Geometric Median via iterative Log/Exp
      maps on U(1)^M, returning an exact unitary consensus thought (< 1e-13 norm drift).
 
-2. `ZeroTrustUnitaryCipher` (`ntp1-zk://`):
-   - Derives per-nonce Haar-uniform unitary keys K_sec in U(d) via SHAKE-256 XOF.
-   - Performs circular blind-binding c = K_sec (*) psi + HMAC-SHA256 authentication,
-     providing group-theoretic Haar phase indistinguishability against eavesdroppers
-     and < 1e-13 lossless authorized unbinding in O(d log d).
+2. `SharedKeyUnitaryCipher` (`ntp1-keyed://`, legacy `ntp1-zk://` accepted):
+   - Derives a per-nonce pseudorandom unitary mask K_sec in U(d) via SHAKE-256 XOF
+     from a pre-shared symmetric secret.
+   - Performs circular phase masking c = K_sec (*) psi and authenticates the payload
+     with a 128-bit truncated HMAC-SHA256 tag.
+   - This is symmetric authenticated keyed transport, not a zero-knowledge proof,
+     asymmetric key exchange, or forward-secret AEAD. Unique nonces are mandatory:
+     reusing a nonce with the same secret reveals relative plaintexts.
 """
 
 from __future__ import annotations
@@ -172,18 +176,62 @@ def naive_euclidean_average(agent_vectors: Sequence[np.ndarray]) -> np.ndarray:
     return arr / max(nrm, 1e-12)
 
 
-class ZeroTrustUnitaryCipher:
+_KEYED_URI_SCHEME = "ntp1-keyed://"
+_LEGACY_URI_SCHEME = "ntp1-zk://"
+_MAX_CIPHER_DIM = 1 << 20
+_MAX_URI_PAYLOAD_BYTES = 16 * 1024 * 1024
+
+
+def _validate_cipher_dim(dim: int) -> None:
+    if dim < 4 or dim % 2 != 0 or dim > _MAX_CIPHER_DIM:
+        raise ValueError(
+            f"Dimension must be an even integer in [4, {_MAX_CIPHER_DIM}], got {dim}"
+        )
+
+
+class SharedKeyUnitaryCipher:
     """
-    Cryptographic Unitary Blind-Binding (`ntp1-zk://`) over the Fourier Phase Group U(1)^M.
-    Uses SHAKE-256 XOF to derive per-nonce Haar-uniform unitary keys and HMAC-SHA256 integrity tags.
+    Shared-key authenticated unitary phase masking (`ntp1-keyed://`) over U(1)^M.
+
+    The pre-shared secret and a unique 96-bit nonce seed a SHAKE-256 pseudorandom
+    unitary mask; the ciphertext is authenticated by a 128-bit HMAC-SHA256 tag.
+    This is symmetric keyed transport, not zero-knowledge, asymmetric key exchange,
+    or forward-secret AEAD.
     """
+
+    security_semantics = "shared_key_authenticated_keyed_commit_not_zero_knowledge_or_asymmetric"
+    uri_scheme = _KEYED_URI_SCHEME
+    legacy_uri_scheme = _LEGACY_URI_SCHEME
+    requires_pre_shared_secret = True
+    provides_zero_knowledge_proof = False
+    provides_asymmetric_key_exchange = False
+    provides_forward_secrecy = False
 
     def __init__(self, shared_secret: bytes | str):
         if isinstance(shared_secret, str):
             shared_secret = shared_secret.encode("utf-8")
         if len(shared_secret) < 16:
-            raise ValueError("Shared secret must be at least 16 bytes for zero-trust security")
+            raise ValueError(
+                "Shared secret must be at least 16 bytes for keyed authenticated transport"
+            )
         self._secret = shared_secret
+
+    @classmethod
+    def security_metadata(cls) -> dict:
+        return {
+            "cipher": cls.__name__,
+            "semantics": cls.security_semantics,
+            "uri_scheme": cls.uri_scheme,
+            "legacy_uri_scheme": cls.legacy_uri_scheme,
+            "key_exchange": "pre_shared_secret_required",
+            "key_derivation": "SHAKE-256(PSK || nonce)",
+            "authentication": "HMAC-SHA256-128",
+            "requires_unique_nonce": True,
+            "nonce_reuse_disclosure": "reveals_relative_plaintexts",
+            "provides_zero_knowledge_proof": cls.provides_zero_knowledge_proof,
+            "provides_asymmetric_key_exchange": cls.provides_asymmetric_key_exchange,
+            "provides_forward_secrecy": cls.provides_forward_secrecy,
+        }
 
     def _derive_unitary_key(self, dim: int, nonce: bytes) -> np.ndarray:
         m_len = (dim - 2) // 2
@@ -196,37 +244,86 @@ class ZeroTrustUnitaryCipher:
         phases = (fracs * 2.0 * np.pi) - np.pi
         return phases_to_unitary_vector(phases, dim=dim, dc=dc, nyq=nyq)
 
-    def seal_uri(self, psi: np.ndarray, nonce: bytes | None = None) -> Tuple[str, np.ndarray]:
+    def seal_uri(
+        self,
+        psi: np.ndarray,
+        nonce: bytes | None = None,
+        *,
+        legacy_scheme: bool = False,
+    ) -> Tuple[str, np.ndarray]:
         """
-        Blind-binds `psi` with ephemeral unitary key K_sec and returns (`ntp1-zk://...`, ciphertext_vec).
+        Masks `psi` with a per-nonce shared-key unitary mask and returns the URI plus ciphertext.
+
+        `legacy_scheme=True` emits the old `ntp1-zk://` prefix for compatibility. New
+        integrations should keep the default `ntp1-keyed://` scheme.
         """
         vec = np.asarray(psi, dtype=np.float64)
-        dim = vec.shape[0]
-        nonce_bytes = nonce if nonce is not None else os.urandom(12)
+        if vec.ndim != 1:
+            raise ValueError("Capsule vector must be one-dimensional")
+        dim = int(vec.shape[0])
+        _validate_cipher_dim(dim)
+        if not np.all(np.isfinite(vec)):
+            raise ValueError("Capsule vector must contain only finite values")
+
+        nonce_bytes = os.urandom(12) if nonce is None else bytes(nonce)
+        if not 12 <= len(nonce_bytes) <= 64:
+            raise ValueError("Nonce must be between 12 and 64 bytes")
+
         k_sec = self._derive_unitary_key(dim, nonce_bytes)
         cipher_vec = bind(k_sec, vec)
 
         payload_raw = zlib.compress(cipher_vec.astype("<f8").tobytes(), level=6)
+        if len(payload_raw) > _MAX_URI_PAYLOAD_BYTES:
+            raise ValueError("Encoded capsule payload exceeds size limit")
         mac_key = hashlib.sha256(self._secret + b"|hmac-key").digest()
         mac_input = nonce_bytes + dim.to_bytes(4, "little") + payload_raw
         tag = hmac.new(mac_key, mac_input, hashlib.sha256).hexdigest()[:32]
         b64 = base64.urlsafe_b64encode(payload_raw).decode("ascii")
-        uri = f"ntp1-zk://v1.{dim}.{nonce_bytes.hex()}.{tag}.{b64}"
+        scheme = self.legacy_uri_scheme if legacy_scheme else self.uri_scheme
+        uri = f"{scheme}v1.{dim}.{nonce_bytes.hex()}.{tag}.{b64}"
         return uri, cipher_vec
 
     def open_uri(self, uri: str) -> np.ndarray:
         """
-        Verifies constant-time HMAC-SHA256 tag and unbinds K_sec^dagger (*) cipher_vec = psi.
+        Verifies the 128-bit HMAC-SHA256 tag and unmasks the capsule.
+
+        Accepts canonical `ntp1-keyed://` URIs and legacy `ntp1-zk://` URIs.
         """
-        if not uri.startswith("ntp1-zk://"):
-            raise ValueError("Invalid Zero-Trust Neuralese URI scheme (expected ntp1-zk://)")
-        parts = uri[len("ntp1-zk://") :].split(".")
+        if uri.startswith(self.uri_scheme):
+            scheme = self.uri_scheme
+        elif uri.startswith(self.legacy_uri_scheme):
+            scheme = self.legacy_uri_scheme
+        else:
+            raise ValueError(
+                "Invalid keyed Neuralese URI scheme "
+                "(expected ntp1-keyed:// or legacy ntp1-zk://)"
+            )
+
+        parts = uri[len(scheme) :].split(".")
         if len(parts) != 5 or parts[0] != "v1":
-            raise ValueError("Malformed ntp1-zk://v1 URI structure")
+            raise ValueError("Malformed keyed Neuralese v1 URI structure")
         _, dim_s, nonce_hex, tag_hex, b64 = parts
-        dim = int(dim_s)
-        nonce_bytes = bytes.fromhex(nonce_hex)
-        payload_raw = base64.urlsafe_b64decode(b64.encode("ascii"))
+        try:
+            dim = int(dim_s)
+        except ValueError as exc:
+            raise ValueError("Malformed capsule dimension") from exc
+        _validate_cipher_dim(dim)
+
+        try:
+            nonce_bytes = bytes.fromhex(nonce_hex)
+        except ValueError as exc:
+            raise ValueError("Malformed capsule nonce") from exc
+        if not 12 <= len(nonce_bytes) <= 64:
+            raise ValueError("Nonce must be between 12 and 64 bytes")
+        if len(tag_hex) != 32:
+            raise ValueError("Malformed 128-bit HMAC-SHA256 tag")
+
+        try:
+            payload_raw = base64.b64decode(b64.encode("ascii"), altchars=b"-_", validate=True)
+        except Exception as exc:
+            raise ValueError("Malformed base64 capsule payload") from exc
+        if len(payload_raw) > _MAX_URI_PAYLOAD_BYTES:
+            raise ValueError("Encoded capsule payload exceeds size limit")
 
         mac_key = hashlib.sha256(self._secret + b"|hmac-key").digest()
         mac_input = nonce_bytes + dim.to_bytes(4, "little") + payload_raw
@@ -234,8 +331,31 @@ class ZeroTrustUnitaryCipher:
         if not hmac.compare_digest(tag_hex, expected_tag):
             raise ValueError("HMAC-SHA256 authentication failed: tampered or unauthorized capsule!")
 
-        cipher_vec = np.frombuffer(zlib.decompress(payload_raw), dtype="<f8").copy()
-        if cipher_vec.shape[0] != dim:
+        expected_bytes = dim * 8
+        decoder = zlib.decompressobj()
+        try:
+            raw = decoder.decompress(payload_raw, expected_bytes + 1)
+        except zlib.error as exc:
+            raise ValueError("Malformed compressed capsule payload") from exc
+        if (
+            len(raw) > expected_bytes
+            or decoder.unconsumed_tail
+            or decoder.unused_data
+            or not decoder.eof
+        ):
+            raise ValueError("Compressed capsule payload exceeds declared dimension or is malformed")
+        if len(raw) != expected_bytes:
             raise ValueError("Dimension mismatch in decrypted capsule")
+
+        cipher_vec = np.frombuffer(raw, dtype="<f8").copy()
         k_sec = self._derive_unitary_key(dim, nonce_bytes)
         return unbind(k_sec, cipher_vec)
+
+
+class ZeroTrustUnitaryCipher(SharedKeyUnitaryCipher):
+    """
+    Backward-compatible legacy name for `SharedKeyUnitaryCipher`.
+
+    The implementation uses a pre-shared symmetric secret and does not provide a
+    zero-knowledge proof, asymmetric key exchange, or forward secrecy.
+    """

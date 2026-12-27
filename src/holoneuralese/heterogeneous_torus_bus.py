@@ -4,7 +4,7 @@ HoloNeuralese v2.0.0 — Universal Heterogeneous Unitary Torus Bus (`d_A != d_B 
 Connects heterogeneous LLM architectures (e.g., Qwen2.5 896-D, SmolLM2 576-D, Llama-3 2048-D)
 onto a single shared power-of-two Unitary Fourier Torus U(D_bus) via Stiefel Semi-Isometries
 learned by Orthogonal Procrustes alignment + exact Fourier phase projection, enabling cross-family
-Byzantine Riemannian Swarm Consensus and `ntp1-zk://` encrypted thought exchange.
+Byzantine Riemannian Swarm Consensus and shared-key authenticated `ntp1-keyed://` thought exchange (legacy `ntp1-zk://` accepted).
 """
 
 from __future__ import annotations
