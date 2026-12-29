@@ -14,11 +14,15 @@ import numpy as np
 
 
 def _pad_and_normalize(x: np.ndarray, d_bus: int) -> np.ndarray:
-    """Zero-pads [N, d] -> [N, d_bus] and L2-normalizes each row onto the unit hypersphere."""
+    """Zero-pad [N, d] -> [N, d_bus] and normalize rows onto the unit sphere."""
     x = np.asarray(x, dtype=np.float64)
+    if x.ndim not in (1, 2):
+        raise ValueError("Embeddings must be one- or two-dimensional")
     if x.ndim == 1:
         x = x[None, :]
     n, d = x.shape
+    if n == 0 or not np.all(np.isfinite(x)):
+        raise ValueError("Embeddings must be nonempty and finite")
     if d > d_bus:
         raise ValueError(f"Input dim {d} exceeds bus dim {d_bus}")
     norms = np.linalg.norm(x, axis=1, keepdims=True) + 1e-12
@@ -51,6 +55,10 @@ class ProcrustesHeterogeneousBridge:
     def fit(cls, anchors_sender: np.ndarray, anchors_receiver: np.ndarray, d_bus: Optional[int] = None) -> "ProcrustesHeterogeneousBridge":
         a_raw = np.asarray(anchors_sender, dtype=np.float64)
         b_raw = np.asarray(anchors_receiver, dtype=np.float64)
+        if a_raw.ndim != 2 or b_raw.ndim != 2 or a_raw.shape[0] == 0:
+            raise ValueError("Anchors must be nonempty 2-D arrays")
+        if not np.all(np.isfinite(a_raw)) or not np.all(np.isfinite(b_raw)):
+            raise ValueError("Anchors must contain only finite values")
         if a_raw.shape[0] != b_raw.shape[0]:
             raise ValueError("Sender and Receiver anchor counts must match")
 
@@ -77,15 +85,21 @@ class ProcrustesHeterogeneousBridge:
         )
 
     def sender_to_bus(self, h_sender: np.ndarray) -> np.ndarray:
-        """Maps sender hidden state(s) [..., d_sender] onto the aligned shared bus [..., d_bus]."""
-        single = (h_sender.ndim == 1)
-        a_pad = _pad_and_normalize(h_sender, self.d_bus)
+        """Maps sender hidden state(s) onto the aligned normalized shared bus."""
+        arr = np.asarray(h_sender, dtype=np.float64)
+        single = arr.ndim == 1
+        if arr.ndim not in (1, 2) or arr.shape[-1] != self.d_sender:
+            raise ValueError(f"Expected sender dimension {self.d_sender}")
+        a_pad = _pad_and_normalize(arr, self.d_bus)
         bus = a_pad @ self.w_ortho
         return bus[0] if single else bus
 
     def bus_to_receiver(self, h_bus: np.ndarray) -> np.ndarray:
         """Truncates bus vector(s) to receiver width and normalizes each row."""
-        single = (h_bus.ndim == 1)
-        b = np.atleast_2d(np.asarray(h_bus, dtype=np.float64))[:, : self.d_receiver]
+        arr = np.asarray(h_bus, dtype=np.float64)
+        single = arr.ndim == 1
+        if arr.ndim not in (1, 2) or arr.shape[-1] != self.d_bus:
+            raise ValueError(f"Expected bus dimension {self.d_bus}")
+        b = arr.reshape(-1, self.d_bus)[:, : self.d_receiver]
         b = b / (np.linalg.norm(b, axis=1, keepdims=True) + 1e-12)
         return b[0] if single else b

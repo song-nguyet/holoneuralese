@@ -97,7 +97,9 @@ pub fn unitary_vector(dim: usize, mut seed: u64) -> Vec<f64> {
 /// Circular convolution binding `u (*) v` in O(d log d).
 pub fn bind(u: &[f64], v: &[f64]) -> Vec<f64> {
     let n = u.len();
+    assert!(n >= 4 && n.is_power_of_two());
     assert_eq!(n, v.len());
+    assert!(u.iter().all(|x| x.is_finite()) && v.iter().all(|x| x.is_finite()));
     let mut fu: Vec<Complex> = u.iter().map(|&x| Complex::new(x, 0.0)).collect();
     let mut fv: Vec<Complex> = v.iter().map(|&x| Complex::new(x, 0.0)).collect();
     fft_radix2(&mut fu, false);
@@ -112,7 +114,9 @@ pub fn bind(u: &[f64], v: &[f64]) -> Vec<f64> {
 /// Exact unitary unbinding `role^dagger (*) composite` in O(d log d).
 pub fn unbind(role: &[f64], composite: &[f64]) -> Vec<f64> {
     let n = role.len();
+    assert!(n >= 4 && n.is_power_of_two());
     assert_eq!(n, composite.len());
+    assert!(role.iter().all(|x| x.is_finite()) && composite.iter().all(|x| x.is_finite()));
     let mut fr: Vec<Complex> = role.iter().map(|&x| Complex::new(x, 0.0)).collect();
     let mut fc: Vec<Complex> = composite.iter().map(|&x| Complex::new(x, 0.0)).collect();
     fft_radix2(&mut fr, false);
@@ -125,6 +129,10 @@ pub fn unbind(role: &[f64], composite: &[f64]) -> Vec<f64> {
 }
 
 pub fn cosine(a: &[f64], b: &[f64]) -> f64 {
+    assert_eq!(a.len(), b.len());
+    if a.is_empty() || !a.iter().all(|x| x.is_finite()) || !b.iter().all(|x| x.is_finite()) {
+        return 0.0;
+    }
     let mut dot = 0.0;
     let mut na = 0.0;
     let mut nb = 0.0;

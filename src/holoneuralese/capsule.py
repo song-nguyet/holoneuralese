@@ -1,9 +1,6 @@
-"""
-NTP/1.0 (Neuralese Telepathy Protocol) Wire Capsule Codec.
+"""NTP/1.0 vector capsule codec: Base64URL, zlib, and little-endian floats.
 
-Serializes a high-dimensional HolographicThoughtCapsule into a compact, CRC32-verified,
-zlib-compressed float16 Base64URL URI (`ntp1://<payload>`) suitable for A2A headers,
-MCP tool payloads, WebSockets, or QR/clipboard transfer.
+The CRC32 detects accidental corruption; it does not authenticate the sender.
 """
 
 import base64
@@ -11,61 +8,93 @@ import json
 import struct
 import zlib
 from typing import Tuple
+
 import numpy as np
 
+from ._wire import MAX_VECTOR_DIM, decode_base64url, decompress_frame, validate_dimension
 from .unitary_hrr import HolographicThoughtCapsule
 
 NTP_MAGIC = b"NTP1"
+MAX_METADATA_BYTES = 65535
+MAX_ROLES = 1024
+MAX_ROLE_BYTES = 1024
+_MAX_FRAME_BYTES = 10 + MAX_METADATA_BYTES + 4 * MAX_VECTOR_DIM
+_MAX_COMPRESSED_BYTES = _MAX_FRAME_BYTES + 1024
+_DTYPES = {"f16": np.dtype("<f2"), "f32": np.dtype("<f4")}
+
+
+def _validate_metadata(meta: dict) -> Tuple[int, np.dtype]:
+    if not isinstance(meta, dict) or not {"d", "s", "q"} <= meta.keys():
+        raise ValueError("Invalid NTP1 metadata")
+    dim = validate_dimension(meta["d"])
+    if type(meta["s"]) is not int or not 0 <= meta["s"] < 2**64:
+        raise ValueError("Invalid NTP1 namespace seed")
+    q = meta["q"]
+    if not isinstance(q, str) or q not in _DTYPES:
+        raise ValueError("Unsupported NTP1 precision")
+    roles = meta.get("r", [])
+    if not isinstance(roles, list) or len(roles) > MAX_ROLES:
+        raise ValueError("Invalid NTP1 role list")
+    if any(not isinstance(r, str) or len(r.encode("utf-8")) > MAX_ROLE_BYTES for r in roles):
+        raise ValueError("Invalid NTP1 role name")
+    return dim, _DTYPES[q]
 
 
 def encode_ntp_uri(capsule: HolographicThoughtCapsule, quantize_fp16: bool = True) -> str:
-    """Encodes a HolographicThoughtCapsule into a compact `ntp1://...` string."""
+    """Encode a valid capsule into a bounded `ntp1://...` frame."""
     meta = {
         "d": capsule.dim,
         "s": capsule.namespace_seed,
         "r": capsule.manifest_roles,
         "q": "f16" if quantize_fp16 else "f32",
     }
-    meta_bytes = json.dumps(meta, separators=(",", ":")).encode("utf-8")
-    arr = capsule.psi.astype(np.float16 if quantize_fp16 else np.float32)
-    vec_bytes = arr.tobytes()
-
-    body = NTP_MAGIC + struct.pack("<H", len(meta_bytes)) + meta_bytes + vec_bytes
-    crc = zlib.crc32(body) & 0xFFFFFFFF
-    framed = body + struct.pack("<I", crc)
-    compressed = zlib.compress(framed, level=6)
-    b64 = base64.urlsafe_b64encode(compressed).decode("ascii").rstrip("=")
+    dim, dtype = _validate_metadata(meta)
+    meta_bytes = json.dumps(meta, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    if len(meta_bytes) > MAX_METADATA_BYTES:
+        raise ValueError("NTP1 metadata exceeds size limit")
+    vec = np.asarray(capsule.psi)
+    if vec.shape != (dim,) or vec.dtype.kind not in "fiub" or not np.all(np.isfinite(vec)):
+        raise ValueError("Invalid NTP1 vector shape or values")
+    with np.errstate(over="ignore"):
+        arr = vec.astype(dtype)
+    if not np.all(np.isfinite(arr)):
+        raise ValueError("Vector exceeds NTP1 precision range")
+    body = NTP_MAGIC + struct.pack("<H", len(meta_bytes)) + meta_bytes + arr.tobytes()
+    framed = body + struct.pack("<I", zlib.crc32(body))
+    b64 = base64.urlsafe_b64encode(zlib.compress(framed, level=6)).decode("ascii").rstrip("=")
     return f"ntp1://{b64}"
 
 
 def decode_ntp_uri(uri: str) -> Tuple[HolographicThoughtCapsule, dict]:
-    """Decodes and verifies an `ntp1://...` URI back into a HolographicThoughtCapsule."""
-    if not uri.startswith("ntp1://"):
+    """Decode a bounded NTP1 frame and check its CRC and structure."""
+    if not isinstance(uri, str) or not uri.startswith("ntp1://"):
         raise ValueError("Invalid NTP URI scheme (expected 'ntp1://')")
-    b64 = uri[len("ntp1://") :]
-    pad = "=" * ((4 - len(b64) % 4) % 4)
-    framed = zlib.decompress(base64.urlsafe_b64decode(b64 + pad))
-
+    if len(uri) > 7 + 4 * ((_MAX_COMPRESSED_BYTES + 2) // 3):
+        raise ValueError("Encoded NTP1 payload exceeds size limit")
+    data = decode_base64url(uri[7:], max_bytes=_MAX_COMPRESSED_BYTES)
+    framed = decompress_frame(data, max_bytes=_MAX_FRAME_BYTES)
     if len(framed) < 10:
         raise ValueError("Truncated NTP1 frame")
     body, crc_bytes = framed[:-4], framed[-4:]
-    expected_crc = struct.unpack("<I", crc_bytes)[0]
-    actual_crc = zlib.crc32(body) & 0xFFFFFFFF
-    if expected_crc != actual_crc:
-        raise ValueError(f"NTP1 CRC32 integrity check failed ({expected_crc:#x} != {actual_crc:#x})")
-
+    if struct.unpack("<I", crc_bytes)[0] != zlib.crc32(body):
+        raise ValueError("NTP1 CRC32 check failed")
     if body[:4] != NTP_MAGIC:
         raise ValueError("Invalid NTP1 magic bytes")
     meta_len = struct.unpack("<H", body[4:6])[0]
-    meta = json.loads(body[6 : 6 + meta_len].decode("utf-8"))
-    vec_bytes = body[6 + meta_len :]
-
-    dtype = np.float16 if meta.get("q") == "f16" else np.float32
-    vec = np.frombuffer(vec_bytes, dtype=dtype).astype(np.float64)
-    if vec.shape[0] != int(meta["d"]):
+    vector_offset = 6 + meta_len
+    if not meta_len or vector_offset >= len(body):
+        raise ValueError("Invalid NTP1 metadata length")
+    try:
+        meta = json.loads(body[6:vector_offset].decode("utf-8"))
+    except (ValueError, RecursionError) as exc:
+        raise ValueError("Invalid NTP1 metadata JSON") from exc
+    dim, dtype = _validate_metadata(meta)
+    if len(body) - vector_offset != dim * dtype.itemsize:
         raise ValueError("Vector dimension mismatch in NTP1 frame")
-
-    cap = HolographicThoughtCapsule(dim=int(meta["d"]), namespace_seed=int(meta["s"]))
+    vec = np.frombuffer(body, dtype=dtype, offset=vector_offset).astype(np.float64)
+    if not np.all(np.isfinite(vec)):
+        raise ValueError("NTP1 vector must contain finite values")
+    cap = HolographicThoughtCapsule(dim=dim, namespace_seed=meta["s"])
     cap.psi = vec
     cap.manifest_roles = list(meta.get("r", []))
     return cap, meta

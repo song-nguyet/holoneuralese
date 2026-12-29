@@ -22,8 +22,8 @@ class UniversalTorusBus:
     """
 
     def __init__(self, bus_dim: int = 256):
-        if bus_dim % 2 != 0:
-            raise ValueError("bus_dim must be even")
+        if type(bus_dim) is not int or bus_dim < 4 or bus_dim % 2 != 0:
+            raise ValueError("bus_dim must be an even integer >= 4")
         self.bus_dim = bus_dim
         self._encoders: Dict[str, np.ndarray] = {}  # agent_family -> [bus_dim, d_m]
         self._decoders: Dict[str, np.ndarray] = {}  # agent_family -> [d_m, bus_dim]
@@ -38,8 +38,16 @@ class UniversalTorusBus:
         """
         x = np.asarray(anchor_states, dtype=np.float64)
         y = np.asarray(bus_targets, dtype=np.float64)
-        x = x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-9)
-        y = y / np.maximum(np.linalg.norm(y, axis=-1, keepdims=True), 1e-9)
+        if x.ndim != 2 or y.ndim != 2 or x.shape[0] == 0 or x.shape[0] != y.shape[0]:
+            raise ValueError("Anchor states and bus targets must be nonempty 2-D arrays with equal rows")
+        if x.shape[1] > self.bus_dim or y.shape[1] != self.bus_dim:
+            raise ValueError("Model dimension must not exceed bus_dim and targets must match bus_dim")
+        if not np.all(np.isfinite(x)) or not np.all(np.isfinite(y)):
+            raise ValueError("Anchors must contain only finite values")
+        if np.any(np.linalg.norm(x, axis=-1) < 1e-12) or np.any(np.linalg.norm(y, axis=-1) < 1e-12):
+            raise ValueError("Anchors must have nonzero norms")
+        x = x / np.linalg.norm(x, axis=-1, keepdims=True)
+        y = y / np.linalg.norm(y, axis=-1, keepdims=True)
 
         # Solve regularized map W_enc: R^{d_m} -> R^{bus_dim} via SVD Procrustes when d_m <= bus_dim
         # M = Y^T X in R^{bus_dim x d_m}; thin SVD M = U S V^T => W_enc = U V^T has orthonormal columns!
@@ -55,13 +63,19 @@ class UniversalTorusBus:
 
     def lift_to_torus(self, family_name: str, hidden_state: np.ndarray) -> np.ndarray:
         w_enc = self._encoders[family_name]
-        raw_bus = w_enc @ np.asarray(hidden_state, dtype=np.float64)
+        hidden = np.asarray(hidden_state, dtype=np.float64)
+        if hidden.ndim != 1 or hidden.shape[0] != w_enc.shape[1] or not np.all(np.isfinite(hidden)):
+            raise ValueError("Hidden state has invalid shape or values")
+        raw_bus = w_enc @ hidden
         u_bus, _ = project_to_unitary_torus(raw_bus)
         return u_bus
 
     def project_to_family(self, family_name: str, bus_vector: np.ndarray) -> np.ndarray:
         w_dec = self._decoders[family_name]
-        return w_dec @ np.asarray(bus_vector, dtype=np.float64)
+        bus = np.asarray(bus_vector, dtype=np.float64)
+        if bus.ndim != 1 or bus.shape[0] != self.bus_dim or not np.all(np.isfinite(bus)):
+            raise ValueError("Bus vector has invalid shape or values")
+        return w_dec @ bus
 
     def heterogeneous_byzantine_consensus(
         self, packets: Sequence[Tuple[str, np.ndarray]]

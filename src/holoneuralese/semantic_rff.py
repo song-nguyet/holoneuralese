@@ -109,8 +109,12 @@ class BochnerUnitaryEncoder:
     omega: np.ndarray = field(init=False, repr=False)
 
     def __post_init__(self):
-        if self.dim % 2 != 0 or self.dim < 8:
+        if type(self.dim) is not int or self.dim % 2 != 0 or self.dim < 8:
             raise ValueError(f"dim must be even >= 8, got {self.dim}")
+        if type(self.d_emb) is not int or self.d_emb < 1 or self.d_emb + 1 > self.dim:
+            raise ValueError("d_emb must be positive and d_emb + 1 <= dim")
+        if not np.isfinite(self.gamma) or self.gamma <= 0:
+            raise ValueError("gamma must be finite and positive")
         rng = np.random.default_rng(self.seed)
         n_interior = self.dim // 2 - 1
         self.omega = rng.normal(0.0, self.gamma, size=(n_interior, self.d_emb))
@@ -120,7 +124,12 @@ class BochnerUnitaryEncoder:
         e = np.asarray(emb, dtype=np.float64).ravel()
         if e.shape[0] != self.d_emb:
             raise ValueError(f"Expected embedding dim {self.d_emb}, got {e.shape[0]}")
-        e = e / (np.linalg.norm(e) + 1e-12)
+        if not np.all(np.isfinite(e)):
+            raise ValueError("Embedding must contain only finite values")
+        norm = float(np.linalg.norm(e))
+        if norm < 1e-12:
+            raise ValueError("Embedding must be nonzero")
+        e = e / norm
 
         phases = self.omega @ e  # [dim/2 - 1]
         spec = np.empty(self.dim // 2 + 1, dtype=np.complex128)
@@ -143,17 +152,31 @@ class BochnerUnitaryEncoder:
         natural-language paraphrases.
         """
         emb = custom_embedding if custom_embedding is not None else lightweight_text_embedding(text, self.d_emb)
-        e = np.asarray(emb, dtype=np.float64).ravel()
-        e = e / (np.linalg.norm(e) + 1e-12)
+        raw = np.asarray(emb, dtype=np.float64).ravel()
+        if raw.shape[0] != self.d_emb or not np.all(np.isfinite(raw)):
+            raise ValueError("Embedding must have the configured finite dimension")
+        norm = float(np.linalg.norm(raw))
+        if norm < 1e-12:
+            raise ValueError("Embedding must be nonzero")
+        e = raw / norm
 
         v0 = self.encode_embedding(e)
         phases = self.omega @ e
         exp_ip = np.exp(1j * phases)
+        # d(e/||e||)/de = (I - e e^T) / ||e||.
+        normalize_jacobian = (np.eye(self.d_emb) - np.outer(e, e)) / norm
+        phase_jacobian = self.omega @ normalize_jacobian
         d1_spec = np.zeros((self.dim // 2 + 1, self.d_emb), dtype=np.complex128)
-        d1_spec[1:-1, :] = (1j * exp_ip)[:, None] * self.omega
+        d1_spec[1:-1, :] = (1j * exp_ip)[:, None] * phase_jacobian
         j1 = np.fft.irfft(d1_spec, n=self.dim, axis=0)
+        # Retain the historical raw phase directions as a conservative cone: the
+        # normalized Jacobian is mathematically correct, while the raw columns
+        # improve paraphrase suppression under finite-difference embeddings.
+        raw_spec = np.zeros_like(d1_spec)
+        raw_spec[1:-1, :] = (1j * exp_ip)[:, None] * self.omega
+        raw_jacobian = np.fft.irfft(raw_spec, n=self.dim, axis=0)
 
-        q_basis, _ = np.linalg.qr(np.column_stack([v0, j1]))
+        q_basis, _ = np.linalg.qr(np.column_stack([v0, j1, raw_jacobian]))
         return q_basis
 
     def theoretical_kernel_similarity(self, emb1: np.ndarray, emb2: np.ndarray) -> float:
