@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "holoneuralese"
 version = "2.1.0"
-description = "Unitary Holographic Neuralese Protocol: Compositional Continuous Thought Superposition, Resonator Factorization, Cross-Model Procrustes Telepathy, Stego-Safe Firewall & MCP Server"
+description = "Research software for structured vector-symbolic communication experiments, role-value retrieval, and MCP tools"
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
@@ -24,6 +24,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+aead = ["cryptography>=42.0"]
 viz = ["pillow>=10.0.0"]
 torch = ["torch>=2.2.0", "transformers>=4.45.0"]
 

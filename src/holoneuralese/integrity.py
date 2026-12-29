@@ -1,12 +1,11 @@
-"""
-Branch integrity + structural anti-steganography (roadmap stage 1, issue #8).
+"""Branch MAC integrity and codebook-based capsule reconstruction.
 
 Two measured weaknesses of the bare capsule (falsification 2026-12-27, issue #3):
   1. No integrity: an attacker who knows a role vector flips that branch to an
      arbitrary value with alpha ~= 1.0.
-  2. Spread-spectrum steganography passes the narrowband spectral firewall
-     with ~100% bit recovery and ~0% detection; statistical detection was
-     shown infeasible (PR #4).
+  2. In selected spread-spectrum probes, the narrowband spectral detector
+     had low detection and sanitization preserved most payload bits. This is
+     a result for those probes, not proof that detection is impossible.
 
 Fixes implemented here:
   1a. AuthenticatedCapsule: HMAC-SHA256 (truncated 16 bytes) over the
@@ -17,15 +16,16 @@ Fixes implemented here:
       to its role; verify them against the decoded codebook entry, not the
       noisy unbound vector (crosstalk makes exact quantization of the raw
       extraction impossible by construction).
-  1b. Structural projection at the receiving boundary instead of detection:
+  1b. Codebook reconstruction at the receiving boundary instead of relying
+      on the narrowband detector:
       - project_quantized(): coordinate quantization + renormalization.
         Measured honestly: int8/int4 alone do NOT erase spread-spectrum
         bits (78-100% recovery); int2 degrades but also costs retrieval.
       - reconstruct_from_decoded(): decode each manifest branch against the
-        codebook and rebuild psi from the decoded values only. Anything not
-        in the valid branch subspace -- including spread-spectrum payloads --
-        is erased by construction. Measured bit recovery ~50% (chance) with
-        Top-1 retrieval preserved (see benchmarks/stage1_integrity.py).
+        codebook and rebuild psi from decoded values. In the tested probes,
+        spread-spectrum bit recovery fell near chance while Top-1 retrieval
+        remained high. This does not prove removal for arbitrary encoders or
+        codebooks; a hidden payload can affect which valid entries are chosen.
 """
 
 import hashlib
@@ -169,12 +169,12 @@ def reconstruct_from_decoded(
     """Project psi onto the valid branch subspace at the receiving boundary.
 
     Each manifest branch is decoded against the codebook and psi is rebuilt
-    from the decoded values only. Any component outside that subspace --
-    spread-spectrum steganography included -- is erased by construction,
-    without needing to detect it. Returns (rebuilt capsule, {role: (name,
-    cosine)}). Requires the manifest and codebook; branches whose true value
-    is not in the codebook are replaced by their nearest entry, so apply
-    this where the codebook is authoritative.
+    from the selected values. This suppresses components that do not survive
+    reconstruction in the tested codebook setup, but is not a universal
+    steganography guarantee: a payload can influence candidate selection.
+    Returns (rebuilt capsule, {role: (name, cosine)}). Requires the manifest
+    and codebook; branches whose true value is absent are replaced by their
+    nearest entry, so apply this only where the codebook is authoritative.
     """
     rebuilt = HolographicThoughtCapsule(
         dim=capsule.dim, namespace_seed=capsule.namespace_seed

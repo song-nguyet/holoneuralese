@@ -1,23 +1,8 @@
-"""
-HoloNeuralese — Byzantine-Resilient Riemannian Swarm Consensus & Shared-Key
-Authenticated Unitary Phase Masking (`ntp1-keyed://`).
+"""Experimental phase-torus outlier filtering and legacy shared-key masking.
 
-1. `RiemannianSwarmConsensus`:
-   - Projects incoming multi-agent capsules onto the Unitary Fourier Torus T^{(d-2)/2}
-     (eliminating norm-amplification attacks).
-   - Performs Krum / MAD geodesic distance fencing on T^M to detect & isolate up to
-     f < K/2 Byzantine poisoned agents.
-   - Solves the intrinsic Riemannian Weiszfeld Geometric Median via iterative Log/Exp
-     maps on U(1)^M, returning an exact unitary consensus thought (< 1e-13 norm drift).
-
-2. `SharedKeyUnitaryCipher` (`ntp1-keyed://`, legacy `ntp1-zk://` accepted):
-   - Derives a per-nonce pseudorandom unitary mask K_sec in U(d) via SHAKE-256 XOF
-     from a pre-shared symmetric secret.
-   - Performs circular phase masking c = K_sec (*) psi and authenticates the payload
-     with a 128-bit truncated HMAC-SHA256 tag.
-   - This is symmetric authenticated keyed transport, not a zero-knowledge proof,
-     asymmetric key exchange, or forward-secret AEAD. Unique nonces are mandatory:
-     reusing a nonce with the same secret reveals relative plaintexts.
+The outlier filter covers selected synthetic perturbations and has no general
+Byzantine-tolerance guarantee. ``SharedKeyUnitaryCipher`` is a custom symmetric
+compatibility construction with HMAC authentication; it is not standard AEAD.
 """
 
 from __future__ import annotations
@@ -33,7 +18,21 @@ from typing import List, Sequence, Tuple
 
 import numpy as np
 
-from .unitary_hrr import bind, cosine_similarity, unbind
+from ._wire import MAX_VECTOR_DIM, decode_base64url, decompress_frame, validate_dimension
+from .unitary_hrr import bind, unbind
+
+_LEGACY_MAX_NONCE_BYTES = 64
+_LEGACY_MAX_COMPRESSED_BYTES = 8 * MAX_VECTOR_DIM + 1024
+
+
+def _consensus_vector(vec: np.ndarray) -> np.ndarray:
+    arr = np.asarray(vec)
+    if arr.ndim != 1 or arr.size < 4 or arr.size % 2 or arr.dtype.kind not in "fiub":
+        raise ValueError("Expected a real 1-D vector of even dimension >= 4")
+    arr = arr.astype(np.float64, copy=False)
+    if not np.all(np.isfinite(arr)):
+        raise ValueError("Vector must contain finite values")
+    return arr
 
 
 def _wrap_pi(phases: np.ndarray) -> np.ndarray:
@@ -46,10 +45,11 @@ def project_to_unitary_torus(vec: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     Projects an arbitrary real vector R^d (even d) onto the exact Unitary Fourier Torus U(d).
     Returns (unitary_vec, interior_phases) where interior_phases has length (d - 2) // 2.
     """
-    d = vec.shape[0]
-    if d % 2 != 0:
-        raise ValueError(f"Dimension d={d} must be even for real unitary torus")
-    spec = np.fft.rfft(vec.astype(np.float64))
+    vec = _consensus_vector(vec)
+    d = vec.size
+    spec = np.fft.rfft(vec)
+    if not np.all(np.isfinite(spec)):
+        raise ValueError("Vector magnitude exceeds FFT range")
     # Enforce real DC and Nyquist signs in {+1, -1} and unit magnitude on interior frequencies
     dc = 1.0 if spec[0].real >= 0.0 else -1.0
     nyq = 1.0 if spec[-1].real >= 0.0 else -1.0
@@ -82,11 +82,17 @@ class SwarmConsensusResult:
 
 class RiemannianSwarmConsensus:
     """
-    Byzantine-resilient multi-agent consensus over the Unitary Fourier Torus T^{(d-2)/2}.
-    Tolerates up to f < K/2 poisoned / norm-inflated / phase-flipped adversaries.
+    Experimental phase-torus outlier filtering with a Weiszfeld-style update.
+
+    This heuristic is not a guarantee against arbitrary malicious inputs,
+    collusion, or adaptive attacks.
     """
 
     def __init__(self, weiszfeld_iters: int = 25, mad_z_threshold: float = 2.8):
+        if type(weiszfeld_iters) is not int or weiszfeld_iters < 0:
+            raise ValueError("weiszfeld_iters must be a nonnegative integer")
+        if not math.isfinite(mad_z_threshold) or mad_z_threshold <= 0:
+            raise ValueError("mad_z_threshold must be finite and positive")
         self.weiszfeld_iters = weiszfeld_iters
         self.mad_z_threshold = mad_z_threshold
 
@@ -94,21 +100,26 @@ class RiemannianSwarmConsensus:
         k_agents = len(agent_vectors)
         if k_agents == 0:
             raise ValueError("Need at least 1 agent vector for consensus")
-        dim = agent_vectors[0].shape[0]
+        vectors = [_consensus_vector(v) for v in agent_vectors]
+        dim = vectors[0].size
+        if any(v.size != dim for v in vectors):
+            raise ValueError("All agent vectors must have the same dimension")
         if k_agents == 1:
-            u0, _ = project_to_unitary_torus(agent_vectors[0])
+            u0, _ = project_to_unitary_torus(vectors[0])
             return SwarmConsensusResult(u0, [0], [], [0.0], 0.0)
 
-        # Step 1: Manifold projection neutralizes arbitrary L2 norm-amplification attacks
+        # Step 1: projection removes scale differences before phase-distance scoring.
         m_len = (dim - 2) // 2
         phase_mat = np.zeros((k_agents, m_len), dtype=np.float64)
-        dc_votes = 0.0
-        nyq_votes = 0.0
-        for idx, v in enumerate(agent_vectors):
-            spec = np.fft.rfft(np.asarray(v, dtype=np.float64))
+        dc_signs = np.empty(k_agents)
+        nyq_signs = np.empty(k_agents)
+        for idx, v in enumerate(vectors):
+            spec = np.fft.rfft(v)
+            if not np.all(np.isfinite(spec)):
+                raise ValueError("Agent vector magnitude exceeds FFT range")
             phase_mat[idx] = np.angle(spec[1:-1])
-            dc_votes += 1.0 if spec[0].real >= 0 else -1.0
-            nyq_votes += 1.0 if spec[-1].real >= 0 else -1.0
+            dc_signs[idx] = 1.0 if spec[0].real >= 0 else -1.0
+            nyq_signs[idx] = 1.0 if spec[-1].real >= 0 else -1.0
 
         # Step 2: Pairwise intrinsic geodesic torus distance matrix D_{ab} in [0, pi]
         dist_mat = np.zeros((k_agents, k_agents), dtype=np.float64)
@@ -151,8 +162,8 @@ class RiemannianSwarmConsensus:
                 break
             mu = _wrap_pi(mu + step)
 
-        dc_sign = 1.0 if dc_votes >= 0.0 else -1.0
-        nyq_sign = 1.0 if nyq_votes >= 0.0 else -1.0
+        dc_sign = 1.0 if np.sum(dc_signs[trusted]) >= 0.0 else -1.0
+        nyq_sign = 1.0 if np.sum(nyq_signs[trusted]) >= 0.0 else -1.0
         u_consensus = phases_to_unitary_vector(mu, dim=dim, dc=dc_sign, nyq=nyq_sign)
 
         # Verify exact self-inverse unitarity: unbind(u, u)[0] == 1, others == 0

@@ -14,9 +14,21 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install Python package
-        run: pip install -e ".[viz]"
+        run: pip install -e ".[viz,aead]"
       - name: Run Python Unit & Mathematical Verification Suite
         run: python -m unittest discover -s tests -v
+      - name: Rebuild and validate benchmark artifacts
+        run: |
+          python benchmarks/run_benchmarks_and_plot.py
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("assets/benchmark_metrics.json").read_text())
+          assert report["study_scope"].startswith("owner-run synthetic")
+          assert set(("exp1_capacity", "exp2_resonator", "exp3_procrustes", "exp4_surgery_firewall")) <= report.keys()
+          assert Path("assets/holoneuralese_benchmark.png").is_file()
+          PY
       - name: Setup Rust Toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - name: Build & Test Native Rust Radix-2 FFT Holographic Core

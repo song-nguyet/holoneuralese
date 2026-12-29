@@ -1,7 +1,8 @@
-"""
-HoloNeuralese v1.0.0 — Unitary Holographic Neuralese Protocol, Bochner Semantic Encoder,
-Byzantine-Resilient Riemannian Swarm Consensus, Shared-Key Unitary Cipher (`ntp1-keyed://`, legacy `ntp1-zk://`),
-Persistent Episodic Memory Bus, Native Rust FFI & MCP Server.
+"""HoloNeuralese research utilities for structured vector-symbolic experiments.
+
+Includes role-value binding, bounded retrieval, embedding alignment, an
+experimental phase-torus outlier heuristic, shared-key compatibility
+transport, optional AES-GCM transport, and MCP/SQLite utilities.
 """
 
 from .unitary_hrr import (
@@ -38,8 +39,10 @@ from .integrity import (
     verify_branch,
     verify_capsule,
 )
+from .channel_robust import winsorize_channel_impulses
+from .aead_transport import AEADTransport, ReplayWindow
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 __all__ = [
     "AuthenticatedCapsule",
     "project_quantized",
@@ -47,6 +50,9 @@ __all__ = [
     "seal_capsule",
     "verify_branch",
     "verify_capsule",
+    "AEADTransport",
+    "ReplayWindow",
+    "winsorize_channel_impulses",
     "UniversalTorusBus",
     "sample_unitary_vector",
     "sample_unitary_codebook",

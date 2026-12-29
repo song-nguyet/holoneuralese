@@ -89,7 +89,7 @@ def run_all_benchmarks():
         res_acc_list.append(round(ok / n_tr * 100.0, 1))
 
     # -----------------------------------------------------------------
-    # EXP 3: Zero-Training Cross-Model Procrustes (d_A=128 -> d_B=256) vs Anchor Count
+    # EXP 3: Synthetic Procrustes alignment (d_A=128 -> d_B=256) vs anchor count
     # -----------------------------------------------------------------
     anchor_counts = [16, 32, 64, 96, 128, 160, 220]
     d_a, d_b = 128, 256

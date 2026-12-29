@@ -74,17 +74,23 @@ $$\psi = \sum_{k=1}^{K} \alpha_k \, \big(R_k \circledast V_k\big), \qquad u \cir
 
 ---
 
-## 2. Empirical Summary (`assets/benchmark_metrics.json`)
+## 2. Canonical empirical summary
 
-| Capability / Benchmark | Metric | Observed result |
-| :--- | :--- | :---: |
-| **Unitary Self-Inversion Precision** ($d=1024$) | $\max_i |(R^\dagger \circledast (R \circledast x))_i - x_i|$ | **`< 1.0e-14`** (`cos = 1.000000000000`) |
-| **Synthetic superposition retrieval** ($d=1024, |V|=256$) | Top-1 at $K=32$ / $K=48$ in the legacy benchmark | **`99.69%` / `96.53%`; condition-specific** |
-| **3-Way Resonator (earlier synthetic benchmark)** | Iterations / exhaustive candidate count | **`178.8` iterations; not a wall-clock speedup claim** |
-| **Sentence embedding alignment** (MiniLM→BGE-small) | Held-out Top-1, 400 paired anchors | **`94.0%` in the documented STS-B setup** |
-| **Known-vector branch subtraction (controlled demo)** | Unsafe / benign branch cosine | **`0.689 → 0.000` / `0.999`; not an intent detector** |
-| **Narrowband spectral mitigation** | Carrier PAPR / benign cosine | **`27.1 dB → 8.2 dB` / `98.97%`; spread-spectrum bypasses it** |
-| **Native Rust Radix-2 FFT Core** ($d=2048$) | Roundtrip timing varies by host | **Earlier: `298.56 µs`; Stage-4 VM: `355–375 µs` vs NumPy `146 µs`** |
+These are owner-run measurements. See the linked scripts and raw artifacts for
+sampling details. Confidence intervals are not available for every legacy
+headline; do not interpret these as independent replications.
+
+| Study | Data and separation | Settings | Observed result | Limit |
+| :--- | :--- | :--- | :--- | :--- |
+| Unitary self-inversion | Algebraic identity; float64 implementation | $d=1024$ | Max absolute roundtrip error `< 1e-14` | Single bound role; does not establish superposition retrieval |
+| Superposition retrieval | Synthetic fixed codebooks; 30 branch draws/load; seed 2026 | $d=1024$, 256 candidates, float64 | Top-1 `99.69%` at $K=32$; `96.53%` at $K=48$ | No independent codebook interval for this legacy headline |
+| Resonator | Synthetic one-triple draws; 12 trials/codebook size; seed 2026 | $d=1536$, 100 items/factor | Mean `178.75` iterations; `91.7%` exact at $M=100$ | Iteration count is not wall-clock speed; small trial count |
+| Synthetic Procrustes | 320 generated pairs; 80 held-out pairs | $128\to256$ dimensions; 220 anchors | Mean held-out cosine `92.75%` | Synthetic aligned spaces, not real model embeddings |
+| Sentence embedding alignment | STS-B; 1,500 sentences, 300 held-out, 10 splits | MiniLM-L6-v2→bge-small-en-v1.5; 400 anchors | Top-1 `94.0%` | Sentence-embedding retrieval, not arbitrary LLM hidden-state exchange |
+| Equal-byte AG News routing | 2,000 examples; 800 anchors, 700 centroid-train, 500 test | 512-byte capsule vs 512-byte JSON | At $K=16/32$, routing `0.720/0.597` vs JSON `0.652/0.496`; exact ID `0.708/0.386` vs JSON `0.845/0.594` | Partial result; routing gain, identification loss; no real-agent study |
+| Known-vector subtraction | Controlled target supplied to operation | Two-branch demo, $d=1024$ | Target cosine `0.689\to0.000`; benign `0.999` | Not intent detection; blind subtraction can damage benign branches |
+| Narrowband spectral mitigation | Controlled carrier plus separate spread-spectrum probes | $d=1024$ | PAPR `27.1\to8.2` dB; benign cosine `0.9897`; spread-spectrum recovery `99.8–100%` after sanitization | Narrowband-specific; tested detection was `0–2%` |
+| Rust FFT | Muse VM, 4 CPU, ~8 GB RAM | $d=2048$, bind+unbind | `355–375 µs/op`; NumPy `146 µs/op` | Host-specific; Rust is not faster in this measurement |
 
 ---
 
@@ -133,6 +139,33 @@ keyed transport) before semantic decoding. The keyed construction is custom
 symmetric authentication, not standard AEAD; for confidentiality and replay
 protection across untrusted networks, wrap transport in a standard AEAD and
 manage unique nonces. Never trust a bare capsule from an untrusted sender. Pinned by `tests/test_branch_integrity_limit.py`.
+
+### Optional standard AEAD envelope
+
+The source package includes `AEADTransport`, an optional AES-256-GCM wrapper
+for serialized `ntp1://` URIs. Install the current checkout with
+`python -m pip install '.[aead]'`. The published PyPI release must be updated
+before this extra is available from that release.
+It authenticates and encrypts payload bytes and binds caller-supplied
+associated data; it does **not** provide replay rejection by itself.
+Use unique 96-bit nonces per key. For replay protection, include a message
+sequence in associated data and enforce a receiver-side replay window. The
+package provides a thread-safe in-process `ReplayWindow` for bounded
+reordering; persist and coordinate state yourself across restarts or multiple
+receivers. See the [`AESGCM` API documentation](https://cryptography.io/en/stable/hazmat/primitives/aead/).
+
+```python
+from holoneuralese import AEADTransport, ReplayWindow
+
+transport = AEADTransport(key_32_random_bytes)
+window = ReplayWindow()
+envelope = transport.seal_sequenced(uri.encode(), sequence=42, associated_data=b"session-42")
+payload, sequence = transport.open_sequenced(envelope, window, associated_data=b"session-42")
+received_uri = payload.decode("utf-8")
+```
+
+MCP tools still accept bare capsule URIs; a network integration must open the
+AEAD envelope before passing the capsule to an MCP tool.
 
 **Stage-1 fix (roadmap issue #8, `integrity.py`):** `seal_capsule()` adds
 HMAC-SHA256 tags (16 B capsule + 16 B/branch + 16 B nonce; 544 B at K=32,

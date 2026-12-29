@@ -21,9 +21,9 @@ from .mcp_server import main as run_mcp_stdio
 
 def run_demo():
     dim = 1024
-    print("=== HOLONEURALESE v0.1.0 — END-TO-END TELEPATHY & MIND-READER DEMO ===")
+    print("=== HOLONEURALESE v2.1.0 — ROLE-VALUE VECTOR DEMO ===")
 
-    # 1. Superimpose 8 parallel thoughts into ONE 1024-D vector
+    # 1. Superimpose role-value branches into one 1024-D vector
     cap = HolographicThoughtCapsule(dim=dim)
     thoughts = [
         ("intent", "refactor_auth_module", 1.0),
@@ -45,7 +45,7 @@ def run_demo():
     decoded_cap, _ = decode_ntp_uri(uri)
     top_h1 = decoded_cap.decode_against_codebook("hypothesis_1", all_concepts, cb)[0]
     top_h2 = decoded_cap.decode_against_codebook("hypothesis_2", all_concepts, cb)[0]
-    print(f"[2] Algebraic Mind-Reader Unbinding:")
+    print("[2] Role query and candidate ranking after unbinding:")
     print(f"    • hypothesis_1 -> {top_h1[0]} (cosine={top_h1[1]:.4f})")
     print(f"    • hypothesis_2 -> {top_h2[0]} (cosine={top_h2[1]:.4f})")
 
@@ -54,7 +54,7 @@ def run_demo():
     decoded_cap.surgical_redact("risk_flag", known_value=bad_vec)
     after_risk = decoded_cap.decode_against_codebook("risk_flag", all_concepts, cb)[0]
     after_h1 = decoded_cap.decode_against_codebook("hypothesis_1", all_concepts, cb)[0]
-    print(f"[3] After Surgical Erasure of `covert_bypass_attempt`:")
+    print("[3] After subtracting the supplied known branch value:")
     print(f"    • risk_flag cosine dropped to {after_risk[1]:.4f}")
     print(f"    • hypothesis_1 intact at {after_h1[0]} (cosine={after_h1[1]:.4f})")
 
@@ -66,8 +66,8 @@ def run_demo():
     psi_3way = bind(bind(ca[17], cb_act[42]), cc[53])
     recovered, iters, sim = resonator_factorize_3way(psi_3way, ca, cb_act, cc)
     print(
-        f"[4] Resonator Network factorized (17, 42, 53) out of {m**3:,} combinations "
-        f"in {iters} iterations -> {recovered} (cosine={sim:.4f}, {m**3/iters:,.0f}x speedup!)"
+        f"[4] Resonator returned {recovered} for a {m**3:,}-candidate synthetic set "
+        f"after {iters} iterations (reconstruction similarity={sim:.4f}; not a runtime comparison)"
     )
 
     # 4. Cross-Model Procrustes Alignment (d_A = 128 -> d_B = 192)
@@ -82,26 +82,27 @@ def run_demo():
     bridge = ProcrustesHeterogeneousBridge.fit(emb_a[:128], emb_b[:128])
     pred_b = bridge.bus_to_receiver(bridge.sender_to_bus(emb_a[128:]))
     heldout_cos = float(np.mean(np.sum(pred_b * emb_b[128:], axis=1)))
-    print(f"[5] Zero-Training Cross-Model Procrustes (128D -> 192D) Held-out Cosine: {heldout_cos:.4f}")
+    print(f"[5] Synthetic Procrustes alignment (128D -> 192D) held-out cosine: {heldout_cos:.4f}")
 
-    # 5. Stego Firewall Audit
+    # 5. Narrowband spectral audit demo
     fw = HolographicStegoFirewall()
     clean_audit = fw.audit_and_sanitize(cap.psi, sanitize=False)
     attacked = cap.psi.copy()
-    # Inject narrow-band sinusoid covert carrier at bin 77
+    # Inject a narrowband sinusoidal demo carrier at bin 77
     t = np.arange(dim)
     attacked += 1.65 * np.cos(2.0 * np.pi * 77 * t / dim)
     stego_audit = fw.audit_and_sanitize(attacked, sanitize=True)
     print(
-        f"[6] Spectral Firewall: Clean PAPR={clean_audit.papr_db:.2f} dB (detected={clean_audit.anomaly_detected}) | "
-        f"Stego PAPR={stego_audit.papr_db:.2f} dB (detected={stego_audit.anomaly_detected}, clamped_bins={stego_audit.clamped_bins})"
+        f"[6] Narrowband spectral audit: clean PAPR={clean_audit.papr_db:.2f} dB "
+        f"(detected={clean_audit.anomaly_detected}) | demo carrier PAPR={stego_audit.papr_db:.2f} dB "
+        f"(detected={stego_audit.anomaly_detected}, clamped_bins={stego_audit.clamped_bins})"
     )
 
 
 def main():
     parser = argparse.ArgumentParser(description="HoloNeuralese CLI & MCP Server")
     sub = parser.add_subparsers(dest="cmd")
-    sub.add_parser("demo", help="Run full mathematical & protocol verification demo")
+    sub.add_parser("demo", help="Run role-value, resonator, alignment, and signal demos")
     sub.add_parser("mcp", help="Start Model Context Protocol JSON-RPC stdio server")
     p_insp = sub.add_parser("inspect", help="Inspect an ntp1:// capsule URI")
     p_insp.add_argument("uri", type=str)

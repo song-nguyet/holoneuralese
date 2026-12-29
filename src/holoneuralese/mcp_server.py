@@ -1,15 +1,9 @@
-"""
-HoloNeuralese v2.0.0 MCP Server (Model Context Protocol JSON-RPC 2.0 over stdio).
+"""MCP JSON-RPC tools for role-value capsule experiments and local memory.
 
-Exposes 8 tools to Claude Code, OpenCode, Gemini CLI, Cursor, and Antigravity:
-  1. holo_compose_capsule     (Exact or Bochner-Semantic unitary superposition -> ntp1://)
-  2. holo_query_branch        (Exact or fuzzy semantic mind-reader unbinding)
-  3. holo_surgical_redact     (Exact or fuzzy paraphrase surgical thought erasure)
-  4. holo_firewall_audit      (Wiener Spectral Flatness & PAPR phase-preserving firewall)
-  5. holo_resonator_demo      (Hierarchical ISTA Resonator 3-way factorization)
-  6. holo_memory_commit       (Persist zero-token holographic episode to local SQLite WAL)
-  7. holo_memory_recall       (Fuzzy Bochner semantic recall & branch unbinding across sessions)
-  8. holo_memory_merge        (Algebraically merge multiple past agent episodes into 1 URI)
+The server accepts bare NTP capsules. CRC32 is not sender authentication;
+network callers must authenticate/decrypt an envelope before passing a URI
+to these tools. Branch subtraction needs a known target, and spectral audit
+is limited to selected narrowband features.
 """
 
 import json
@@ -32,7 +26,7 @@ from .capsule import encode_ntp_uri, decode_ntp_uri
 TOOLS_SCHEMA: List[Dict[str, Any]] = [
     {
         "name": "holo_compose_capsule",
-        "description": "Superimpose multiple role->concept reasoning branches into a single Holographic Neuralese URI (`ntp1://...`). Set `semantic_rff=true` for similarity-preserving Bochner encoding.",
+        "description": "Encode multiple role-to-value branches in an NTP vector capsule (`ntp1://...`). The experimental semantic-RFF option maps supplied text to a similarity-oriented feature representation; this does not encode arbitrary model hidden states.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -56,7 +50,7 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
     },
     {
         "name": "holo_query_branch",
-        "description": "Algebraically unbind `role` from an `ntp1://` capsule and rank candidate concepts (supports fuzzy semantic_rff matching).",
+        "description": "Unbind a named role from an NTP capsule and rank the supplied candidate values. Results depend on the codebook, load, precision, and candidate set.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -70,7 +64,7 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
     },
     {
         "name": "holo_surgical_redact",
-        "description": "Surgically erase a role or forbidden concept (exact or fuzzy Bochner paraphrase when `semantic_rff=true`) inside a continuous `ntp1://` capsule.",
+        "description": "Subtract a supplied known role/value target from an NTP capsule. The semantic-RFF option is experimental; this tool does not detect unsafe intent and can affect benign content.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -84,7 +78,7 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
     },
     {
         "name": "holo_firewall_audit",
-        "description": "Audit an `ntp1://` capsule for covert Fourier steganography via Wiener Spectral Flatness & PAPR, returning a sanitized capsule.",
+        "description": "Measure selected spectral features and optionally clamp narrowband carriers in an NTP capsule. This does not detect or remove general spread-spectrum payloads.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -96,7 +90,7 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
     },
     {
         "name": "holo_resonator_demo",
-        "description": "Factorize a 3-way composed Neuralese thought `Actor (*) Action (*) Target` over M^3 states using an ISTA Resonator Network.",
+        "description": "Run the experimental 3-factor resonator on supplied codebooks. Returns candidate indices and a reconstruction similarity; the similarity threshold is not a calibrated probability.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -111,7 +105,7 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
     },
     {
         "name": "holo_memory_commit",
-        "description": "Persist a multi-branch Holographic Neuralese episode to the local SQLite WAL Episodic Memory Bus (`~/.holoneuralese/episodic_memory.sqlite`).",
+        "description": "Persist a role-value capsule and supplied labels to a local SQLite database for later retrieval.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -129,14 +123,13 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                         "required": ["role", "concept"],
                     },
                 },
-                "db_path": {"type": "string"},
             },
             "required": ["session_id", "topic", "branches"],
         },
     },
     {
         "name": "holo_memory_recall",
-        "description": "Semantically search past agent episodes via Bochner-Unitary resonance and optionally unbind a specific role without loading full chat transcripts.",
+        "description": "Search stored role-value records using the configured text-feature representation and optionally rank candidates for one role.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -144,24 +137,129 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                 "role_to_unbind": {"type": "string"},
                 "candidate_concepts": {"type": "array", "items": {"type": "string"}},
                 "top_k": {"type": "integer", "default": 3},
-                "db_path": {"type": "string"},
             },
             "required": ["query_text"],
         },
     },
     {
         "name": "holo_memory_merge",
-        "description": "Algebraically merge multiple past episode IDs into one consolidated working-memory `ntp1://` capsule.",
+        "description": "Merge selected stored episode records into one role-value capsule.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "episode_ids": {"type": "array", "items": {"type": "integer"}},
-                "db_path": {"type": "string"},
             },
             "required": ["episode_ids"],
         },
     },
 ]
+
+# Keep the public protocol schema bounded as well as runtime validation.
+_MAX_TEXT_BYTES = 16 * 1024
+for _tool in TOOLS_SCHEMA:
+    _props = _tool["inputSchema"]["properties"]
+    _tool["inputSchema"]["additionalProperties"] = False
+    if "dim" in _props:
+        _props["dim"].update({"minimum": 4, "maximum": 65536, "multipleOf": 2})
+    for _key in ("branches", "actors", "actions", "targets", "candidate_concepts", "episode_ids"):
+        if _key in _props:
+            _props[_key].update({"minItems": 1, "maxItems": 1024})
+            _items = _props[_key].get("items", {})
+            if _items.get("type") == "string":
+                _items.update({"minLength": 1, "maxLength": 16384})
+            if _items.get("type") == "object":
+                _items["additionalProperties"] = False
+                for _field in ("role", "concept"):
+                    if _field in _items.get("properties", {}):
+                        _items["properties"][_field].update({"minLength": 1, "maxLength": _MAX_TEXT_BYTES})
+                if "weight" in _items.get("properties", {}):
+                    _items["properties"]["weight"].update({"minimum": -1e6, "maximum": 1e6})
+    if "top_k" in _props:
+        _props["top_k"].update({"minimum": 1, "maximum": 100})
+    if "true_triple_indices" in _props:
+        _props["true_triple_indices"].update({"minItems": 3, "maxItems": 3})
+
+
+_MAX_DIM = 65536
+_MAX_ITEMS = 1024
+_MAX_TOP_K = 100
+_MAX_EPISODE_IDS = 1000
+
+
+def _valid_text(value: Any) -> bool:
+    return isinstance(value, str) and bool(value) and len(value.encode("utf-8")) <= _MAX_TEXT_BYTES
+
+
+def _valid_dim(value: Any) -> bool:
+    return type(value) is int and 4 <= value <= _MAX_DIM and value % 2 == 0
+
+
+def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
+    if not isinstance(args, dict):
+        raise ValueError("arguments must be an object")
+    allowed = {
+        "holo_compose_capsule": {"branches", "dim", "semantic_rff"},
+        "holo_query_branch": {"ntp_uri", "role", "candidate_concepts", "semantic_rff"},
+        "holo_surgical_redact": {"ntp_uri", "role", "specific_concept", "semantic_rff"},
+        "holo_firewall_audit": {"ntp_uri", "sanitize"},
+        "holo_resonator_demo": {"actors", "actions", "targets", "true_triple_indices", "dim"},
+        "holo_memory_commit": {"session_id", "topic", "branches"},
+        "holo_memory_recall": {"query_text", "role_to_unbind", "candidate_concepts", "top_k"},
+        "holo_memory_merge": {"episode_ids"},
+    }.get(name)
+    if allowed is None or any(k not in allowed for k in args):
+        raise ValueError("invalid tool arguments")
+    def text(k: str, required: bool = False):
+        if k not in args:
+            if required: raise ValueError("missing argument")
+            return
+        if not _valid_text(args[k]): raise ValueError("invalid text argument")
+    def arr(k: str, *, strings=False, ints=False, min_len=1, max_len=_MAX_ITEMS, required=True):
+        if k not in args:
+            if required: raise ValueError("missing argument")
+            return
+        v = args[k]
+        if not isinstance(v, list) or not (min_len <= len(v) <= max_len): raise ValueError("invalid array argument")
+        if strings and any(not _valid_text(x) for x in v): raise ValueError("invalid array item")
+        if ints and any(type(x) is not int for x in v): raise ValueError("invalid array item")
+    def branches(k="branches"):
+        arr(k, min_len=1)
+        roles = set()
+        for item in args[k]:
+            if not isinstance(item, dict) or set(item) - {"role", "concept", "weight"} or "role" not in item or "concept" not in item:
+                raise ValueError("invalid branch")
+            if not _valid_text(item["role"]) or not _valid_text(item["concept"]) or item["role"] in roles:
+                raise ValueError("invalid branch")
+            roles.add(item["role"])
+            if "weight" in item and (isinstance(item["weight"], bool) or not isinstance(item["weight"], (int, float)) or not np.isfinite(float(item["weight"])) or abs(float(item["weight"])) > 1e6):
+                raise ValueError("invalid branch weight")
+    if name == "holo_compose_capsule":
+        branches();
+        if "dim" in args and not _valid_dim(args["dim"]): raise ValueError("invalid dim")
+        if "semantic_rff" in args and type(args["semantic_rff"]) is not bool: raise ValueError("invalid flag")
+    elif name == "holo_query_branch":
+        text("ntp_uri", True); text("role", True); arr("candidate_concepts", strings=True)
+        if "semantic_rff" in args and type(args["semantic_rff"]) is not bool: raise ValueError("invalid flag")
+    elif name == "holo_surgical_redact":
+        text("ntp_uri", True); text("role", True); text("specific_concept")
+        if "semantic_rff" in args and type(args["semantic_rff"]) is not bool: raise ValueError("invalid flag")
+    elif name == "holo_firewall_audit":
+        text("ntp_uri", True)
+        if "sanitize" in args and type(args["sanitize"]) is not bool: raise ValueError("invalid flag")
+    elif name == "holo_resonator_demo":
+        arr("actors", strings=True); arr("actions", strings=True); arr("targets", strings=True); arr("true_triple_indices", ints=True, min_len=3, max_len=3)
+        if any(i < 0 or i >= len(args["actors"]) for i in [args["true_triple_indices"][0]]) or any(i < 0 or i >= len(args["actions"]) for i in [args["true_triple_indices"][1]]) or any(i < 0 or i >= len(args["targets"]) for i in [args["true_triple_indices"][2]]): raise ValueError("index out of range")
+        if "dim" in args and not _valid_dim(args["dim"]): raise ValueError("invalid dim")
+    elif name == "holo_memory_commit":
+        text("session_id", True); text("topic", True); branches()
+    elif name == "holo_memory_recall":
+        text("query_text", True); text("role_to_unbind");
+        if "candidate_concepts" in args: arr("candidate_concepts", strings=True)
+        if "top_k" in args and (type(args["top_k"]) is not int or not 1 <= args["top_k"] <= _MAX_TOP_K): raise ValueError("invalid top_k")
+    elif name == "holo_memory_merge":
+        arr("episode_ids", ints=True, min_len=1, max_len=_MAX_EPISODE_IDS)
+        if any(i <= 0 for i in args["episode_ids"]): raise ValueError("invalid episode id")
+    return args
 
 
 def _encode_concept_vec(concept: str, dim: int, seed: int, semantic_rff: bool) -> np.ndarray:
@@ -171,6 +269,7 @@ def _encode_concept_vec(concept: str, dim: int, seed: int, semantic_rff: bool) -
 
 
 def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+    args = _validate_tool_args(name, args)
     if name == "holo_compose_capsule":
         dim = int(args.get("dim", 1024))
         sem = bool(args.get("semantic_rff", False))
@@ -255,11 +354,11 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         }
 
     if name == "holo_memory_commit":
-        store = EpisodicMemoryStore(db_path=args.get("db_path"))
+        store = EpisodicMemoryStore()
         return store.commit_episode(args["session_id"], args["topic"], args["branches"])
 
     if name == "holo_memory_recall":
-        store = EpisodicMemoryStore(db_path=args.get("db_path"))
+        store = EpisodicMemoryStore()
         matches = store.recall_semantic(
             query_text=args["query_text"],
             role_to_unbind=args.get("role_to_unbind"),
@@ -269,17 +368,24 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         return {"query": args["query_text"], "matches": matches}
 
     if name == "holo_memory_merge":
-        store = EpisodicMemoryStore(db_path=args.get("db_path"))
+        store = EpisodicMemoryStore()
         return store.merge_episodes([int(x) for x in args["episode_ids"]])
 
-    raise ValueError(f"Unknown MCP tool: {name}")
+    raise ValueError("Unknown MCP tool")
 
 
 def handle_jsonrpc_request(req: Dict[str, Any]) -> Dict[str, Any]:
-    method = req.get("method", "")
+    # JSON-RPC 2.0 request envelope validation; never expose internal exceptions.
+    if not isinstance(req, dict) or req.get("jsonrpc") != "2.0" or not isinstance(req.get("method"), str):
+        return {"jsonrpc": "2.0", "id": req.get("id") if isinstance(req, dict) else None, "error": {"code": -32600, "message": "Invalid Request"}}
+    method = req["method"]
     req_id = req.get("id")
+    if "id" in req and isinstance(req_id, (dict, list, bool)):
+        return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}}
 
     if method == "initialize":
+        if "params" in req and not isinstance(req["params"], dict):
+            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": "Invalid params"}}
         return {
             "jsonrpc": "2.0",
             "id": req_id,
@@ -292,22 +398,24 @@ def handle_jsonrpc_request(req: Dict[str, Any]) -> Dict[str, Any]:
     if method.startswith("notifications/"):
         return {}
     if method == "tools/list":
+        if "params" in req and not isinstance(req["params"], dict):
+            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": "Invalid params"}}
         return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS_SCHEMA}}
     if method == "tools/call":
-        params = req.get("params", {})
+        params = req.get("params")
+        if not isinstance(params, dict) or not isinstance(params.get("name"), str) or not isinstance(params.get("arguments", {}), dict):
+            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": "Invalid params"}}
         try:
-            payload = dispatch_tool(params.get("name", ""), params.get("arguments", {}))
+            payload = dispatch_tool(params["name"], params.get("arguments", {}))
             return {
                 "jsonrpc": "2.0",
                 "id": req_id,
                 "result": {"content": [{"type": "text", "text": json.dumps(payload, indent=2)}], "isError": False},
             }
-        except Exception as exc:
-            return {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "result": {"content": [{"type": "text", "text": f"Error: {exc}"}], "isError": True},
-            }
+        except (ValueError, TypeError, KeyError, IndexError, OverflowError):
+            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": "Invalid params"}}
+        except Exception:
+            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32603, "message": "Internal error"}}
 
     return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Method not found: {method}"}}
 
@@ -322,8 +430,8 @@ def main():
             if resp:
                 sys.stdout.write(json.dumps(resp) + "\n")
                 sys.stdout.flush()
-        except Exception as exc:
-            sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": str(exc)}}) + "\n")
+        except Exception:
+            sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}) + "\n")
             sys.stdout.flush()
 
 

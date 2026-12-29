@@ -1,0 +1,260 @@
+"""Optional AES-GCM transport for authenticated capsule bytes.
+
+Install ``holoneuralese[aead]`` to use this module. AES-GCM authenticates and
+encrypts a payload; it does not by itself prevent replay. Callers must use a
+unique 96-bit nonce per key and enforce any message-sequence policy they need.
+"""
+
+from __future__ import annotations
+
+import base64
+import os
+import re
+import threading
+from typing import Optional
+
+from ._wire import decode_base64url
+
+URI_SCHEME = "ntp1-aead://"
+_URI_VERSION = "v1"
+_SEQUENCED_VERSION = "v1s"
+_AAD_PREFIX = b"holoneuralese:ntp1-aead:v1\x00"
+_NONCE_BYTES = 12
+_TAG_BYTES = 16
+_MAX_PAYLOAD_BYTES = 4 * 1024 * 1024
+_MAX_CIPHERTEXT_BYTES = _MAX_PAYLOAD_BYTES + _TAG_BYTES
+
+
+def _load_aesgcm():
+    try:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from cryptography.exceptions import InvalidTag
+    except ImportError as exc:  # pragma: no cover - depends on install extra
+        raise RuntimeError("Install holoneuralese[aead] to use AES-GCM transport") from exc
+    return AESGCM, InvalidTag
+
+
+def _context_aad(context: bytes) -> bytes:
+    if not isinstance(context, bytes):
+        raise ValueError("associated_data must be bytes")
+    if len(context) > 65535:
+        raise ValueError("associated_data exceeds 65535 bytes")
+    return _AAD_PREFIX + len(context).to_bytes(2, "little") + context
+
+
+def _sequence_context(sequence: int, context: bytes) -> bytes:
+    if type(sequence) is not int or not 0 <= sequence < 2**64:
+        raise ValueError("sequence must be an integer in [0, 2**64)")
+    if not isinstance(context, bytes) or len(context) > 65518:
+        raise ValueError("sequenced associated_data must be bytes of at most 65518 bytes")
+    return b"sequence\x00" + sequence.to_bytes(8, "little") + context
+
+
+class ReplayWindow:
+    """Thread-safe in-process replay window for authenticated sequence numbers.
+
+    State is not persisted. Applications needing replay defense across process
+    restarts or multiple receivers must store and coordinate this state.
+    """
+
+    def __init__(self, window_size: int = 64):
+        if type(window_size) is not int or not 1 <= window_size <= 4096:
+            raise ValueError("window_size must be an integer in [1, 4096]")
+        self.window_size = window_size
+        self._highest = -1
+        self._bitmap = 0
+        self._mask = (1 << window_size) - 1
+        self._lock = threading.Lock()
+
+    def accept(self, sequence: int) -> bool:
+        """Mark an unseen sequence; allow bounded reordering, reject replay/old."""
+        if type(sequence) is not int or not 0 <= sequence < 2**64:
+            raise ValueError("sequence must be an integer in [0, 2**64)")
+        with self._lock:
+            if self._highest < 0:
+                self._highest = sequence
+                self._bitmap = 1
+                return True
+            if sequence > self._highest:
+                shift = sequence - self._highest
+                self._bitmap = 1 if shift >= self.window_size else ((self._bitmap << shift) | 1) & self._mask
+                self._highest = sequence
+                return True
+            distance = self._highest - sequence
+            if distance >= self.window_size or self._bitmap & (1 << distance):
+                return False
+            self._bitmap |= 1 << distance
+            return True
+
+
+class AEADTransport:
+    """AES-256-GCM envelope for a serialized capsule or other bounded bytes.
+
+    ``key`` must be a 32-byte high-entropy AES key. The transport does not
+    derive keys from passwords or shared phrases. When ``nonce`` is omitted,
+    a random 96-bit nonce is generated. If a nonce is supplied, the caller is
+    responsible for ensuring it has never been used with this key.
+
+    The envelope format is ``ntp1-aead://v1.<nonce-hex>.<ciphertext-base64url>``.
+    Associated data is authenticated but remains visible. Replay prevention is
+    an application concern: include a sequence identifier in associated data
+    and have the receiver enforce a replay window when that is required.
+    """
+
+    algorithm = "AES-256-GCM"
+    nonce_bytes = _NONCE_BYTES
+    tag_bytes = _TAG_BYTES
+
+    def __init__(self, key: bytes):
+        if not isinstance(key, bytes) or len(key) != 32:
+            raise ValueError("AES-256-GCM key must be exactly 32 bytes")
+        aesgcm, self._invalid_tag = _load_aesgcm()
+        self._aead = aesgcm(key)
+
+    @classmethod
+    def security_metadata(cls) -> dict:
+        return {
+            "algorithm": cls.algorithm,
+            "uri_scheme": URI_SCHEME,
+            "nonce_bytes": cls.nonce_bytes,
+            "tag_bytes": cls.tag_bytes,
+            "authenticated_encryption": True,
+            "replay_protection": {
+                "base_envelope": False,
+                "sequenced_mode_with_window": True,
+                "window_persistent": False,
+            },
+            "nonce_reuse_warning": "never reuse a nonce with the same key",
+        }
+
+    def seal_bytes(
+        self,
+        payload: bytes,
+        *,
+        associated_data: bytes = b"",
+        nonce: Optional[bytes] = None,
+    ) -> str:
+        """Encrypt and authenticate bytes, returning a versioned URI envelope."""
+        if not isinstance(payload, bytes):
+            raise ValueError("payload must be bytes")
+        if len(payload) > _MAX_PAYLOAD_BYTES:
+            raise ValueError("payload exceeds 4 MiB limit")
+        nonce_bytes = os.urandom(_NONCE_BYTES) if nonce is None else nonce
+        if not isinstance(nonce_bytes, bytes) or len(nonce_bytes) != _NONCE_BYTES:
+            raise ValueError("AES-GCM nonce must be exactly 12 bytes")
+        ciphertext = self._aead.encrypt(
+            nonce_bytes, payload, _context_aad(associated_data)
+        )
+        encoded = base64.urlsafe_b64encode(ciphertext).decode("ascii").rstrip("=")
+        return f"{URI_SCHEME}{_URI_VERSION}.{nonce_bytes.hex()}.{encoded}"
+
+    def open_bytes(self, envelope: str, *, associated_data: bytes = b"") -> bytes:
+        """Authenticate and decrypt one envelope; reject malformed or altered data."""
+        if not isinstance(envelope, str) or not envelope.startswith(URI_SCHEME):
+            raise ValueError("invalid AEAD URI scheme")
+        if len(envelope) > 4 * ((_MAX_CIPHERTEXT_BYTES + 2) // 3) + 80:
+            raise ValueError("encoded AEAD payload exceeds size limit")
+        parts = envelope[len(URI_SCHEME):].split(".")
+        if len(parts) != 3 or parts[0] != _URI_VERSION:
+            raise ValueError("malformed AEAD envelope version or fields")
+        nonce_hex, payload_text = parts[1], parts[2]
+        if not re.fullmatch(r"[0-9a-f]{24}", nonce_hex):
+            raise ValueError("malformed AEAD nonce")
+        nonce_bytes = bytes.fromhex(nonce_hex)
+        ciphertext = decode_base64url(payload_text, max_bytes=_MAX_CIPHERTEXT_BYTES)
+        if len(ciphertext) < _TAG_BYTES:
+            raise ValueError("truncated AEAD ciphertext")
+        aad = _context_aad(associated_data)
+        try:
+            return self._aead.decrypt(nonce_bytes, ciphertext, aad)
+        except self._invalid_tag:
+            raise ValueError("AEAD authentication failed") from None
+
+    def seal_sequenced(
+        self,
+        payload: bytes,
+        sequence: int,
+        *,
+        associated_data: bytes = b"",
+        nonce: Optional[bytes] = None,
+    ) -> str:
+        """Seal a payload with an authenticated 64-bit message sequence."""
+        if not isinstance(payload, bytes):
+            raise ValueError("payload must be bytes")
+        if len(payload) > _MAX_PAYLOAD_BYTES:
+            raise ValueError("payload exceeds 4 MiB limit")
+        seq_context = _sequence_context(sequence, associated_data)
+        nonce_bytes = os.urandom(_NONCE_BYTES) if nonce is None else nonce
+        if not isinstance(nonce_bytes, bytes) or len(nonce_bytes) != _NONCE_BYTES:
+            raise ValueError("AES-GCM nonce must be exactly 12 bytes")
+        ciphertext = self._aead.encrypt(
+            nonce_bytes, payload, _context_aad(seq_context)
+        )
+        encoded = base64.urlsafe_b64encode(ciphertext).decode("ascii").rstrip("=")
+        return f"{URI_SCHEME}{_SEQUENCED_VERSION}.{sequence}.{nonce_bytes.hex()}.{encoded}"
+
+    def open_sequenced(
+        self,
+        envelope: str,
+        replay_window: ReplayWindow,
+        *,
+        associated_data: bytes = b"",
+    ) -> tuple[bytes, int]:
+        """Authenticate then enforce a caller-owned replay window.
+
+        Sequence numbers are part of the authenticated data. The replay state
+        changes only after successful AEAD verification.
+        """
+        if not isinstance(replay_window, ReplayWindow):
+            raise ValueError("replay_window must be a ReplayWindow")
+        if not isinstance(envelope, str) or not envelope.startswith(URI_SCHEME):
+            raise ValueError("invalid AEAD URI scheme")
+        if len(envelope) > 4 * ((_MAX_CIPHERTEXT_BYTES + 2) // 3) + 100:
+            raise ValueError("encoded AEAD payload exceeds size limit")
+        parts = envelope[len(URI_SCHEME):].split(".")
+        if len(parts) != 4 or parts[0] != _SEQUENCED_VERSION:
+            raise ValueError("malformed sequenced AEAD envelope")
+        if not re.fullmatch(r"(?:0|[1-9][0-9]{0,19})", parts[1]):
+            raise ValueError("malformed AEAD sequence")
+        sequence = int(parts[1])
+        seq_context = _sequence_context(sequence, associated_data)
+        nonce_hex, payload_text = parts[2], parts[3]
+        if not re.fullmatch(r"[0-9a-f]{24}", nonce_hex):
+            raise ValueError("malformed AEAD nonce")
+        nonce_bytes = bytes.fromhex(nonce_hex)
+        ciphertext = decode_base64url(payload_text, max_bytes=_MAX_CIPHERTEXT_BYTES)
+        if len(ciphertext) < _TAG_BYTES:
+            raise ValueError("truncated AEAD ciphertext")
+        try:
+            payload = self._aead.decrypt(
+                nonce_bytes, ciphertext, _context_aad(seq_context)
+            )
+        except self._invalid_tag:
+            raise ValueError("AEAD authentication failed") from None
+        if not replay_window.accept(sequence):
+            raise ValueError("replayed or out-of-window AEAD sequence")
+        return payload, sequence
+
+    def seal_ntp_uri(
+        self,
+        ntp_uri: str,
+        *,
+        associated_data: bytes = b"",
+        nonce: Optional[bytes] = None,
+    ) -> str:
+        """Seal a bare NTP URI without decoding or changing its contents."""
+        if not isinstance(ntp_uri, str) or not ntp_uri.startswith("ntp1://"):
+            raise ValueError("ntp_uri must use the ntp1:// scheme")
+        return self.seal_bytes(
+            ntp_uri.encode("utf-8"), associated_data=associated_data, nonce=nonce
+        )
+
+    def open_ntp_uri(self, envelope: str, *, associated_data: bytes = b"") -> str:
+        """Open an AEAD envelope and return its original NTP URI string."""
+        try:
+            ntp_uri = self.open_bytes(envelope, associated_data=associated_data).decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError("decrypted payload is not UTF-8") from exc
+        if not ntp_uri.startswith("ntp1://"):
+            raise ValueError("decrypted payload is not an NTP URI")
+        return ntp_uri

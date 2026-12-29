@@ -1,8 +1,7 @@
-"""
-Bochner Random Fourier Features (RFF) Unitary Semantic Encoder (`HoloNeuralese v0.2.0`).
+"""Bochner random Fourier features for supplied vectors and lightweight text features.
 
 Mathematical Foundation (Bochner's Theorem on the Unitary Fourier Torus):
-Given two L2-normalized semantic embeddings `e_1, e_2 in R^{d_emb}`, sample a fixed
+Given two L2-normalized input vectors `e_1, e_2 in R^{d_emb}`, sample a fixed
 Gaussian projection matrix `Omega in R^{(d/2 - 1) x d_emb}` with `Omega_{k,j} ~ N(0, gamma^2)`.
 Define the strictly unitary Fourier-phase vector `phi(e) in R^d` via:
     RFFT(phi(e))_k = exp(i * (Omega @ e)_k)   for k = 1 .. d/2 - 1,   DC = Nyquist = +1.
@@ -10,12 +9,15 @@ Then:
   1. `|RFFT(phi(e))_k| == 1` identically -> Exact noiseless unitary circular convolution
      self-inverse (`unbind(phi(e), bind(phi(e), x)) == x` to < 1e-14)!
   2. Expected inner product obeys the Gaussian RBF kernel:
-     E[<phi(e_1), phi(e_2)>] = exp(-0.5 * gamma^2 * ||e_1 - e_2||_2^2)
-                             = exp(-gamma^2 * (1 - cos(e_1, e_2)))!
+     E[<phi(e_1), phi(e_2)>] = 2/d + (d-2)/d * exp(-0.5 * gamma^2 * ||e_1 - e_2||_2^2)
+                             = 2/d + (d-2)/d * exp(-gamma^2 * (1 - cos(e_1, e_2)))
 
-This upgrades HoloNeuralese from exact-string symbol hashing to continuous fuzzy semantics:
-similar phrases ("jwt token expired" ~ "expired jwt auth token") map to nearby unitary vectors,
-enabling fuzzy semantic unbinding and paraphrase-resilient surgical thought redaction!
+For supplied normalized vectors, the expected inner product over Gaussian
+projection draws is an RBF kernel; finite feature sets approximate that kernel.
+The default text path uses a hashed word/character feature map and a small
+explicit synonym table. It does not provide general language understanding or
+guaranteed paraphrase matching. Callers may instead provide an external dense
+embedding when that behavior is required.
 """
 
 from dataclasses import dataclass, field
@@ -49,10 +51,11 @@ _SYNONYM_CANON = {
 
 
 def lightweight_text_embedding(text: str, d_emb: int = 128) -> np.ndarray:
-    """
-    Zero-dependency CPU subword + character 3-gram distributional semantic embedder.
-    Produces L2-normalized continuous embeddings `e in R^{d_emb}` in < 0.08 ms.
-    (Can also be replaced directly with dense embeddings from MiniLM / Gemini / OpenAI).
+    """Create a deterministic hashed word/character feature vector.
+
+    The small synonym table is explicit and this representation is not a
+    learned distributional or general semantic embedding. Callers can supply
+    an external dense embedding instead.
     """
     cleaned = re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
     words = [w for w in cleaned.split() if w]
@@ -88,8 +91,10 @@ def lightweight_text_embedding(text: str, d_emb: int = 128) -> np.ndarray:
 @dataclass
 class BochnerUnitaryEncoder:
     """
-    Maps text or dense continuous embeddings `e in R^{d_emb}` onto the Unitary Fourier Torus
-    `R^{dim}` while preserving semantic similarity via Bochner's Random Fourier Features.
+    Maps normalized input vectors onto unitary Fourier features. For Gaussian
+    projection draws, the expected feature inner product follows an RBF kernel;
+    the finite-dimensional result is an approximation. Text similarity depends
+    on the chosen input feature representation.
     """
     dim: int = 1024
     d_emb: int = 64
@@ -119,7 +124,7 @@ class BochnerUnitaryEncoder:
         return np.fft.irfft(spec, n=self.dim)
 
     def encode_text(self, text: str, custom_embedding: Optional[np.ndarray] = None) -> np.ndarray:
-        """Encodes natural-language concept text into a similarity-preserving unitary vector."""
+        """Maps configured text features or a supplied embedding to unitary RFF features."""
         emb = custom_embedding if custom_embedding is not None else lightweight_text_embedding(text, self.d_emb)
         return self.encode_embedding(emb)
 
@@ -127,7 +132,9 @@ class BochnerUnitaryEncoder:
         """
         Computes the orthonormal Riemannian tangent-bundle basis `Q in R^{dim x (d_emb + 1)}`
         at `phi(e)` via analytical Jacobian `d phi(e) / d e = IRFFT(i * exp(i Omega e) * Omega)`.
-        Projecting out `Q Q^T` excises both `phi(e)` and all first-order semantic paraphrases!
+        Projecting out `Q Q^T` removes the encoded vector and selected local
+        Jacobian directions. It does not identify or guarantee removal of
+        natural-language paraphrases.
         """
         emb = custom_embedding if custom_embedding is not None else lightweight_text_embedding(text, self.d_emb)
         e = np.asarray(emb, dtype=np.float64).ravel()

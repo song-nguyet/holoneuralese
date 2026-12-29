@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from holoneuralese.channel_robust import winsorize_channel_impulses
+from holoneuralese import winsorize_channel_impulses
 
 
 class TestChannelRobust(unittest.TestCase):

@@ -1,17 +1,19 @@
-"""
-Persistent Zero-Token Holographic Episodic Memory Bus (`HoloNeuralese v0.2.0`).
+"""SQLite-backed local store for vector-symbolic episode capsules.
 
-Backed by stdlib SQLite3 (WAL mode, zero external dependencies). Allows multiple AI Coding
-Agents (Claude Code, OpenCode, Cursor, Gemini CLI) to commit multi-branch reasoning capsules
-(`ntp1://...`) across sessions and recall relevant episodes via Bochner-Unitary semantic
-resonance without loading thousands of raw chat tokens into the context window.
+Episodes are encoded as ``ntp1://`` capsules and retrieved by cosine similarity
+between Bochner-RFF text features. The default text features use a lightweight
+hashed word/character map with a small explicit synonym table; this is not a
+general semantic model. Multiple tools can share a database file when they
+have access to the same host and path. This module does not synchronize remote
+stores or replace the source conversation context.
 """
 
+from contextlib import contextmanager
 import json
 import os
 import sqlite3
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 import numpy as np
 
 from .unitary_hrr import HolographicThoughtCapsule, cosine_similarity
@@ -41,8 +43,18 @@ class EpisodicMemoryStore:
         conn.execute("PRAGMA synchronous=NORMAL;")
         return conn
 
+    @contextmanager
+    def _managed_connection(self) -> Iterator[sqlite3.Connection]:
+        """Commit or roll back a transaction, then always close its connection."""
+        conn = self._connect()
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
+
     def _init_db(self) -> None:
-        with self._connect() as conn:
+        with self._managed_connection() as conn:
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS episodes (
@@ -63,7 +75,7 @@ class EpisodicMemoryStore:
         topic: str,
         branches: List[Dict[str, Any]],
     ) -> Dict[str, Any]:
-        """Encodes semantic branches into a single Holographic capsule and persists to SQLite."""
+        """Encodes text-feature branches into one capsule and persists it to SQLite."""
         cap = HolographicThoughtCapsule(dim=self.dim)
         branch_map = {}
         for item in branches:
@@ -80,7 +92,7 @@ class EpisodicMemoryStore:
         topic_vec = self.encoder.encode_text(summary_text).astype(np.float16).tobytes()
         now = time.time()
 
-        with self._connect() as conn:
+        with self._managed_connection() as conn:
             cur = conn.execute(
                 """
                 INSERT INTO episodes (session_id, topic, ntp_uri, roles_json, topic_vec_f16, created_at)
@@ -105,9 +117,9 @@ class EpisodicMemoryStore:
         candidate_concepts: Optional[List[str]] = None,
         top_k: int = 3,
     ) -> List[Dict[str, Any]]:
-        """Finds past episodes resonating semantically with `query_text` in O(N * d)."""
+        """Ranks episodes by cosine similarity of configured text-feature vectors."""
         q_vec = self.encoder.encode_text(query_text)
-        with self._connect() as conn:
+        with self._managed_connection() as conn:
             rows = conn.execute(
                 "SELECT id, session_id, topic, ntp_uri, roles_json, topic_vec_f16, created_at FROM episodes"
             ).fetchall()
@@ -152,7 +164,7 @@ class EpisodicMemoryStore:
         if not episode_ids:
             raise ValueError("episode_ids cannot be empty")
         placeholders = ",".join("?" for _ in episode_ids)
-        with self._connect() as conn:
+        with self._managed_connection() as conn:
             rows = conn.execute(
                 f"SELECT id, ntp_uri FROM episodes WHERE id IN ({placeholders})",
                 tuple(episode_ids),

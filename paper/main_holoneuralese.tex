@@ -38,6 +38,8 @@ The implementation projects vectors onto a unitary phase torus, applies a Krum-i
 
 For shared-key transport (\texttt{ntp1-keyed://}, with legacy \texttt{ntp1-zk://} accepted on decode), \texttt{SHAKE-256} expands a pre-shared secret and 96-bit nonce into a pseudorandom Fourier-phase mask $\theta_{\mathrm{key}} \sim \mathrm{Unif}((-\pi,\pi]^M)$. Circular masking is $c = K_{\mathrm{sec}} \circledast \psi$ and the payload is authenticated via constant-time, 128-bit-truncated \texttt{HMAC-SHA256}. This construction is symmetric authenticated keyed transport: it is not a zero-knowledge proof, does not perform asymmetric key exchange, and provides no forward secrecy. It approximates one-time phase secrecy only under a high-entropy shared secret and unique nonces; nonce reuse leaks relative plaintexts since $c_1 \circledast c_2^\dagger = \psi_1 \circledast \psi_2^\dagger$.
 
+The package also provides an optional \texttt{AEADTransport} wrapper using AES-256-GCM for serialized capsule bytes. It authenticates and encrypts the payload. A thread-safe in-process \texttt{ReplayWindow} helper can reject duplicate or stale sequence numbers after authentication, but its state is not persistent or distributed. Nonce uniqueness, durable replay state, and MCP key provisioning remain application responsibilities.
+
 \section{Selected Owner-Run Measurements}
 \begin{figure}[h]
   \centering

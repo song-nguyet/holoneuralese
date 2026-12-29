@@ -124,9 +124,12 @@ and should not be mistaken for independent replication.
 
 ### P1 — Security and safety boundaries
 
-- Keep bare capsules explicitly unauthenticated. Make authenticated transport
-  the default integration path where trust boundaries exist; use standard AEAD
-  for confidentiality and nonce/replay handling.
+- Keep bare capsules explicitly unauthenticated. MCP tools still accept bare
+  NTP URIs, so callers must authenticate/decrypt at the transport boundary
+  before tool dispatch. `AEADTransport` now provides an optional AES-GCM
+  envelope plus a thread-safe in-process `ReplayWindow`. Applications still
+  need unique nonce management and durable/distributed replay state because
+  AEAD alone does not reject replays and the helper does not persist state.
 - Add threat-model tests that tamper with each field, reorder/replay messages,
   mismatch keys, truncate frames, and inject branches. Specify whether MAC
   verification occurs before any semantic decode.
@@ -153,12 +156,24 @@ and should not be mistaken for independent replication.
 
 ### P3 — Product/API correctness
 
-- Wire `winsorize_channel_impulses` into an explicit optional receiver API
-  with documented threshold units; keep raw decode available for controls.
+- Export `winsorize_channel_impulses` as an explicit optional receiver helper
+  with its threshold in robust-sigma units; keep raw decode available for
+  controls. This is an opt-in coordinate filter, not a channel profile.
 - Add a versioned channel-profile interface only after calibration data exists.
   Do not hard-code a universal “safe K” from the current synthetic table.
 - Keep benchmark scripts executable from a clean install and CI-check their
-  schema/output shape on a tiny smoke configuration.
+  schema/output shape. CI now rebuilds the bounded core benchmark artifact
+  and validates its top-level schema.
+
+### Implementation status
+
+The README, paper, bilingual explainer, interactive demo, package metadata,
+MCP tool descriptions, and benchmark figure now use scoped claims. The
+resonator API labels its score as a reconstruction cosine rather than a
+probability. The package exposes the optional receiver winsorizer and an
+optional AES-256-GCM envelope with an in-process replay-window helper. These changes improve claim and interface
+clarity; they do not create independent scientific replication, real RF
+validation, or an AI-agent task win. Those remain open external evaluations.
 
 ## Bottom line / Kết luận ngắn
 

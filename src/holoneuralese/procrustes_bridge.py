@@ -1,10 +1,11 @@
-"""
-Zero-Training Cross-Model Neuralese Telepathy via Closed-Form Orthogonal Procrustes SVD.
+"""Orthogonal Procrustes fitting for paired vector spaces.
 
-Given M shared anchor concepts (e.g., M = 64..256 canonical prompts) embedded by
-Model A (dimension d_A) and Model B (dimension d_B), computes an exact isometric bridge
-into a shared Unitary Holographic Bus (dimension d_bus >= max(d_A, d_B)) in milliseconds
-without gradient descent!
+Given matched anchor vectors, the implementation fits a square orthogonal map
+after padding and normalizing both spaces. Fitting uses no gradient steps, but
+it is data-dependent. The receiver projection truncates and renormalizes the
+bus vector, so the full sender-to-receiver path is not an exact isometry or an
+inverse. Results depend on the anchors and do not establish general semantic
+compatibility between models.
 """
 
 from dataclasses import dataclass
@@ -32,11 +33,13 @@ def _pad_and_normalize(x: np.ndarray, d_bus: int) -> np.ndarray:
 @dataclass
 class ProcrustesHeterogeneousBridge:
     """
-    Closed-form Riemannian Orthogonal Procrustes Aligner:
+    Closed-form orthogonal Procrustes map fitted to paired anchor rows:
       W* = argmin_{W^T W = I} || A_pad @ W - B_pad ||_F  =  U @ V^T
     where A_pad^T @ B_pad = U @ Sigma @ V^T.
-    Because W* is strictly orthogonal (W*^T W* = I), inner products, angles, and L2 norms
-    are 100% preserved across heterogeneous models!
+
+    The fitted bus-space transform is orthogonal. Input rows are normalized,
+    and ``bus_to_receiver`` truncates and renormalizes, so end-to-end norms and
+    inner products are not guaranteed to be preserved.
     """
     d_sender: int
     d_receiver: int
@@ -81,7 +84,7 @@ class ProcrustesHeterogeneousBridge:
         return bus[0] if single else bus
 
     def bus_to_receiver(self, h_bus: np.ndarray) -> np.ndarray:
-        """Projects shared bus vector(s) [..., d_bus] back into receiver coordinates [..., d_receiver]."""
+        """Truncates bus vector(s) to receiver width and normalizes each row."""
         single = (h_bus.ndim == 1)
         b = np.atleast_2d(np.asarray(h_bus, dtype=np.float64))[:, : self.d_receiver]
         b = b / (np.linalg.norm(b, axis=1, keepdims=True) + 1e-12)
