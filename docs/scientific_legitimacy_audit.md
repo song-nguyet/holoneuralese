@@ -1,0 +1,155 @@
+# HoloNeuralese: scientific legitimacy, evidence, and repair plan
+
+**Bilingual audit (English / Tiếng Việt) · 2026-12-31**
+
+This is an evidence audit of the repository and the experiments linked from
+[HoloNeuralese Science Lab](https://github.com/song-nguyet/holoneuralese-science).
+It separates mathematical correctness, software behavior, benchmark evidence,
+and claims about real-world utility. A passing unit test is evidence that a
+specific implementation behavior holds; it is not independent scientific
+replication.
+
+## Verdict / Kết luận
+
+**English.** HoloNeuralese is a real, executable research-software project.
+Its unitary Fourier binding has a valid narrow algebraic property: for a role
+whose Fourier coefficients all have unit magnitude (with the real-signal DC
+and Nyquist constraints), circular binding is norm preserving and unbinding
+recovers the input up to floating-point error. The repository also contains
+working implementations and repeatable synthetic measurements. That is not
+“fake.”
+
+Some public language has run ahead of the evidence. The results do not
+establish general machine-to-machine “telepathy,” general safety monitoring,
+formal Byzantine tolerance, general steganography defense, or space
+qualification. They establish a structured vector-symbolic encoding with
+specific measured behaviors under specified synthetic and sentence-embedding
+conditions. README disclosure of limits is a strength; the remaining job is
+to make every headline match those limits. The repository reports **zero
+independent external reproductions**, so the empirical claims remain
+owner-run until outside groups reproduce them.
+
+**Tiếng Việt.** HoloNeuralese là một dự án phần mềm nghiên cứu có mã chạy
+được, không phải sản phẩm bịa ra. Phép bind Fourier đơn nguyên có tính chất
+đại số hẹp nhưng hợp lệ: với role có mọi hệ số Fourier độ lớn bằng 1 (đồng
+thời thỏa điều kiện DC/Nyquist của tín hiệu thực), bind bảo toàn chuẩn và
+unbind khôi phục đầu vào đến sai số số thực dấu phẩy động. Repo cũng có các
+triển khai và phép đo tổng hợp có thể chạy lại. Vì vậy gọi toàn bộ repo là
+“phét” là không đúng.
+
+Tuy nhiên, một số cách quảng bá rộng hơn bằng chứng. Kết quả hiện tại chưa
+chứng minh “thần giao cách cảm” tổng quát giữa mô hình, giám sát an toàn tổng
+quát, chống Byzantine theo định lý, chống steganography tổng quát hay khả
+năng đạt chuẩn không gian. Bằng chứng hiện ủng hộ một giao thức vector-symbolic
+có cấu trúc với hành vi đo được trong các điều kiện synthetic và một số bộ
+embedding câu cụ thể. README đã công khai giới hạn — đó là điểm tốt; bước kế
+tiếp là làm cho tiêu đề và claim khớp hoàn toàn với giới hạn ấy. Repo hiện
+ghi nhận **0 tái lập độc lập bên ngoài**, nên các kết quả thực nghiệm vẫn là
+kết quả do nhóm chủ repo chạy cho đến khi bên ngoài tái lập.
+
+## Claim-by-claim audit / Rà soát từng claim
+
+| Claim / Tuyên bố | Evidence / Bằng chứng | Status / Đánh giá |
+|---|---|---|
+| Exact unitary inversion / Nghịch đảo đơn nguyên chính xác | Algebra follows from unit-modulus Fourier spectrum; tests measure ~1e−15 relative error for tested vectors. | **Supported narrowly / Được hỗ trợ trong miền hẹp.** State the exact role constraints and float64 scope. |
+| 48-way capacity and 96.53% Top‑1 / 48 nhánh, 96,53% Top‑1 | Repository synthetic codebook benchmark; new 100-cell sweep: at d/K≈32, float64/8/4-bit means ~99.5%; at d/K≈8 only ~42.5%. | **Condition-dependent / Phụ thuộc điều kiện.** Never present one capacity number without d, codebook size, distribution, precision, decoder, seeds and trial count. |
+| Cross-model alignment / Căn chỉnh xuyên mô hình | Sentence embedding experiments report strong MiniLM→BGE results at many anchors. README has multiple anchor-count figures and older synthetic figures. | **Promising but bounded / Có triển vọng nhưng có giới hạn.** Reconcile 400-vs-1,500 anchor figures and keep synthetic/real tables separate. This is embedding alignment, not demonstrated latent-state exchange between arbitrary LLMs. |
+| “5,594× faster” resonator / “Nhanh hơn 5.594 lần” | 178.8 iterations vs 1,000,000 exhaustive candidates. | **Not a wall-clock speedup / Không phải tăng tốc thời gian thực đã chứng minh.** Report operation counts and wall-clock against optimized baselines, same hardware and stopping criterion. |
+| Surgical redaction / Xóa nhánh nguy hiểm | Exact known-vector subtraction works in controlled algebraic tests. Blind subtraction can damage benign branches; reconstruction-excluding works in tested setup but requires authoritative codebook. | **Prototype, not safety guarantee / Nguyên mẫu, không phải bảo đảm an toàn.** No natural-language intent detector or adversarial deployment validation. |
+| Spectral firewall / Tường lửa phổ | Narrowband spike suppression measured; spread-spectrum probes bypass detection and preserve payload. | **Narrowband-only / Chỉ narrowband.** Calling it a general steganography firewall is false under the tested threat model. |
+| Byzantine-resilient swarm / Đồng thuận chống Byzantine | Fixed synthetic poisoning tests and a Krum-inspired/MAD heuristic. | **Empirical heuristic, no general theorem / Heuristic thực nghiệm, chưa có định lý tổng quát.** Arbitrary Byzantine tolerance is not established. |
+| Keyed cipher / Mã hóa khóa chung | HMAC detects edits when correctly verified; README discloses shared-key, nonce and non-AEAD limits. | **Integrity is not confidentiality / Toàn vẹn không đồng nghĩa bí mật.** Do not call it zero-knowledge or a replacement for standard AEAD. CRC32 on bare NTP capsules is not authentication. |
+| Rust FFT 298 μs / FFT Rust 298 μs | Repo's own Stage-4 same-VM measurement reports 355–375 μs vs NumPy ~146 μs. | **Historical benchmark, not current speed claim / Số đo cũ, không chứng minh nhanh hơn hiện tại.** Keep the zero-dependency value proposition; refresh benchmark matrix. |
+| Space resilience / Bền với môi trường vũ trụ | 9,000 synthetic channel transmissions; robust winsorization recovers sparse impulse/burst cases. | **Useful simulated channel result, not space qualification / Có ích trong mô phỏng, không phải chứng nhận không gian.** No RF link budget, orbital channel, radiation hardware or flight telemetry. |
+
+## What the new experiments establish / Thí nghiệm mới thực sự xác lập gì
+
+1. The 100-cell factorial shows a strong load × precision interaction. For
+   synthetic unitary codebooks, 4-bit retrieval stayed near float at d/K≈32,
+   while 2-bit and high load degraded sharply. This falsifies a universal
+   dimension-only capacity rule.
+2. Role ablation confirms the exact algebraic advantage (self-inverse error
+   ~1e−15 vs ~1 for Gaussian roles) but finds little or no Top‑1 advantage at
+   easier loads. Exact inversion and downstream utility are separate claims.
+3. Space-channel Monte Carlo found that missing coordinates are less damaging
+   than strong diffuse or burst noise at high K. At K=48, AWGN 0 dB yielded
+   74.0% Top‑1, −10 dB 13.1%, and burst interference 49.5%.
+4. The MAD winsorizer improved K=48 sparse-impulse Top‑1 from 52.1% to 96.2%
+   and burst Top‑1 from 49.6% to 91.5%; it did not improve AWGN. This is a
+   concrete, opt-in receiver contribution with a falsifiable scope.
+5. Same-role valid-codeword injection can override an unauthenticated capsule.
+   Authenticate before decode; do not infer that the experiment defeats the
+   keyed MAC.
+
+All of these are owner-run synthetic experiments. The JSONL artifacts,
+seeds and scripts are in Science Lab; the channel helper and tests are in
+this repository. The confidence intervals in small-cell sweeps are descriptive
+and should not be mistaken for independent replication.
+
+## Required repair plan / Kế hoạch cải thiện bắt buộc
+
+### P0 — Claim hygiene and reproducibility
+
+- Replace “telepathy” and broad “safety/firewall/Byzantine” headlines with
+  “structured vector-symbolic communication” and explicit operating scope.
+- Make one canonical benchmark table with dataset/codebook, d, K, d/K,
+  quantizer, candidate count, train/test separation, seeds, repeats, hardware,
+  and confidence interval. Remove stale duplicates and reconcile anchor counts.
+- For every speedup, publish wall-clock, baseline implementation, hardware,
+  warm-up, repetitions and variance; distinguish iteration reduction from
+  runtime speedup.
+- Add CI assertions for known negative findings: spread-spectrum bypass,
+  blind-redaction collateral damage, role-injection attack without MAC, and
+  the unitary-vs-Gaussian inversion distinction.
+
+### P1 — Security and safety boundaries
+
+- Keep bare capsules explicitly unauthenticated. Make authenticated transport
+  the default integration path where trust boundaries exist; use standard AEAD
+  for confidentiality and nonce/replay handling.
+- Add threat-model tests that tamper with each field, reorder/replay messages,
+  mismatch keys, truncate frames, and inject branches. Specify whether MAC
+  verification occurs before any semantic decode.
+- Reframe redaction as codebook- and monitor-dependent filtering. Evaluate
+  false positives, false negatives, benign collateral damage and adaptive
+  attacks on held-out concepts; do not describe it as autonomous intent safety.
+- Treat the spectral firewall as narrowband anomaly mitigation. A separate
+  structural projection or authenticated schema is needed for spread-spectrum
+  payloads; report what information that projection destroys.
+
+### P2 — External scientific validation
+
+- Pre-register one capacity study on real sentence embeddings with held-out
+  codebooks, multiple model pairs, languages, and equal-byte text baselines.
+- Invite an outside group to run the scripts without author-provided caches;
+  record environment, exact artifact hashes and deviations.
+- Test the receiver winsorizer on real channel traces and diverse synthetic
+  tails. Compare raw, MAD clipping, robust regression and standard FEC under
+  matched bandwidth/latency budgets. Report clean-signal distortion as well
+  as recovery.
+- Add uncertainty across independently generated codebooks, not only repeated
+  branch draws from a fixed codebook; use bootstrap or binomial intervals with
+  clearly defined sampling units.
+
+### P3 — Product/API correctness
+
+- Wire `winsorize_channel_impulses` into an explicit optional receiver API
+  with documented threshold units; keep raw decode available for controls.
+- Add a versioned channel-profile interface only after calibration data exists.
+  Do not hard-code a universal “safe K” from the current synthetic table.
+- Keep benchmark scripts executable from a clean install and CI-check their
+  schema/output shape on a tiny smoke configuration.
+
+## Bottom line / Kết luận ngắn
+
+**English:** Real math and real code; some valid narrow empirical results;
+not yet independently validated science, and several broad product claims
+remain unsupported. The honest path is to narrow the claims, preserve negative
+results, harden authentication, and replicate on real tasks and external
+hardware.
+
+**Tiếng Việt:** Có toán học thật và mã chạy thật; có một số kết quả thực
+nghiệm hẹp hợp lệ; chưa phải khoa học đã được tái lập độc lập, và một số claim
+sản phẩm rộng chưa có bằng chứng. Hướng đúng là thu hẹp claim, giữ nguyên kết
+quả âm, bắt buộc xác thực đúng chỗ, rồi tái lập trên tác vụ thực và phần cứng
+bên ngoài.
