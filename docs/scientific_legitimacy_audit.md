@@ -100,6 +100,16 @@ kết quả do nhóm chủ repo chạy cho đến khi bên ngoài tái lập.
    codebook rows; scale-invariance tests pass and random false confidence is
    0/100 at both scales in the rerun. This fixes a concrete bug, not broader
    confidence calibration on real tasks.
+10. The Unicode feature stress test used 8 script groups, 5 seeds and 1,000
+    synthetic role-coded strings per seed/script. The prior ASCII cleaner
+    erased all value text in six non-Latin groups, leaving one unique vector
+    per 1,000-item codebook and 1/128 deterministic Top-1 due to `argmax` tie
+    order. NFKC plus Unicode letter/number/mark retention produced 1,000
+    unique vectors and 100% exact retrieval in these identity probes; the
+    English ASCII control stayed at 100%. A 24-item Vietnamese tone-mark
+    probe rose from 8 to 24 distinct vectors. This establishes orthographic
+    preservation for these fixtures only, not semantic understanding,
+    translation, or cross-language alignment.
 
 All of these are owner-run synthetic experiments. The JSONL artifacts,
 seeds and scripts are in Science Lab; the channel helper and tests are in
@@ -168,7 +178,10 @@ and should not be mistaken for independent replication.
 ### Implementation status
 
 The README, paper, bilingual explainer, interactive demo, package metadata,
-MCP tool descriptions, and benchmark figure now use scoped claims. The
+MCP tool descriptions, and benchmark figure now use scoped claims. Default
+text preprocessing now preserves Unicode letters, numbers, and marks after
+NFKC normalization; that improves script representation but does not supply
+multilingual semantics. The
 resonator API labels its score as a reconstruction cosine rather than a
 probability. The package exposes the optional receiver winsorizer and an
 optional AES-256-GCM envelope with an in-process replay-window helper. These changes improve claim and interface

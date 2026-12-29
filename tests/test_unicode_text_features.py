@@ -1,0 +1,57 @@
+import unittest
+import unicodedata
+
+import numpy as np
+
+from holoneuralese.semantic_rff import lightweight_text_embedding
+
+
+class TestUnicodeTextFeatures(unittest.TestCase):
+    def test_ascii_case_and_separator_behavior_is_unchanged(self):
+        actual = lightweight_text_embedding("key / 42", d_emb=128)
+        self.assertEqual(actual.shape, (128,))
+        self.assertAlmostEqual(float(np.linalg.norm(actual)), 1.0, places=12)
+        # Deterministic outputs must be unchanged by ASCII case and separators.
+        np.testing.assert_array_equal(
+            actual,
+            lightweight_text_embedding("KEY   42", d_emb=128),
+        )
+
+    def test_unicode_scripts_remain_nonempty_and_distinct(self):
+        phrases = [
+            "сеть данные сервер",
+            "شبكة بيانات خادم",
+            "नेटवर्क डेटा सर्वर",
+            "网络 数据 服务器",
+            "ネットワーク データ サーバー",
+            "δίκτυο δεδομένα διακομιστής",
+        ]
+        vectors = [lightweight_text_embedding(text) for text in phrases]
+        for text, vector in zip(phrases, vectors):
+            with self.subTest(text=text):
+                self.assertTrue(np.all(np.isfinite(vector)))
+                self.assertGreater(np.linalg.norm(vector), 0.99)
+                self.assertGreater(np.count_nonzero(vector), 1)
+        self.assertEqual(len({vector.tobytes() for vector in vectors}), len(phrases))
+
+    def test_nfkc_and_composed_vietnamese_are_equivalent(self):
+        pairs = (
+            ("key 42", "ｋｅｙ ４２"),
+            ("mã khóa", unicodedata.normalize("NFD", "mã khóa")),
+            ("κλειδί δίκτυο", "ΚΛΕΙΔΊ ΔΊΚΤΥΟ"),
+        )
+        for left, right in pairs:
+            with self.subTest(left=left):
+                np.testing.assert_array_equal(
+                    lightweight_text_embedding(left),
+                    lightweight_text_embedding(right),
+                )
+
+    def test_vietnamese_tone_marks_are_not_discarded(self):
+        variants = "ma má mà mả mã mạ ba bá bà bả bã bạ la lá là lả lã lạ co có cò cỏ cõ cọ".split()
+        vectors = [lightweight_text_embedding(text) for text in variants]
+        self.assertEqual(len({vector.tobytes() for vector in vectors}), len(variants))
+
+
+if __name__ == "__main__":
+    unittest.main()

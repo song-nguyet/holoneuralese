@@ -22,7 +22,7 @@ embedding when that behavior is required.
 
 from dataclasses import dataclass, field
 import hashlib
-import re
+import unicodedata
 from typing import List, Optional
 import numpy as np
 
@@ -54,10 +54,16 @@ def lightweight_text_embedding(text: str, d_emb: int = 128) -> np.ndarray:
     """Create a deterministic hashed word/character feature vector.
 
     The small synonym table is explicit and this representation is not a
-    learned distributional or general semantic embedding. Callers can supply
-    an external dense embedding instead.
+    learned distributional or general semantic embedding. Text preprocessing
+    applies NFKC normalization and retains Unicode letters, numbers, and marks;
+    this preserves orthographic input but does not align meanings across
+    languages. Callers can supply an external dense embedding instead.
     """
-    cleaned = re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+    normalized = unicodedata.normalize("NFKC", text).casefold()
+    cleaned = "".join(
+        char if unicodedata.category(char)[0] in "LNM" else " "
+        for char in normalized
+    ).strip()
     words = [w for w in cleaned.split() if w]
     if not words:
         v = np.zeros(d_emb, dtype=np.float64)

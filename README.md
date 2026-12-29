@@ -91,6 +91,7 @@ headline; do not interpret these as independent replications.
 | Known-vector subtraction | Controlled target supplied to operation | Two-branch demo, $d=1024$ | Target cosine `0.689\to0.000`; benign `0.999` | Not intent detection; blind subtraction can damage benign branches |
 | Narrowband spectral mitigation | Controlled carrier plus separate spread-spectrum probes | $d=1024$ | PAPR `27.1\to8.2` dB; benign cosine `0.9897`; spread-spectrum recovery `99.8–100%` after sanitization | Narrowband-specific; tested detection was `0–2%` |
 | Rust FFT | Muse VM, 4 CPU, ~8 GB RAM | $d=2048$, bind+unbind | `355–375 µs/op`; NumPy `146 µs/op` | Host-specific; Rust is not faster in this measurement |
+| Unicode text-feature stress | 8 scripts, 5 seeded codebooks/script, 1,000 synthetic role-coded strings/seed, 128 queries | $d_{emb}=128$; old ASCII cleaner vs NFKC Unicode cleaner | Six non-Latin groups: ASCII baseline `1/1000` unique vectors and `0.781%` Top-1; Unicode candidate `1000/1000` and `100%`. Vietnamese tone probe `8/24→24/24` distinct vectors. | Orthographic/hash preservation only; not semantic or cross-language retrieval |
 
 ---
 
