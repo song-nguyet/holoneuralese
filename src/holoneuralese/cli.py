@@ -15,7 +15,13 @@ from .unitary_hrr import (
 )
 from .procrustes_bridge import ProcrustesHeterogeneousBridge
 from .stego_firewall import HolographicStegoFirewall
-from .capsule import encode_ntp_uri, decode_ntp_uri
+from .channel_robust import winsorize_channel_impulses
+from .capsule import (
+    encode_ntp_uri,
+    decode_ntp_uri,
+    encode_ntp_bytes,
+    decode_ntp_bytes,
+)
 from .mcp_server import main as run_mcp_stdio
 
 
@@ -103,23 +109,151 @@ def run_demo():
     )
 
 
-def main():
+def _parse_branch_specs(items):
+    branches = []
+    for item in items or []:
+        if not isinstance(item, str) or "=" not in item:
+            raise ValueError(f"branch must be role=concept, got {item!r}")
+        role, concept = item.split("=", 1)
+        if not role.strip() or not concept.strip():
+            raise ValueError(f"branch must be role=concept, got {item!r}")
+        branches.append((role.strip(), concept.strip()))
+    if not branches:
+        raise ValueError("at least one --branch role=concept is required")
+    if len({r for r, _ in branches}) != len(branches):
+        raise ValueError("duplicate role in --branch")
+    return branches
+
+
+def _load_capsule_input(uri=None, path=None):
+    if (uri is None) == (path is None):
+        raise ValueError("provide exactly one of --uri or --file")
+    if uri is not None:
+        return decode_ntp_uri(uri)
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    if raw[:7] == b"ntp1://":
+        return decode_ntp_uri(raw.decode("ascii"))
+    return decode_ntp_bytes(raw)
+
+
+def compose_command(branches, dim=1024, bits=None, out=None, out_format="uri"):
+    """Programmatic compose: build a capsule from (role, concept) pairs."""
+    cap = HolographicThoughtCapsule(dim=dim)
+    for role, concept in branches:
+        cap.write_branch(role, deterministic_role_vector(f"concept::{concept}", dim), weight=1.0)
+    uri = encode_ntp_uri(cap, quantize_fp16=True, bits=bits)
+    raw = encode_ntp_bytes(cap, quantize_fp16=True, bits=bits)
+    if out is not None:
+        if out_format == "uri":
+            with open(out, "w", encoding="ascii") as fh:
+                fh.write(uri)
+        elif out_format == "binary":
+            with open(out, "wb") as fh:
+                fh.write(raw)
+        else:
+            raise ValueError(f"unsupported out_format {out_format!r}")
+    return {
+        "uri": uri,
+        "dim": dim,
+        "quantization": f"i{bits}" if bits is not None else "f16",
+        "roles": list(cap.manifest_roles),
+        "uri_chars": len(uri),
+        "binary_bytes": len(raw),
+    }
+
+
+def decode_all_command(capsule, concepts, roles=None, refine_passes=0, restarts=0,
+                       winsorize=None, min_cosine=0.5):
+    """Programmatic decode-all against the deterministic concept codebook."""
+    if not concepts:
+        raise ValueError("at least one candidate concept is required")
+    if winsorize is not None:
+        capsule.psi = winsorize_channel_impulses(capsule.psi, float(winsorize))
+    role_list = list(roles) if roles else list(capsule.manifest_roles)
+    _, cb = sample_unitary_codebook(
+        [f"concept::{c}" for c in concepts], capsule.dim, capsule.namespace_seed
+    )
+    checked = capsule.decode_all_residual_checked(
+        role_list, list(concepts), cb,
+        min_cosine=float(min_cosine), refine_passes=int(refine_passes),
+        restarts=int(restarts),
+    )
+    return {
+        "dim": capsule.dim,
+        "roles": role_list,
+        "refine_passes": int(refine_passes),
+        "restarts": int(restarts),
+        "winsorize_sigma": float(winsorize) if winsorize is not None else None,
+        "decoded": checked,
+        "accepted_roles": [r for r in role_list if checked[r]["accepted"]],
+    }
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description="HoloNeuralese CLI & MCP Server")
     sub = parser.add_subparsers(dest="cmd")
     sub.add_parser("demo", help="Run role-value, resonator, alignment, and signal demos")
     sub.add_parser("mcp", help="Start Model Context Protocol JSON-RPC stdio server")
-    p_insp = sub.add_parser("inspect", help="Inspect an ntp1:// capsule URI")
-    p_insp.add_argument("uri", type=str)
 
-    args = parser.parse_args()
-    if args.cmd == "mcp":
-        run_mcp_stdio()
-    elif args.cmd == "inspect":
-        cap, meta = decode_ntp_uri(args.uri)
-        fw = HolographicStegoFirewall().audit_and_sanitize(cap.psi, sanitize=False)
-        print(json.dumps({"metadata": meta, "papr_db": fw.papr_db, "anomaly": fw.anomaly_detected}, indent=2))
-    else:
-        run_demo()
+    p_insp = sub.add_parser("inspect", help="Inspect an ntp1:// capsule URI or binary capsule file")
+    p_insp.add_argument("uri", type=str, nargs="?", default=None)
+    p_insp.add_argument("--file", type=str, default=None, help="Raw/zlib NTP1 binary file")
+
+    p_comp = sub.add_parser("compose", help="Compose a capsule from role=concept branches")
+    p_comp.add_argument("--branch", action="append", default=[],
+                        help="role=concept (repeatable)")
+    p_comp.add_argument("--dim", type=int, default=1024)
+    p_comp.add_argument("--bits", type=int, choices=(4, 8), default=None)
+    p_comp.add_argument("--out", type=str, default=None, help="Write URI or binary to this path")
+    p_comp.add_argument("--out-format", choices=("uri", "binary"), default="uri")
+
+    p_dec = sub.add_parser("decode-all", help="Joint-decode every role of a capsule against a concept list")
+    p_dec.add_argument("--uri", type=str, default=None)
+    p_dec.add_argument("--file", type=str, default=None, help="Raw/zlib/URI capsule file")
+    p_dec.add_argument("--concepts", type=str, required=True,
+                       help="Comma-separated candidate concept names")
+    p_dec.add_argument("--roles", type=str, default=None, help="Comma-separated roles (default: manifest)")
+    p_dec.add_argument("--refine", type=int, default=0)
+    p_dec.add_argument("--restarts", type=int, default=0)
+    p_dec.add_argument("--winsorize", type=float, default=None)
+    p_dec.add_argument("--min-cosine", type=float, default=0.5)
+
+    args = parser.parse_args(argv)
+    try:
+        if args.cmd == "mcp":
+            run_mcp_stdio()
+        elif args.cmd == "inspect":
+            cap, meta = _load_capsule_input(args.uri, args.file)
+            fw = HolographicStegoFirewall().audit_and_sanitize(cap.psi, sanitize=False)
+            print(json.dumps({
+                "metadata": meta, "papr_db": fw.papr_db,
+                "anomaly": fw.anomaly_detected,
+            }, indent=2))
+        elif args.cmd == "compose":
+            branches = _parse_branch_specs(args.branch)
+            result = compose_command(
+                branches, dim=args.dim, bits=args.bits,
+                out=args.out, out_format=args.out_format,
+            )
+            print(json.dumps(result, indent=2))
+        elif args.cmd == "decode-all":
+            cap, _ = _load_capsule_input(args.uri, args.file)
+            concepts = [c.strip() for c in args.concepts.split(",") if c.strip()]
+            roles = (
+                [r.strip() for r in args.roles.split(",") if r.strip()]
+                if args.roles else None
+            )
+            result = decode_all_command(
+                cap, concepts, roles=roles, refine_passes=args.refine,
+                restarts=args.restarts, winsorize=args.winsorize,
+                min_cosine=args.min_cosine,
+            )
+            print(json.dumps(result, indent=2))
+        else:
+            run_demo()
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
 
 
 if __name__ == "__main__":

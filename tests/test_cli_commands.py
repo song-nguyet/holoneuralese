@@ -1,0 +1,122 @@
+"""Tests for the compose / decode-all / inspect CLI subcommands."""
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")))
+
+from holoneuralese import decode_ntp_bytes
+from holoneuralese.cli import _parse_branch_specs, main
+
+
+class TestCliCommands(unittest.TestCase):
+
+    def setUp(self):
+        tmp = os.environ.get("TMPDIR", tempfile.gettempdir())
+        self.tmp = tmp
+        self.files = []
+
+    def tearDown(self):
+        for path in self.files:
+            if os.path.exists(path):
+                os.remove(path)
+
+    def _run(self, argv):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            main(argv)
+        return json.loads(buf.getvalue())
+
+    def _run_error(self, argv):
+        err = io.StringIO()
+        with redirect_stderr(err), self.assertRaises(SystemExit) as ctx:
+            main(argv)
+        return ctx.exception.code, err.getvalue()
+
+    def test_compose_and_decode_all_roundtrip(self):
+        res = self._run([
+            "compose", "--branch", "goal=ship_ft", "--branch", "risk=timeout_bug",
+            "--dim", "256",
+        ])
+        self.assertEqual(res["roles"], ["goal", "risk"])
+        self.assertEqual(res["quantization"], "f16")
+        self.assertTrue(res["uri"].startswith("ntp1://"))
+        self.assertEqual(res["uri_chars"], len(res["uri"]))
+
+        out = self._run([
+            "decode-all", "--uri", res["uri"],
+            "--concepts", "ship_ft,timeout_bug,other", "--refine", "0",
+        ])
+        self.assertEqual(out["decoded"]["goal"]["concept"], "ship_ft")
+        self.assertEqual(out["decoded"]["risk"]["concept"], "timeout_bug")
+        self.assertEqual(out["accepted_roles"], ["goal", "risk"])
+        self.assertEqual(out["roles"], ["goal", "risk"])
+
+        out2 = self._run([
+            "decode-all", "--uri", res["uri"],
+            "--concepts", "ship_ft,timeout_bug,other", "--refine", "8",
+            "--restarts", "1", "--min-cosine", "0.5",
+        ])
+        self.assertEqual(out2["refine_passes"], 8)
+        self.assertEqual(out2["restarts"], 1)
+
+    def test_compose_binary_file_and_inspect(self):
+        path = os.path.join(self.tmp, f"cli_bin_{os.getpid()}.ntp")
+        self.files.append(path)
+        res = self._run([
+            "compose", "--branch", "a=alpha", "--branch", "b=beta",
+            "--dim", "128", "--bits", "4", "--out", path, "--out-format", "binary",
+        ])
+        self.assertEqual(res["quantization"], "i4")
+        with open(path, "rb") as fh:
+            raw = fh.read()
+        self.assertEqual(len(raw), res["binary_bytes"])
+        cap, meta = decode_ntp_bytes(raw)
+        self.assertEqual(meta["q"], "i4")
+        self.assertEqual(cap.dim, 128)
+
+        insp = self._run(["inspect", "--file", path])
+        self.assertEqual(insp["metadata"]["q"], "i4")
+        self.assertIn("papr_db", insp)
+
+        dec = self._run([
+            "decode-all", "--file", path, "--concepts", "alpha,beta,gamma",
+            "--winsorize", "4.0",
+        ])
+        self.assertEqual(dec["winsorize_sigma"], 4.0)
+        self.assertEqual(dec["decoded"]["a"]["concept"], "alpha")
+        self.assertEqual(dec["decoded"]["b"]["concept"], "beta")
+
+    def test_uri_file_roundtrip_and_inspect(self):
+        path = os.path.join(self.tmp, f"cli_uri_{os.getpid()}.txt")
+        self.files.append(path)
+        res = self._run([
+            "compose", "--branch", "only=data", "--dim", "64",
+            "--out", path, "--out-format", "uri",
+        ])
+        with open(path, encoding="ascii") as fh:
+            content = fh.read()
+        self.assertEqual(content, res["uri"])
+        insp = self._run(["inspect", "--file", path])
+        self.assertEqual(insp["metadata"]["d"], 64)
+        insp2 = self._run(["inspect", res["uri"]])
+        self.assertEqual(insp2["metadata"]["r"], ["only"])
+
+    def test_invalid_arguments_error_cleanly(self):
+        code, err = self._run_error(["compose", "--branch", "no_equals_sign"])
+        self.assertEqual(code, 2)
+        self.assertIn("role=concept", err)
+        code, _ = self._run_error(["compose", "--branch", "a=x", "--branch", "a=y"])
+        self.assertEqual(code, 2)
+        code, _ = self._run_error(["decode-all", "--uri", "ntp1://bad", "--concepts", "x"])
+        self.assertEqual(code, 2)
+        with self.assertRaises(ValueError):
+            _parse_branch_specs(["r="])
+
+
+if __name__ == "__main__":
+    unittest.main()
