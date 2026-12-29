@@ -16,6 +16,9 @@ Supported vector encodings (``meta["q"]``):
 - ``i4``: symmetric per-vector signed 4-bit, two's-complement nibbles packed
   low-nibble-first, with a recorded float scale (0.5 byte/coord).  The scale
   lives in ``meta["sc"]`` so reconstruction is ``q * sc``.
+- ``g4``: 16-level Lloyd-Max Gaussian quantizer (unsigned 4-bit nibbles),
+  ``meta["sc"]`` = std of the vector; same 0.5 byte/coord payload with about
+  half the MSE of uniform i4 on capsule vectors (``bits="g4"``).
 """
 
 import base64
@@ -38,6 +41,15 @@ _MAX_FRAME_BYTES = 10 + MAX_METADATA_BYTES + 4 * MAX_VECTOR_DIM
 _MAX_COMPRESSED_BYTES = _MAX_FRAME_BYTES + 1024
 _DTYPES = {"f16": np.dtype("<f2"), "f32": np.dtype("<f4")}
 _QUANT_MAX = {4: 7, 8: 127}
+# 16-level Lloyd-Max quantizer for a standard normal (unnormalized entries of
+# a capsule are approximately Gaussian); scale = std of the vector, packed as
+# unsigned 4-bit indices. Lower MSE than uniform i4 at the same payload size.
+_GAUSS4_LEVELS = np.array([
+    -2.732590, -2.069017, -1.618046, -1.256231, -0.942340, -0.656759,
+    -0.388048, -0.128395, 0.128395, 0.388048, 0.656759, 0.942340,
+    1.256231, 1.618046, 2.069017, 2.732590,
+], dtype=np.float64)
+_QUANT_FLAVORS = ("i4", "i8", "g4")
 
 
 def _validate_metadata(meta: dict) -> Tuple[int, str]:
@@ -47,9 +59,9 @@ def _validate_metadata(meta: dict) -> Tuple[int, str]:
     if type(meta["s"]) is not int or not 0 <= meta["s"] < 2**64:
         raise ValueError("Invalid NTP1 namespace seed")
     q = meta["q"]
-    if not isinstance(q, str) or (q not in _DTYPES and q not in ("i4", "i8")):
+    if not isinstance(q, str) or (q not in _DTYPES and q not in _QUANT_FLAVORS):
         raise ValueError("Unsupported NTP1 precision")
-    if q in ("i4", "i8"):
+    if q in _QUANT_FLAVORS:
         sc = meta.get("sc")
         if isinstance(sc, bool) or not isinstance(sc, (int, float)) or not math.isfinite(float(sc)) or float(sc) < 0.0:
             raise ValueError("Invalid NTP1 quantization scale")
@@ -66,7 +78,7 @@ def _expected_vector_bytes(dim: int, q: str) -> int:
         return dim * _DTYPES[q].itemsize
     if q == "i8":
         return dim
-    return dim // 2  # i4: two nibbles per byte
+    return dim // 2  # i4 / g4: two nibbles per byte
 
 
 def _quantize(vec: np.ndarray, bits: int) -> Tuple[np.ndarray, float]:
@@ -90,13 +102,32 @@ def _pack_i4(q: np.ndarray) -> bytes:
     return packed.tobytes()
 
 
-def _unpack_i4(raw: bytes, dim: int) -> np.ndarray:
+def _unpack_nibbles(raw: bytes, dim: int) -> np.ndarray:
     buf = np.frombuffer(raw, dtype=np.uint8)
-    lo = (buf & 0x0F).astype(np.int16)
-    hi = (buf >> 4).astype(np.int16)
     vals = np.empty(dim, dtype=np.int16)
-    vals[0::2] = lo
-    vals[1::2] = hi
+    vals[0::2] = (buf & 0x0F).astype(np.int16)
+    vals[1::2] = (buf >> 4).astype(np.int16)
+    return vals
+
+
+def _quantize_gauss4(vec: np.ndarray):
+    """Lloyd-Max 16-level Gaussian quantization with scale = std(vec)."""
+    std = float(np.std(vec)) if vec.size else 0.0
+    if std <= 0.0:
+        return np.zeros(vec.shape[0], dtype=np.uint8), 0.0
+    idx = np.argmin(np.abs(vec[:, None] / std - _GAUSS4_LEVELS[None, :]), axis=1)
+    return idx.astype(np.uint8), std
+
+
+def _pack_u4(q: np.ndarray) -> bytes:
+    if q.size % 2:
+        raise ValueError("packed 4-bit payload requires an even vector dimension")
+    nib = q.astype(np.uint8) & 0x0F
+    return (nib[0::2] | (nib[1::2] << 4)).astype(np.uint8).tobytes()
+
+
+def _unpack_i4(raw: bytes, dim: int) -> np.ndarray:
+    vals = _unpack_nibbles(raw, dim)
     vals = np.where(vals >= 8, vals - 16, vals)
     return vals.astype(np.float64)
 
@@ -109,15 +140,26 @@ def _encode_frame(
 ) -> bytes:
     """Build the uncompressed NTP1 frame bytes (magic, metadata, vector, CRC32)."""
     if bits is not None:
-        if type(bits) is not int or bits not in _QUANT_MAX:
-            raise ValueError("bits must be 4 or 8")
-        q_name = f"i{bits}"
-        vec = np.asarray(capsule.psi)
-        dim = validate_dimension(capsule.dim)
-        if vec.shape != (dim,) or vec.dtype.kind not in "fiub" or not np.all(np.isfinite(vec)):
-            raise ValueError("Invalid NTP1 vector shape or values")
-        vec_f = vec.astype(np.float64)
-        q, scale = _quantize(vec_f, bits)
+        if bits == "g4":
+            q_name = "g4"
+            vec = np.asarray(capsule.psi)
+            dim = validate_dimension(capsule.dim)
+            if vec.shape != (dim,) or vec.dtype.kind not in "fiub" or not np.all(np.isfinite(vec)):
+                raise ValueError("Invalid NTP1 vector shape or values")
+            vec_f = vec.astype(np.float64)
+            q, scale = _quantize_gauss4(vec_f)
+            payload = _pack_u4(q)
+        elif type(bits) is int and bits in _QUANT_MAX:
+            q_name = f"i{bits}"
+            vec = np.asarray(capsule.psi)
+            dim = validate_dimension(capsule.dim)
+            if vec.shape != (dim,) or vec.dtype.kind not in "fiub" or not np.all(np.isfinite(vec)):
+                raise ValueError("Invalid NTP1 vector shape or values")
+            vec_f = vec.astype(np.float64)
+            q, scale = _quantize(vec_f, bits)
+            payload = q.tobytes() if bits == 8 else _pack_i4(q)
+        else:
+            raise ValueError("bits must be 4, 8, or 'g4'")
         meta = {
             "d": dim,
             "s": capsule.namespace_seed,
@@ -129,7 +171,6 @@ def _encode_frame(
         meta_bytes = json.dumps(meta, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
         if len(meta_bytes) > MAX_METADATA_BYTES:
             raise ValueError("NTP1 metadata exceeds size limit")
-        payload = q.tobytes() if bits == 8 else _pack_i4(q)
     else:
         meta = {
             "d": capsule.dim,
@@ -178,6 +219,9 @@ def _decode_frame(framed: bytes) -> Tuple[HolographicThoughtCapsule, dict]:
         vec = np.frombuffer(raw, dtype=_DTYPES[q_name]).astype(np.float64)
     elif q_name == "i8":
         vec = np.frombuffer(raw, dtype=np.int8).astype(np.float64) * float(meta["sc"])
+    elif q_name == "g4":
+        idx = _unpack_nibbles(raw, dim)
+        vec = _GAUSS4_LEVELS[idx] * float(meta["sc"])
     else:  # i4
         vec = _unpack_i4(raw, dim) * float(meta["sc"])
     if not np.all(np.isfinite(vec)):
@@ -196,10 +240,11 @@ def encode_ntp_uri(
 ) -> str:
     """Encode a valid capsule into a bounded `ntp1://...` frame.
 
-    ``bits=4`` or ``bits=8`` selects a compact symmetric quantized wire format
-    (0.5 or 1 byte per coordinate) instead of float16/float32.  Quantized
-    vectors are decoded as ``q * meta["sc"]``; expect coordinate error of
-    about ``peak / 7`` (i4) or ``peak / 127`` (i8) per entry.
+    ``bits=4``, ``bits=8`` or ``bits="g4"`` selects a compact quantized wire
+    format instead of float16/float32: uniform symmetric i4/i8 (0.5/1 byte per
+    coordinate, decoded as ``q * meta["sc"]``) or the 16-level Lloyd-Max
+    Gaussian g4 (0.5 byte per coordinate, ``meta["sc"]`` = vector std, ~2x
+    lower MSE than uniform i4 on capsule vectors).
     """
     framed = _encode_frame(capsule, quantize_fp16, bits=bits)
     b64 = base64.urlsafe_b64encode(zlib.compress(framed, level=6)).decode("ascii").rstrip("=")

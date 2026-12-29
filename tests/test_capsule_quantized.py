@@ -14,7 +14,9 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..",
 from holoneuralese import (
     HolographicThoughtCapsule,
     cosine_similarity,
+    decode_ntp_bytes,
     decode_ntp_uri,
+    encode_ntp_bytes,
     encode_ntp_uri,
     sample_unitary_codebook,
 )
@@ -105,6 +107,33 @@ class TestQuantizedCapsule(unittest.TestCase):
             "branches": [{"role": "a", "concept": "b"}], "bits": 5,
         })
         self.assertIn("error", bad)
+
+    def test_g4_lloyd_max_is_more_accurate_than_i4(self):
+        cap, _, _, _ = self._cap(d=1024, k=24, m=256)
+        _, meta_i4 = decode_ntp_bytes(encode_ntp_bytes(cap, bits=4))
+        dec_g4, meta_g4 = decode_ntp_bytes(encode_ntp_bytes(cap, bits="g4"))
+        dec_i4, _ = decode_ntp_bytes(encode_ntp_bytes(cap, bits=4))
+        self.assertEqual(meta_g4["q"], "g4")
+        self.assertAlmostEqual(meta_g4["sc"], float(np.std(cap.psi)), places=10)
+        cos_g4 = cosine_similarity(cap.psi, dec_g4.psi)
+        cos_i4 = cosine_similarity(cap.psi, dec_i4.psi)
+        mse_g4 = float(np.mean((cap.psi - dec_g4.psi) ** 2))
+        mse_i4 = float(np.mean((cap.psi - dec_i4.psi) ** 2))
+        self.assertGreater(cos_g4, cos_i4 + 0.002)
+        self.assertLess(mse_g4, mse_i4 * 0.7)
+        # same payload class: URI form roundtrips and matches binary decode
+        dec_uri, meta_uri = decode_ntp_uri(encode_ntp_uri(cap, bits="g4"))
+        self.assertEqual(meta_uri["q"], "g4")
+        np.testing.assert_allclose(dec_uri.psi, dec_g4.psi)
+        # an all-zero capsule scales to zero
+        zero = HolographicThoughtCapsule(dim=64)
+        zero.psi = np.zeros(64)
+        z, zmeta = decode_ntp_bytes(encode_ntp_bytes(zero, bits="g4"))
+        self.assertEqual(zmeta["sc"], 0.0)
+        self.assertEqual(float(np.max(np.abs(z.psi))), 0.0)
+        for bad in ("g5", "i4", "g8"):
+            with self.assertRaises(ValueError):
+                encode_ntp_uri(cap, bits=bad)
 
     def test_bad_precision_is_rejected(self):
         cap = HolographicThoughtCapsule(dim=64)

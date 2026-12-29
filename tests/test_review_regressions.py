@@ -126,7 +126,7 @@ class TestReviewRegressions(unittest.TestCase):
             'name = "holoneuralese-rs"\nversion = "2.1.0"', cargo_lock
         )
         self.assertIn(
-            "Run all 113 mathematical & MCP JSON-RPC unit tests", readme
+            "Run all 114 mathematical & MCP JSON-RPC unit tests", readme
         )
         self.assertIn("Exposes **11 live MCP tools (`v2.1.0`)**", readme)
         self.assertIn("MCP%20Server-11%20Tools", readme)

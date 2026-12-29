@@ -1,0 +1,8 @@
+{"K": 112, "dim": 1024, "codebook": 256, "format": "f16", "trials": 4, "mean_cosine": 1.0, "mean_mse": 0.0, "greedy_top1": 0.817, "refine8_top1": 1.0, "refine8_per_trial": [1.0, 1.0, 1.0, 1.0]}
+{"K": 112, "dim": 1024, "codebook": 256, "format": "i8", "trials": 4, "mean_cosine": 0.99997, "mean_mse": 3.8e-06, "greedy_top1": 0.8371, "refine8_top1": 1.0, "refine8_per_trial": [1.0, 1.0, 1.0, 1.0]}
+{"K": 112, "dim": 1024, "codebook": 256, "format": "i4", "trials": 4, "mean_cosine": 0.98963, "mean_mse": 0.0012917, "greedy_top1": 0.7411, "refine8_top1": 1.0, "refine8_per_trial": [1.0, 1.0, 1.0, 1.0]}
+{"K": 112, "dim": 1024, "codebook": 256, "format": "g4", "trials": 4, "mean_cosine": 0.99517, "mean_mse": 0.0005911, "greedy_top1": 0.7969, "refine8_top1": 1.0, "refine8_per_trial": [1.0, 1.0, 1.0, 1.0]}
+{"K": 128, "dim": 1024, "codebook": 256, "format": "f16", "trials": 6, "mean_cosine": 1.0, "mean_mse": 0.0, "greedy_top1": 0.5495, "refine8_top1": 0.8971, "refine8_per_trial": [1.0, 1.0, 1.0, 0.3828, 1.0, 1.0]}
+{"K": 128, "dim": 1024, "codebook": 256, "format": "i8", "trials": 6, "mean_cosine": 0.99997, "mean_mse": 4.6e-06, "greedy_top1": 0.5469, "refine8_top1": 0.8906, "refine8_per_trial": [1.0, 1.0, 1.0, 0.3438, 1.0, 1.0]}
+{"K": 128, "dim": 1024, "codebook": 256, "format": "i4", "trials": 6, "mean_cosine": 0.98955, "mean_mse": 0.0015784, "greedy_top1": 0.4818, "refine8_top1": 0.7812, "refine8_per_trial": [0.4688, 1.0, 1.0, 0.3359, 0.8828, 1.0]}
+{"K": 128, "dim": 1024, "codebook": 256, "format": "g4", "trials": 6, "mean_cosine": 0.99521, "mean_mse": 0.0007185, "greedy_top1": 0.4935, "refine8_top1": 0.8073, "refine8_per_trial": [1.0, 1.0, 1.0, 0.4141, 0.4297, 1.0]}

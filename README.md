@@ -117,7 +117,7 @@ holoneuralese memory-export --db mem.sqlite --out episodes.jsonl
 holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 
-# Run all 113 mathematical & MCP JSON-RPC unit tests
+# Run all 114 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -879,6 +879,34 @@ in decode order and remain biased by dominant branches. This is a synthetic
 unit-unitary setting (no noise, 4 trials/cell), not a real-embedding test.
 Results: `benchmarks/weight_skew_robustness_results.jsonl`; regression pinned by
 `tests/test_weight_skew.py`.
+
+## Gaussian Lloyd-Max g4 wire precision (2027-02-06)
+
+`encode_ntp_uri(..., bits="g4")` and `encode_ntp_bytes(..., bits="g4")` store
+16-level Lloyd-Max Gaussian levels (scale = vector std, unsigned 4-bit
+indices, `meta["q"]="g4"`, `meta["sc"]=std`) at the same 0.5 byte/coordinate
+payload as uniform i4, with a distinct `q` tag so old i4 frames keep their
+decoder. `decode_ntp_uri/-bytes` accept it automatically. Measured with
+`benchmarks/gauss4_quantization.py` (d=1024, M=256, paired trials, capsule
+vectors are approximately Gaussian):
+
+| K (ratio) | format | mean cosine | mean MSE | greedy Top-1 | refine8 Top-1 |
+|---|---|---|---|---|---|
+| 112 (0.875) | f16 | 1.00000 | 0 | 0.817 | 1.000 |
+| 112 (0.875) | i8 | 0.99997 | 3.8e-6 | 0.837 | 1.000 |
+| 112 (0.875) | i4 | 0.98963 | 1.29e-3 | 0.741 | 1.000 |
+| 112 (0.875) | g4 | **0.99517** | **5.91e-4** | **0.797** | 1.000 |
+| 128 (1.0) | f16 | 1.00000 | 0 | 0.550 | 0.897 |
+| 128 (1.0) | i8 | 0.99997 | 4.6e-6 | 0.547 | 0.891 |
+| 128 (1.0) | i4 | 0.98955 | 1.58e-3 | 0.482 | 0.781 |
+| 128 (1.0) | g4 | 0.99521 | 7.19e-4 | 0.494 | 0.807 |
+
+g4 roughly halves i4 quantization MSE and raises greedy Top-1 at ratio 0.875
+(+5.6 points) while refine8 is 1.000 in both formats there. Near the counting
+boundary (K=128) i4/g4 trail f16 (0.781/0.807 vs 0.897) with large per-trial
+variance (4-6 trials/cell); g4 helps on average but does not eliminate the
+boundary degradation. Results: `benchmarks/gauss4_quantization_results.jsonl`;
+pinned by `tests/test_capsule_quantized.py`.
 
 ## Space-link receiver: MAD winsorization + joint residual decode (2026-12-30)
 
