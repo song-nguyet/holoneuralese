@@ -802,3 +802,37 @@ joint decoder, so high-load reconstruction can use the same refinement measured
 in the capacity frontier section. On the pinned seeded unit case at
 d=1024/K=128/M=256 reconstruction Top-1 is 0.477 with legacy single-role,
 0.570 with greedy joint, and 1.000 with `joint=True, refine_passes=8`.
+
+## Counting-bound study for the refined decoder (2026-12-31)
+
+`docs/decoder_counting_bound.md` asks where the refined joint decoder breaks
+relative to the counting heuristic `K * log2(M) <= d` (M^K codebook assignments
+vs d coordinates). `counting_capacity_bound(dim, codebook_size)` returns
+`floor(dim / log2(M))` as an explicitly heuristic guide. Protocol:
+synthetic unit-unitary codebooks, weights U(0.5,1), fp16 round-trip,
+per-capsule branch Top-1; full tables, CIs, per-trial values and limitations
+in the doc and `benchmarks/decoder_counting_bound_results.jsonl`
+(script `benchmarks/decoder_counting_bound.py`).
+
+Key observations (2-5 trials/cell, bootstrap 95% CIs coarse):
+
+- Below the bound (ratio ≤ 0.875): refine8 reached mean Top-1 **1.000** in all
+  five cells (d=1024 M=256 K=112; d=1024 M=512 K=99; d=1024/M=256 ratio cells;
+  etc.), while single-role fell to ~0.45–0.63 and greedy to ~0.86–0.93 near
+  ratio 0.875.
+- At the boundary (ratio ≈ 1.0): greedy/single fall to ~0.45–0.61; refine8
+  lifts means to ~0.70–1.00 with large variance (d=512 K=64: 0.697
+  [0.488,0.906], +4 restarts 0.888 [0.663,1.000]; d=2048 K=256: refine8 0.875
+  [0.625,1.000], +4 restarts 0.893 [0.679,1.000]; d=4096 K=448: refine8 1.000
+  in 2 trials).
+- Beyond the bound (ratio 1.125): greedy 0.330/0.422, refine8 0.359/0.591 — a
+  clear collapse.
+- Precision cell at ratio 0.875 (d=1024, M=256, K=112): f16 / i8 / i4 capsules
+  all give refine8 **1.000** (greedy 0.854 / 0.771 / 0.765), so wire
+  compression is not the limiting factor there.
+
+Caveats: the counting bound is not a theorem here because weights are
+continuous positive amplitudes (extra side information); results are synthetic
+and near-boundary cells are high variance; refinement costs ~3-4x greedy and
+restarts another ~4x. The earlier K≈d/21 rule was measured with single-role
+decoding and is decoder-specific.

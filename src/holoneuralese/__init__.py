@@ -13,6 +13,7 @@ from .unitary_hrr import (
     invert,
     cosine_similarity,
     HolographicThoughtCapsule,
+    counting_capacity_bound,
     decode_capsule_joint,
     resonator_factorize_3way,
 )
@@ -63,6 +64,7 @@ __all__ = [
     "invert",
     "cosine_similarity",
     "HolographicThoughtCapsule",
+    "counting_capacity_bound",
     "decode_capsule_joint",
     "resonator_factorize_3way",
     "BochnerUnitaryEncoder",

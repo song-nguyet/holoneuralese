@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..",
 
 from holoneuralese import (
     HolographicThoughtCapsule,
+    counting_capacity_bound,
     decode_ntp_uri,
     encode_ntp_uri,
     reconstruct_from_decoded,
@@ -209,6 +210,15 @@ class TestJointResidualDecode(unittest.TestCase):
         out = cap.decode_all_residual(cap.manifest_roles, names, cb)
         for i in range(1, 8):
             self.assertEqual(out[roles[i]][0], names[idx[i]])
+
+    def test_counting_capacity_bound_helper(self):
+        self.assertEqual(counting_capacity_bound(1024, 256), 128)
+        self.assertEqual(counting_capacity_bound(1024, 512), 113)
+        self.assertEqual(counting_capacity_bound(4096, 512), 455)
+        self.assertEqual(counting_capacity_bound(2048, 2), 2048)
+        for bad_dim, bad_m in ((1025, 16), (2, 16), (1024, 1), (1024, True), (1024, 16.0)):
+            with self.assertRaises(ValueError):
+                counting_capacity_bound(bad_dim, bad_m)
 
     def test_negative_weights_and_duplicate_roles(self):
         dim, m = 256, 64

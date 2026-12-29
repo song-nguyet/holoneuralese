@@ -16,6 +16,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 import hashlib
+import math
 import numpy as np
 
 
@@ -460,6 +461,25 @@ def decode_capsule_joint(
         roles, names, codebook, min_cosine=min_cosine,
         refine_passes=refine_passes, restarts=restarts,
     )
+
+
+def counting_capacity_bound(dim: int, codebook_size: int) -> int:
+    """Heuristic role count at the counting bound ``K * log2(M) <= dim``.
+
+    A capsule stores K role-value branches chosen from an M-item codebook, so
+    M**K distinct assignments must be distinguished; this returns
+    ``floor(dim / log2(codebook_size))``.  In the synthetic unit-unitary
+    study (docs/decoder_counting_bound.md, benchmarks/decoder_counting_bound.py)
+    refined joint decoding reached mean Top-1 1.000 up to ratio ~0.875 and
+    became high-variance near ratio 1.0; greedy/single-role decoders fail much
+    earlier.  This is an empirical guide for that setting, not a theorem for
+    arbitrary codebooks, weights, noise, or real embeddings.
+    """
+    if type(dim) is not int or dim < 4 or dim % 2:
+        raise ValueError("dim must be an even integer >= 4")
+    if type(codebook_size) is not int or codebook_size < 2:
+        raise ValueError("codebook_size must be an integer >= 2")
+    return max(0, int(dim / math.log2(codebook_size)))
 
 
 def _project_unitary_phase(v: np.ndarray) -> np.ndarray:
