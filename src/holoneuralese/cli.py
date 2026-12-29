@@ -164,27 +164,41 @@ def compose_command(branches, dim=1024, bits=None, out=None, out_format="uri"):
 
 
 def decode_all_command(capsule, concepts, roles=None, refine_passes=0, restarts=0,
-                       winsorize=None, min_cosine=0.5):
+                       winsorize=None, min_cosine=0.5, energy_tolerance=0.99):
     """Programmatic decode-all against the deterministic concept codebook."""
     if not concepts:
         raise ValueError("at least one candidate concept is required")
+    if (isinstance(energy_tolerance, bool)
+            or not isinstance(energy_tolerance, (int, float))
+            or not np.isfinite(float(energy_tolerance))
+            or not 0.0 < float(energy_tolerance) <= 1.0):
+        raise ValueError("energy_tolerance must be in (0, 1]")
     if winsorize is not None:
         capsule.psi = winsorize_channel_impulses(capsule.psi, float(winsorize))
     role_list = list(roles) if roles else list(capsule.manifest_roles)
+    concept_list = list(concepts)
     _, cb = sample_unitary_codebook(
-        [f"concept::{c}" for c in concepts], capsule.dim, capsule.namespace_seed
+        [f"concept::{c}" for c in concept_list], capsule.dim, capsule.namespace_seed
     )
     checked = capsule.decode_all_residual_checked(
-        role_list, list(concepts), cb,
+        role_list, concept_list, cb,
         min_cosine=float(min_cosine), refine_passes=int(refine_passes),
         restarts=int(restarts),
     )
+    energy = 0.0
+    if role_list and all(checked[r]["concept"] is not None for r in role_list):
+        energy = capsule.explained_energy_fraction(
+            role_list, concept_list, cb, [checked[r]["concept"] for r in role_list]
+        )
     return {
         "dim": capsule.dim,
         "roles": role_list,
         "refine_passes": int(refine_passes),
         "restarts": int(restarts),
         "winsorize_sigma": float(winsorize) if winsorize is not None else None,
+        "energy_tolerance": float(energy_tolerance),
+        "explained_energy_fraction": round(float(energy), 6),
+        "globally_consistent": bool(energy >= float(energy_tolerance)),
         "decoded": checked,
         "accepted_roles": [r for r in role_list if checked[r]["accepted"]],
     }
@@ -218,6 +232,7 @@ def main(argv=None):
     p_dec.add_argument("--restarts", type=int, default=0)
     p_dec.add_argument("--winsorize", type=float, default=None)
     p_dec.add_argument("--min-cosine", type=float, default=0.5)
+    p_dec.add_argument("--energy-tolerance", type=float, default=0.99)
 
     args = parser.parse_args(argv)
     try:
@@ -247,7 +262,7 @@ def main(argv=None):
             result = decode_all_command(
                 cap, concepts, roles=roles, refine_passes=args.refine,
                 restarts=args.restarts, winsorize=args.winsorize,
-                min_cosine=args.min_cosine,
+                min_cosine=args.min_cosine, energy_tolerance=args.energy_tolerance,
             )
             print(json.dumps(result, indent=2))
         else:

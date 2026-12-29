@@ -55,6 +55,9 @@ class TestCliCommands(unittest.TestCase):
         self.assertEqual(out["decoded"]["risk"]["concept"], "timeout_bug")
         self.assertEqual(out["accepted_roles"], ["goal", "risk"])
         self.assertEqual(out["roles"], ["goal", "risk"])
+        self.assertEqual(out["energy_tolerance"], 0.99)
+        self.assertGreater(out["explained_energy_fraction"], 0.99)
+        self.assertTrue(out["globally_consistent"])
 
         out2 = self._run([
             "decode-all", "--uri", res["uri"],
@@ -113,6 +116,14 @@ class TestCliCommands(unittest.TestCase):
         code, _ = self._run_error(["compose", "--branch", "a=x", "--branch", "a=y"])
         self.assertEqual(code, 2)
         code, _ = self._run_error(["decode-all", "--uri", "ntp1://bad", "--concepts", "x"])
+        self.assertEqual(code, 2)
+        good = self._run([
+            "compose", "--branch", "a=alpha", "--dim", "64",
+        ])
+        code, _ = self._run_error([
+            "decode-all", "--uri", good["uri"], "--concepts", "alpha",
+            "--energy-tolerance", "0",
+        ])
         self.assertEqual(code, 2)
         with self.assertRaises(ValueError):
             _parse_branch_specs(["r="])

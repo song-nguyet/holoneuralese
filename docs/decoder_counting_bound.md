@@ -77,6 +77,29 @@ Capsules encoded as fp16 URI vs raw binary i8/i4 frames
 | i8 | 0.771 | **1.000** |
 | i4 | 0.765 | **1.000** |
 
+## Codebook-size scaling (M=1024 / 4096, 2027-02-04)
+
+`benchmarks/counting_bound_codebook_scaling.py` repeats the ratio ~0.875 and
+~1.0 cells with larger codebooks (4 trials/cell, d=1024 or 2048, weights
+U(0.5,1), fp16 round-trip; results in
+`benchmarks/counting_bound_codebook_scaling_results.jsonl`):
+
+| d | M | K | ratio | single | greedy | refine8 |
+|---|---|---|---|---|---|---|
+| 1024 | 1024 | 89 | 0.869 | 0.525 | 0.893 | **1.000** |
+| 1024 | 1024 | 102 | 0.996 | 0.476 | 0.723 | **1.000** |
+| 1024 | 4096 | 74 | 0.867 | 0.483 | 0.946 | **1.000** |
+| 1024 | 4096 | 85 | 0.996 | 0.377 | 0.512 | 0.824 |
+| 2048 | 1024 | 179 | 0.874 | 0.527 | 0.834 | **1.000** |
+| 2048 | 1024 | 204 | 0.996 | 0.460 | 0.577 | **1.000** |
+
+At ratio ~0.875 refine8 is 1.000 in all three cells; near the boundary
+(ratio ~1.0) two of three cells reach 1.000 in 4/4 trials and the d=1024,
+M=4096/K=85 cell is 0.824 with per-trial values 0.412-1.000 (one trial
+0.412), so boundary behavior remains size-dependent and high-variance rather
+than a sharp guarantee. Greedy degrades to 0.51-0.72 near the boundary while
+refine8 stays at 0.82-1.00.
+
 ## Reading the result honestly
 
 1. **Below the bound** (ratio ≤ 0.875, all six cells below the bound here),
@@ -115,6 +138,8 @@ Capsules encoded as fp16 URI vs raw binary i8/i4 frames
 
 ```bash
 PYTHONPATH=src python benchmarks/decoder_counting_bound.py
+PYTHONPATH=src python benchmarks/counting_bound_codebook_scaling.py
 ```
 
-Results: `benchmarks/decoder_counting_bound_results.jsonl`.
+Results: `benchmarks/decoder_counting_bound_results.jsonl`,
+`benchmarks/counting_bound_codebook_scaling_results.jsonl`.

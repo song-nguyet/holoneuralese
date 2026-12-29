@@ -962,4 +962,8 @@ continuous positive amplitudes (extra side information); results are synthetic
 and near-boundary cells are high variance; refinement costs ~1.3-4.1x greedy
 wall-clock here and restarts add ~3.6-5.8x on top (per-decoder ms_per_trial in
 the JSONL; device-dependent). The earlier K≈d/21 rule was measured with
-single-role decoding and is decoder-specific.
+single-role decoding and is decoder-specific. A follow-up with larger
+codebooks (M=1024/4096, d=1024/2048, 4 trials/cell) confirmed refine8 = 1.000
+at ratio ~0.875 in all three cells and 1.000 at the ratio ~1.0 boundary in
+two of three cells (one cell 0.824) — see the doc and
+`benchmarks/counting_bound_codebook_scaling_results.jsonl`.
