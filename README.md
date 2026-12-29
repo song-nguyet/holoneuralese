@@ -112,7 +112,7 @@ holoneuralese compose --branch a=alpha --branch b=beta --dim 128 --bits 4 --out 
 holoneuralese decode-all --file cap.ntp --concepts alpha,beta --winsorize 4.0
 holoneuralese inspect --file cap.ntp
 
-# Run all 109 mathematical & MCP JSON-RPC unit tests
+# Run all 110 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -750,7 +750,13 @@ cross-talk from the other manifest branches before ranking the candidates.
 An unknown role falls back to plain `read_branch` cosine ranking. Measured by
 `benchmarks/memory_joint_role_decode.py` on 32-branch synthetic episodes
 (15 seeded trials, 10-candidate pool): plain unbind Top-1 0.80 -> **joint
-recall Top-1 1.00**; at K=8/16 both were 1.00/1.00 in that seed set. Results:
+recall Top-1 1.00**; at K=8/16 both were 1.00/1.00 in that seed set. When the
+manifest load is high (`manifest_roles * log2(codebook) > dim/2`), recall now
+automatically passes `refine_passes=8` to the joint decoder (override with an
+explicit `refine_passes` argument, also accepted by `holo_memory_recall`).
+In an exploratory 6-trial K=96 text-pool check, greedy role decoding scored
+0.833 vs refine8 1.000; a pinned seed in `tests/test_memory_highload_refine.py`
+shows greedy picking a wrong concept and auto-refine recovering it. Results:
 `benchmarks/memory_joint_role_decode_results.jsonl`.
 
 **Backup/transfer (2026-12-31).** `EpisodicMemoryStore.export_jsonl(path,

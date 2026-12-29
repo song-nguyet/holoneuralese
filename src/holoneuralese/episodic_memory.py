@@ -279,13 +279,24 @@ class EpisodicMemoryStore:
         role_to_unbind: Optional[str] = None,
         candidate_concepts: Optional[List[str]] = None,
         top_k: int = 3,
+        refine_passes: Optional[int] = None,
     ) -> List[Dict[str, Any]]:
-        """Ranks episodes by cosine similarity of configured text-feature vectors."""
+        """Ranks episodes by cosine similarity of configured text-feature vectors.
+
+        ``refine_passes`` optionally controls refinement of the joint role
+        decode when ``role_to_unbind`` is used; None (default) selects 8 passes
+        automatically when ``manifest_roles * log2(codebook_size) > dim / 2``
+        (the near-capacity regime), otherwise 0.
+        """
         query_text = _text(query_text, "query_text")
         if role_to_unbind is not None:
             role_to_unbind = _text(role_to_unbind, "role_to_unbind")
         if isinstance(top_k, bool) or not isinstance(top_k, int) or not 1 <= top_k <= _MAX_TOP_K:
             raise ValueError("invalid top_k")
+        if refine_passes is not None and (
+            type(refine_passes) is not int or not 0 <= refine_passes <= 256
+        ):
+            raise ValueError("invalid refine_passes")
         if candidate_concepts is not None:
             if not isinstance(candidate_concepts, list) or len(candidate_concepts) > _MAX_BRANCHES:
                 raise ValueError("invalid candidate_concepts")
@@ -357,7 +368,8 @@ class EpisodicMemoryStore:
                     pool = candidate_concepts if candidate_concepts else list(set(role_dict.values()))
                     if pool:
                         ranked = self._rank_role_in_capsule(
-                            cap, role_to_unbind, pool, role_dict, encode_cached
+                            cap, role_to_unbind, pool, role_dict, encode_cached,
+                            refine_passes=refine_passes,
                         )
                         if ranked:
                             entry["unbound_role"] = role_to_unbind
@@ -368,7 +380,8 @@ class EpisodicMemoryStore:
             results.append(entry)
         return results
 
-    def _rank_role_in_capsule(self, cap, role, pool, role_dict, encode_cached):
+    def _rank_role_in_capsule(self, cap, role, pool, role_dict, encode_cached,
+                              refine_passes: Optional[int] = None):
         """Rank candidate concepts for one role using joint cross-talk cancellation.
 
         Stored branch values are Bochner-encoded texts from the same encoder,
@@ -377,7 +390,9 @@ class EpisodicMemoryStore:
         cancels the other manifest branches before ranking; a plain
         ``read_branch`` comparison falls back when the role is not in the
         manifest.  Measured on synthetic 32-branch episodes: role Top-1
-        0.80 (plain unbind) -> 1.00 (joint) for 15 trials.
+        0.80 (plain unbind) -> 1.00 (joint) for 15 trials.  At high load
+        (manifest_roles * log2(codebook) > dim/2) refinement is enabled
+        automatically unless ``refine_passes`` is given explicitly.
         """
         pool_set = set(pool)
         manifest_roles = list(dict.fromkeys(cap.manifest_roles))
@@ -390,8 +405,15 @@ class EpisodicMemoryStore:
         ):
             try:
                 all_names = list(dict.fromkeys(list(role_dict.values()) + list(pool)))
+                if refine_passes is None:
+                    ratio = len(roles_for_decode) * math.log2(max(2, len(all_names))) / cap.dim
+                    rp = 8 if ratio > 0.5 else 0
+                else:
+                    rp = int(refine_passes)
                 cb = np.vstack([encode_cached(c) for c in all_names])
-                ranked_map = cap.decode_all_residual_ranked(roles_for_decode, all_names, cb)
+                ranked_map = cap.decode_all_residual_ranked(
+                    roles_for_decode, all_names, cb, refine_passes=rp
+                )
                 target = ranked_map.get(role)
                 if target is not None:
                     filtered = [(name, round(cos, 4)) for name, cos in target if name in pool_set]
