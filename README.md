@@ -650,11 +650,29 @@ at 20-30% poison in this synthetic setup. It is not a guarantee against
 adversarial poison consistent with a competing map, and not a substitute for
 real-model validation. Results: `benchmarks/robust_procrustes_bridge_results.jsonl`.
 
-## Episodic recall scoring (2026-12-29)
+## Episodic recall scoring + vector index cache (2026-12-29)
 
-`EpisodicMemoryStore.recall_semantic()` now scores all stored half-precision
-vectors in one matrix-vector product and omits the large `ntp_uri` column from
-the scoring query (fetching URIs only for the top-k winners). The on-disk
-schema is unchanged. Measured on 1,000 seeded episodes: recall dropped from
-~34 ms to ~29 ms in this environment; this is a micro-optimization, not an
-asymptotic change (JSON validation per row still runs).
+`EpisodicMemoryStore.recall_semantic()` builds an in-memory index: a float32
+matrix of every valid stored vector (4*dim bytes/episode) plus parsed metadata,
+keyed by SQLite's O(1) `PRAGMA data_version` on a persistent read connection.
+Any commit from this or another store instance changes `data_version`, so the
+next recall rebuilds the index; `commit_episode()` also drops the instance
+cache. `index_cache=False` disables the cache (same code path, no reuse). The
+on-disk schema is unchanged, and the scoring query still omits the large
+`ntp_uri` column (URIs fetched only for top-k). Persistent connections are
+closed by `store.close()` (also called from `__del__`). MCP memory tools reuse
+one store per DB path so the cache survives across tool calls.
+
+Measured on 1,000 seeded episodes, d=1024 (`benchmarks/episodic_index_cache.py`,
+same top-k ids and `external_append_visible=True`):
+
+| mode | recall time |
+|---|---|
+| `index_cache=False` | ~59-83 ms |
+| `index_cache=True` (warm) | ~1.2-2.6 ms |
+
+That is a ~30-50x speedup on this Android VM; the exact timing varies between
+runs. Scoring is done in float32 (fp16 values are exactly representable in
+float32); this can shift a 4-decimal score by at most a rounding unit compared
+with the float64 path. Malformed rows are still skipped identically. Results:
+`benchmarks/episodic_index_cache_results.jsonl`.

@@ -8,6 +8,7 @@ is limited to selected narrowband features.
 
 import json
 import sys
+import threading
 from typing import Any, Dict, List
 import numpy as np
 
@@ -19,7 +20,7 @@ from .unitary_hrr import (
     resonator_factorize_3way,
 )
 from .semantic_rff import BochnerUnitaryEncoder
-from .episodic_memory import EpisodicMemoryStore
+from .episodic_memory import EpisodicMemoryStore, default_memory_db_path
 from .stego_firewall import HolographicStegoFirewall
 from .capsule import encode_ntp_uri, decode_ntp_uri
 
@@ -289,6 +290,22 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
     return args
 
 
+_MEMORY_STORES: Dict[str, EpisodicMemoryStore] = {}
+_MEMORY_STORES_LOCK = threading.Lock()
+
+
+def _memory_store() -> EpisodicMemoryStore:
+    """Reuse one store instance per DB path so its vector index cache persists
+    across MCP tool calls (the generation key still catches external appends)."""
+    path = default_memory_db_path()
+    with _MEMORY_STORES_LOCK:
+        store = _MEMORY_STORES.get(path)
+        if store is None:
+            store = EpisodicMemoryStore()
+            _MEMORY_STORES[path] = store
+        return store
+
+
 def _encode_concept_vec(concept: str, dim: int, seed: int, semantic_rff: bool) -> np.ndarray:
     if semantic_rff:
         return BochnerUnitaryEncoder(dim=dim).encode_text(concept)
@@ -398,11 +415,11 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         }
 
     if name == "holo_memory_commit":
-        store = EpisodicMemoryStore()
+        store = _memory_store()
         return store.commit_episode(args["session_id"], args["topic"], args["branches"])
 
     if name == "holo_memory_recall":
-        store = EpisodicMemoryStore()
+        store = _memory_store()
         matches = store.recall_semantic(
             query_text=args["query_text"],
             role_to_unbind=args.get("role_to_unbind"),
@@ -412,7 +429,7 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         return {"query": args["query_text"], "matches": matches}
 
     if name == "holo_memory_merge":
-        store = EpisodicMemoryStore()
+        store = _memory_store()
         return store.merge_episodes([int(x) for x in args["episode_ids"]])
 
     raise ValueError("Unknown MCP tool")

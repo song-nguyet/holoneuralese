@@ -13,6 +13,7 @@ import json
 import math
 import os
 import sqlite3
+import threading
 import time
 from typing import Any, Dict, List, Optional
 import numpy as np
@@ -70,21 +71,61 @@ def _validate_branches(branches: Any) -> List[Dict[str, Any]]:
 
 
 class EpisodicMemoryStore:
-    def __init__(self, db_path: Optional[str] = None, dim: int = 1024):
+    def __init__(self, db_path: Optional[str] = None, dim: int = 1024, index_cache: bool = True):
         try:
             self.dim = validate_dimension(dim)
         except (TypeError, ValueError) as exc:
             raise ValueError("invalid dim") from exc
+        if not isinstance(index_cache, bool):
+            raise ValueError("index_cache must be a bool")
         self._using_default_db = db_path is None
         self.db_path = db_path or default_memory_db_path()
         if not isinstance(self.db_path, str) or not self.db_path:
             raise ValueError("invalid db_path")
         self.encoder = BochnerUnitaryEncoder(dim=self.dim)
+        self._use_index_cache = index_cache
+        self._index_lock = threading.Lock()
+        self._index = None
+        self._read_lock = threading.RLock()
+        self._read_conn: Optional[sqlite3.Connection] = None
         self._init_db()
+
+    def _get_read_conn(self) -> sqlite3.Connection:
+        """Lazily-open persistent read connection (reused across recalls).
+
+        Opening a fresh SQLite connection and running its first query costs
+        several milliseconds on Android; the persistent connection plus
+        ``PRAGMA data_version`` makes cache invalidation O(1).
+        """
+        conn = self._read_conn
+        if conn is None:
+            conn = sqlite3.connect(self.db_path, check_same_thread=False)
+            conn.execute("PRAGMA synchronous=NORMAL;")
+            self._read_conn = conn
+        return conn
+
+    def close(self) -> None:
+        """Close the persistent read connection (safe to call repeatedly)."""
+        with self._read_lock:
+            conn, self._read_conn = self._read_conn, None
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path)
-        conn.execute("PRAGMA journal_mode=WAL;")
+        # journal_mode=WAL is persistent in the database file and is set once
+        # in _init_db; repeating it on every read connection costs a lock
+        # check (measured 1-3 ms per call on Android).  synchronous is
+        # per-connection and cheap.
         conn.execute("PRAGMA synchronous=NORMAL;")
         if self._using_default_db:
             try:
@@ -105,6 +146,7 @@ class EpisodicMemoryStore:
 
     def _init_db(self) -> None:
         with self._managed_connection() as conn:
+            conn.execute("PRAGMA journal_mode=WAL;")
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS episodes (
@@ -123,6 +165,67 @@ class EpisodicMemoryStore:
                 os.chmod(self.db_path, 0o600)
             except OSError:
                 pass
+
+    @staticmethod
+    def _index_key(conn: sqlite3.Connection) -> tuple:
+        """O(1) generation check via SQLite's per-connection data_version.
+
+        The persistent read connection never writes, so every commit made by
+        another connection (this store's writer connections or another store
+        instance) increments ``PRAGMA data_version``.  If the value changes,
+        the cached matrix/metadata is rebuilt on the next recall.
+        """
+        row = conn.execute("PRAGMA data_version").fetchone()
+        return (int(row[0]),)
+
+    def _cached_index(self, key: tuple) -> Optional[dict]:
+        if not self._use_index_cache:
+            return None
+        with self._index_lock:
+            index = self._index
+        if index is not None and index["key"] == key:
+            return index
+        return None
+
+    def _build_index(self, conn: sqlite3.Connection, key: tuple) -> dict:
+        """Load valid episodes once into a float32 matrix + metadata cache.
+
+        Rows with malformed roles_json, wrong blob length, or non-finite
+        vectors are skipped exactly like the uncached per-row path.  The
+        matrix is cached in memory until the generation key changes (append
+        by this or another store instance) or ``commit_episode`` runs here.
+        Cache memory is about 4*dim bytes per valid episode.
+        """
+        rows = conn.execute(
+            "SELECT id, session_id, topic, roles_json, topic_vec_f16, created_at FROM episodes"
+        ).fetchall()
+        meta = []
+        vecs = []
+        for ep_id, sess, topic, roles_js, blob, ts in rows:
+            try:
+                if not isinstance(blob, (bytes, bytearray, memoryview)) or len(blob) != self.dim * np.dtype(np.float16).itemsize:
+                    continue
+                role_dict = json.loads(roles_js)
+                if not isinstance(role_dict, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in role_dict.items()):
+                    continue
+                t = np.frombuffer(blob, dtype=np.float16).astype(np.float32)
+                if t.shape != (self.dim,) or not np.all(np.isfinite(t)):
+                    continue
+            except (ValueError, TypeError, json.JSONDecodeError, UnicodeError, OverflowError):
+                continue
+            meta.append((ep_id, sess, topic, role_dict, ts))
+            vecs.append(t)
+        if vecs:
+            matrix = np.vstack(vecs).astype(np.float32, copy=False)
+            norms = np.linalg.norm(matrix.astype(np.float64), axis=1)
+        else:
+            matrix = np.zeros((0, self.dim), dtype=np.float32)
+            norms = np.zeros(0, dtype=np.float64)
+        index = {"key": key, "matrix": matrix, "meta": meta, "norms": norms}
+        if self._use_index_cache:
+            with self._index_lock:
+                self._index = index
+        return index
 
     def commit_episode(
         self,
@@ -156,6 +259,9 @@ class EpisodicMemoryStore:
                 (session_id, topic, uri, json.dumps(branch_map), topic_vec, now),
             )
             ep_id = int(cur.lastrowid)
+        if self._use_index_cache:
+            with self._index_lock:
+                self._index = None
 
         return {
             "episode_id": ep_id,
@@ -184,50 +290,36 @@ class EpisodicMemoryStore:
             candidate_concepts = [_text(c, "candidate_concept") for c in candidate_concepts]
         q_vec = self.encoder.encode_text(query_text)
         # The scoring query deliberately omits the (large) ntp_uri column: the
-        # capsule URI is only needed for the top-k winners.  Skipping it cuts
-        # the bytes fetched per recall dramatically for large stores.
-        with self._managed_connection() as conn:
-            rows = conn.execute(
-                "SELECT id, session_id, topic, roles_json, topic_vec_f16, created_at FROM episodes"
-            ).fetchall()
-
-        valid_rows = []
-        for ep_id, sess, topic, roles_js, blob, ts in rows:
-            try:
-                if not isinstance(blob, (bytes, bytearray, memoryview)) or len(blob) != self.dim * np.dtype(np.float16).itemsize:
-                    continue
-                role_dict = json.loads(roles_js)
-                if not isinstance(role_dict, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in role_dict.items()):
-                    continue
-            except (ValueError, TypeError, json.JSONDecodeError, UnicodeError, OverflowError):
-                continue
-            valid_rows.append((ep_id, sess, topic, role_dict, ts, bytes(blob)))
-
-        # Score every stored vector in one matrix-vector product instead of a
-        # Python loop over rows; invalid/NaN rows are still skipped exactly as
-        # in the per-row path.
-        scored = []
-        if valid_rows:
-            mat = np.frombuffer(
-                b"".join(row[5] for row in valid_rows), dtype=np.float16
-            ).reshape(len(valid_rows), self.dim).astype(np.float64)
-            finite = np.all(np.isfinite(mat), axis=1)
-            norms = np.linalg.norm(mat, axis=1)
-            q_norm = float(np.linalg.norm(q_vec))
-            sims = np.zeros(len(valid_rows), dtype=np.float64)
-            good = finite & (norms >= 1e-15) & (q_norm >= 1e-15)
-            sims[good] = (mat[good] @ q_vec) / (norms[good] * q_norm)
-            keep = np.flatnonzero(finite)
-            order = keep[np.argsort(-sims[keep], kind="stable")]
-            scored = [
-                (float(sims[i]), *valid_rows[i][:5]) for i in order[:top_k]
-            ]
-
+        # capsule URI is only needed for the top-k winners.  Valid rows are
+        # loaded once into an in-memory float32 matrix + metadata cache keyed
+        # by a cheap append-only generation tuple (count, max id, max ts), so
+        # repeated recalls skip SQLite fetchall and per-row JSON validation.
+        # Scoring and the URI fetch share one connection to avoid a second
+        # connect/PRAGMA round trip.
         uris: Dict[int, str] = {}
-        if scored:
-            ids = [entry[1] for entry in scored]
-            placeholders = ",".join("?" for _ in ids)
-            with self._managed_connection() as conn:
+        scored = []
+        with self._read_lock:
+            conn = self._get_read_conn()
+            key = self._index_key(conn)
+            index = self._cached_index(key)
+            if index is None:
+                index = self._build_index(conn, key)
+
+            meta = index["meta"]
+            if meta:
+                q32 = q_vec.astype(np.float32)
+                q_norm = float(np.linalg.norm(q_vec))
+                sims = np.zeros(len(meta), dtype=np.float64)
+                if q_norm >= 1e-15:
+                    denom = index["norms"] * q_norm
+                    good = denom >= 1e-15
+                    dots = (index["matrix"] @ q32).astype(np.float64)
+                    sims[good] = dots[good] / denom[good]
+                order = np.argsort(-sims, kind="stable")
+                scored = [(float(sims[i]), *meta[i]) for i in order[:top_k]]
+            if scored:
+                ids = [entry[1] for entry in scored]
+                placeholders = ",".join("?" for _ in ids)
                 for ep_id, uri in conn.execute(
                     f"SELECT id, ntp_uri FROM episodes WHERE id IN ({placeholders})", tuple(ids)
                 ).fetchall():
