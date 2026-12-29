@@ -183,30 +183,61 @@ class EpisodicMemoryStore:
                 raise ValueError("invalid candidate_concepts")
             candidate_concepts = [_text(c, "candidate_concept") for c in candidate_concepts]
         q_vec = self.encoder.encode_text(query_text)
+        # The scoring query deliberately omits the (large) ntp_uri column: the
+        # capsule URI is only needed for the top-k winners.  Skipping it cuts
+        # the bytes fetched per recall dramatically for large stores.
         with self._managed_connection() as conn:
             rows = conn.execute(
-                "SELECT id, session_id, topic, ntp_uri, roles_json, topic_vec_f16, created_at FROM episodes"
+                "SELECT id, session_id, topic, roles_json, topic_vec_f16, created_at FROM episodes"
             ).fetchall()
 
-        scored = []
-        for ep_id, sess, topic, uri, roles_js, blob, ts in rows:
+        valid_rows = []
+        for ep_id, sess, topic, roles_js, blob, ts in rows:
             try:
                 if not isinstance(blob, (bytes, bytearray, memoryview)) or len(blob) != self.dim * np.dtype(np.float16).itemsize:
-                    continue
-                t_vec = np.frombuffer(blob, dtype=np.float16).astype(np.float64)
-                if t_vec.shape != (self.dim,) or not np.all(np.isfinite(t_vec)):
                     continue
                 role_dict = json.loads(roles_js)
                 if not isinstance(role_dict, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in role_dict.items()):
                     continue
-                sim = cosine_similarity(q_vec, t_vec)
             except (ValueError, TypeError, json.JSONDecodeError, UnicodeError, OverflowError):
                 continue
-            scored.append((sim, ep_id, sess, topic, uri, role_dict, ts))
+            valid_rows.append((ep_id, sess, topic, role_dict, ts, bytes(blob)))
 
-        scored.sort(key=lambda x: x[0], reverse=True)
+        # Score every stored vector in one matrix-vector product instead of a
+        # Python loop over rows; invalid/NaN rows are still skipped exactly as
+        # in the per-row path.
+        scored = []
+        if valid_rows:
+            mat = np.frombuffer(
+                b"".join(row[5] for row in valid_rows), dtype=np.float16
+            ).reshape(len(valid_rows), self.dim).astype(np.float64)
+            finite = np.all(np.isfinite(mat), axis=1)
+            norms = np.linalg.norm(mat, axis=1)
+            q_norm = float(np.linalg.norm(q_vec))
+            sims = np.zeros(len(valid_rows), dtype=np.float64)
+            good = finite & (norms >= 1e-15) & (q_norm >= 1e-15)
+            sims[good] = (mat[good] @ q_vec) / (norms[good] * q_norm)
+            keep = np.flatnonzero(finite)
+            order = keep[np.argsort(-sims[keep], kind="stable")]
+            scored = [
+                (float(sims[i]), *valid_rows[i][:5]) for i in order[:top_k]
+            ]
+
+        uris: Dict[int, str] = {}
+        if scored:
+            ids = [entry[1] for entry in scored]
+            placeholders = ",".join("?" for _ in ids)
+            with self._managed_connection() as conn:
+                for ep_id, uri in conn.execute(
+                    f"SELECT id, ntp_uri FROM episodes WHERE id IN ({placeholders})", tuple(ids)
+                ).fetchall():
+                    uris[int(ep_id)] = uri
+
         results = []
-        for sim, ep_id, sess, topic, uri, role_dict, ts in scored[:top_k]:
+        for sim, ep_id, sess, topic, role_dict, ts in scored:
+            uri = uris.get(int(ep_id))
+            if uri is None:
+                continue
             entry: Dict[str, Any] = {
                 "episode_id": ep_id,
                 "session_id": sess,

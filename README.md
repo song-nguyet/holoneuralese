@@ -206,12 +206,17 @@ MIT License — see [LICENSE](LICENSE).
 
 ---
 
-## Bandwidth, honestly (measured 2026-12-27, issue #3)
+## Bandwidth, honestly (measured 2026-12-27, issue #3; compact codec added 2026-12-29)
 
 A capsule beats JSON text only in compact binary form at large K
 (int4, d=1024, K=32: 512 bytes vs ~780 bytes JSON, ~99.7% retrieval).
-The `ntp1://` URI form (~2,699 chars for 2 branches) is far larger than
-JSON. Quote the binary form, not the URI, for bandwidth claims.
+The default `ntp1://` float16 URI form (~2,699 chars for 2 branches) is far
+larger than JSON. Since 2026-12-29 `encode_ntp_uri(capsule, bits=4|8)` emits a
+compact symmetric quantized wire form (`q: "i4"|"i8"` + `sc` scale in the
+metadata), shrinking the d=1024/K=16 URI from ~2,729 to ~765 chars (i4) and
+~1,509 chars (i8) at cosine 0.989/1.000 against the float16 capsule
+(`benchmarks/quantized_capsule.py`). Base64URI overhead still applies; quote
+raw bytes for bandwidth claims.
 
 ## Stage-2 real sentence cross-model (measured 2026-12-27, issue #8)
 
@@ -562,3 +567,46 @@ when a branch's value is absent, subtraction removes the nearest codebook
 entry instead. Negative weights are supported (ranking uses |cosine|; the
 reported cosine keeps the sign). Results:
 `benchmarks/joint_residual_decode_results.jsonl`.
+
+`reconstruct_from_decoded()` now defaults to this joint decoder when the
+manifest has more than one role (`joint=False` restores the legacy independent
+decode). On d=1024/K=64/M=256 reconstruction Top-1 rises from 0.854 (legacy)
+to 1.000 (joint); at K=32 both are 1.000. The stage-1 spread-spectrum erasure
+gate still passes, and the reported cosine is the residual-adjusted cosine.
+Script/results: `benchmarks/joint_reconstruct.py`,
+`benchmarks/joint_reconstruct_results.jsonl`.
+
+`surgical_redact()` now removes the redacted role from `manifest_roles` (the
+branch is gone from `psi`), so a re-encoded capsule and the MCP
+`holo_surgical_redact` `remaining_roles` no longer list a dead role.
+
+## Compact quantized capsule wire format (2026-12-29)
+
+`encode_ntp_uri(capsule, bits=8)` and `bits=4` write symmetric per-vector
+quantization with the scale stored in `meta["sc"]`; `decode_ntp_uri()` handles
+`i4`/`i8` automatically (CRC32 still checks accidental corruption only — this
+is not authentication). Nibbles are two's-complement and low-nibble-first.
+`holo_compose_capsule` MCP tool accepts `bits: 4|8`. Measured with
+unit-unitary codebooks (d=1024, M=256, 5 trials/cell, joint Top-1 after
+round-trip):
+
+| K | precision | URI chars | cosine | joint Top-1 |
+|---|---|---|---|---|
+| 16 | f16 | 2729 | 1.000 | 1.000 |
+| 16 | i8 | 1509 | 1.000 | 1.000 |
+| 16 | i4 | 765 | 0.989 | 1.000 |
+| 64 | f16 | 2884 | 1.000 | 1.000 |
+| 64 | i8 | 1638 | 1.000 | 1.000 |
+| 64 | i4 | 909 | 0.990 | 1.000 |
+
+Coordinate error is at most half a step (`sc/2`); with all-zero capsules
+`sc = 0`. Results: `benchmarks/quantized_capsule_results.jsonl`.
+
+## Episodic recall scoring (2026-12-29)
+
+`EpisodicMemoryStore.recall_semantic()` now scores all stored half-precision
+vectors in one matrix-vector product and omits the large `ntp_uri` column from
+the scoring query (fetching URIs only for the top-k winners). The on-disk
+schema is unchanged. Measured on 1,000 seeded episodes: recall dropped from
+~34 ms to ~29 ms in this environment; this is a micro-optimization, not an
+asymptotic change (JSON validation per row still runs).

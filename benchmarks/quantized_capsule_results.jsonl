@@ -1,0 +1,9 @@
+{"dim": 1024, "k": 16, "m": 256, "precision": "f16", "trials": 5, "uri_chars_mean": 2729.2, "cosine_mean": 1.0, "joint_top1": 1.0, "elapsed_sec": 0.144}
+{"dim": 1024, "k": 16, "m": 256, "precision": "i8", "trials": 5, "uri_chars_mean": 1509.2, "cosine_mean": 1.0, "joint_top1": 1.0, "elapsed_sec": 0.126}
+{"dim": 1024, "k": 16, "m": 256, "precision": "i4", "trials": 5, "uri_chars_mean": 765.4, "cosine_mean": 0.9892, "joint_top1": 1.0, "elapsed_sec": 0.132}
+{"dim": 1024, "k": 32, "m": 256, "precision": "f16", "trials": 5, "uri_chars_mean": 2788.8, "cosine_mean": 1.0, "joint_top1": 1.0, "elapsed_sec": 0.204}
+{"dim": 1024, "k": 32, "m": 256, "precision": "i8", "trials": 5, "uri_chars_mean": 1553.2, "cosine_mean": 1.0, "joint_top1": 1.0, "elapsed_sec": 0.248}
+{"dim": 1024, "k": 32, "m": 256, "precision": "i4", "trials": 5, "uri_chars_mean": 809.0, "cosine_mean": 0.9899, "joint_top1": 1.0, "elapsed_sec": 0.198}
+{"dim": 1024, "k": 64, "m": 256, "precision": "f16", "trials": 5, "uri_chars_mean": 2883.8, "cosine_mean": 1.0, "joint_top1": 1.0, "elapsed_sec": 0.347}
+{"dim": 1024, "k": 64, "m": 256, "precision": "i8", "trials": 5, "uri_chars_mean": 1637.6, "cosine_mean": 1.0, "joint_top1": 1.0, "elapsed_sec": 0.365}
+{"dim": 1024, "k": 64, "m": 256, "precision": "i4", "trials": 5, "uri_chars_mean": 908.8, "cosine_mean": 0.9903, "joint_top1": 1.0, "elapsed_sec": 0.347}

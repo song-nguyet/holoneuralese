@@ -165,6 +165,8 @@ def reconstruct_from_decoded(
     capsule: HolographicThoughtCapsule,
     names: List[str],
     codebook: np.ndarray,
+    *,
+    joint: bool = True,
 ) -> Tuple[HolographicThoughtCapsule, Dict[str, Tuple[str, float]]]:
     """Project psi onto the valid branch subspace at the receiving boundary.
 
@@ -175,15 +177,31 @@ def reconstruct_from_decoded(
     Returns (rebuilt capsule, {role: (name, cosine)}). Requires the manifest
     and codebook; branches whose true value is absent are replaced by their
     nearest entry, so apply this only where the codebook is authoritative.
+
+    With ``joint=True`` (the default) multi-role manifests are decoded with
+    ``decode_all_residual``: cross-talk from the other branches is cancelled
+    before each role is scored, which keeps reconstruction Top-1 high at loads
+    where single-role unbinding degrades. The reported cosine is then the
+    residual-adjusted cosine, not the raw unbind similarity. Pass
+    ``joint=False`` for the legacy independent per-role decode.
     """
     rebuilt = HolographicThoughtCapsule(
         dim=capsule.dim, namespace_seed=capsule.namespace_seed
     )
     decoded: Dict[str, Tuple[str, float]] = {}
     index = {n: i for i, n in enumerate(names)}
-    for role in capsule.manifest_roles:
-        ranked = capsule.decode_against_codebook(role, names, codebook)
-        name, sim = ranked[0]
-        decoded[role] = (name, sim)
+    roles = list(capsule.manifest_roles)
+    if joint and len(roles) > 1:
+        unique_roles = list(dict.fromkeys(roles))
+        joint_decoded = capsule.decode_all_residual(unique_roles, names, codebook)
+        for role in roles:
+            decoded[role] = joint_decoded[role]
+    else:
+        for role in roles:
+            ranked = capsule.decode_against_codebook(role, names, codebook)
+            name, sim = ranked[0]
+            decoded[role] = (name, sim)
+    for role in roles:
+        name = decoded[role][0]
         rebuilt.write_branch(role, codebook[index[name]])
     return rebuilt, decoded

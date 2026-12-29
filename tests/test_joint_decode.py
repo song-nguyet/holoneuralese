@@ -13,6 +13,7 @@ from holoneuralese import (
     HolographicThoughtCapsule,
     decode_ntp_uri,
     encode_ntp_uri,
+    reconstruct_from_decoded,
     sample_unitary_codebook,
 )
 from holoneuralese.mcp_server import handle_jsonrpc_request
@@ -116,6 +117,30 @@ class TestJointResidualDecode(unittest.TestCase):
         self.assertIs(a, b)
         with self.assertRaises(ValueError):
             a[0] = 1.0
+
+    def test_reconstruct_from_decoded_uses_joint_decode(self):
+        dim, k, m = 1024, 64, 256
+        cap, names, cb, roles, idx = self._capsule(dim, k, m, seed=23)
+        rebuilt, decoded = reconstruct_from_decoded(cap, names, cb)
+        self.assertEqual(rebuilt.dim, dim)
+        self.assertEqual(len(decoded), k)
+        joint_top1 = sum(decoded[roles[i]][0] == names[idx[i]] for i in range(k)) / k
+        _, legacy = reconstruct_from_decoded(cap, names, cb, joint=False)
+        legacy_top1 = sum(legacy[roles[i]][0] == names[idx[i]] for i in range(k)) / k
+        self.assertGreaterEqual(joint_top1, legacy_top1)
+        self.assertGreaterEqual(joint_top1, 0.9)
+
+    def test_surgical_redact_drops_role_from_manifest(self):
+        cap, names, cb, roles, idx = self._capsule(1024, 8, 64, seed=31)
+        before = list(cap.manifest_roles)
+        # subtract the exact known branch
+        cap.surgical_redact(roles[0], known_value=cb[idx[0]])
+        self.assertNotIn(roles[0], cap.manifest_roles)
+        self.assertEqual(len(cap.manifest_roles), len(before) - 1)
+        # remaining roles still decode via the joint decoder
+        out = cap.decode_all_residual(cap.manifest_roles, names, cb)
+        for i in range(1, 8):
+            self.assertEqual(out[roles[i]][0], names[idx[i]])
 
     def test_negative_weights_and_duplicate_roles(self):
         dim, m = 256, 64

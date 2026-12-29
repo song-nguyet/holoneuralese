@@ -1,0 +1,149 @@
+"""Tests for compact symmetric int4/int8 NTP1 capsule encodings."""
+import base64
+import json
+import os
+import struct
+import sys
+import unittest
+import zlib
+
+import numpy as np
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")))
+
+from holoneuralese import (
+    HolographicThoughtCapsule,
+    cosine_similarity,
+    decode_ntp_uri,
+    encode_ntp_uri,
+    sample_unitary_codebook,
+)
+
+
+class TestQuantizedCapsule(unittest.TestCase):
+
+    def _cap(self, d=1024, k=24, m=256, seed=5):
+        rng = np.random.default_rng(seed)
+        names = [f"c{i}" for i in range(m)]
+        _, cb = sample_unitary_codebook(names, d)
+        cap = HolographicThoughtCapsule(dim=d)
+        roles = [f"r{i}" for i in range(k)]
+        for i in range(k):
+            cap.write_branch(roles[i], cb[i * 3], 1.0)
+        return cap, names, cb, roles
+
+    def test_i4_and_i8_roundtrip_and_size(self):
+        cap, _, _, _ = self._cap()
+        uri_f16 = encode_ntp_uri(cap, quantize_fp16=True)
+        uri_i8 = encode_ntp_uri(cap, bits=8)
+        uri_i4 = encode_ntp_uri(cap, bits=4)
+        self.assertLess(len(uri_i4), len(uri_i8))
+        self.assertLess(len(uri_i8), len(uri_f16))
+        for bits, uri in ((4, uri_i4), (8, uri_i8)):
+            cap2, meta = decode_ntp_uri(uri)
+            self.assertEqual(meta["q"], f"i{bits}")
+            self.assertIn("sc", meta)
+            self.assertEqual(cap2.dim, cap.dim)
+            self.assertEqual(cap2.manifest_roles, cap.manifest_roles)
+            self.assertGreater(cosine_similarity(cap.psi, cap2.psi), 0.98)
+        # coordinate error bounded by half a quantisation step
+        cap4, meta4 = decode_ntp_uri(uri_i4)
+        err = np.max(np.abs(cap.psi - cap4.psi))
+        self.assertLessEqual(err, meta4["sc"] * 0.5 + 1e-12)
+
+    def test_i4_retrieval_preserved(self):
+        cap, names, cb, roles = self._cap(k=16)
+        cap4, _ = decode_ntp_uri(encode_ntp_uri(cap, bits=4))
+        top1 = sum(
+            cap4.decode_against_codebook(roles[i], names, cb)[0][0] == names[i * 3]
+            for i in range(16)
+        )
+        self.assertEqual(top1, 16)
+
+    def test_signed_values_and_zero_vector(self):
+        d = 64
+        vec = np.linspace(-3.0, 2.0, d)
+        cap = HolographicThoughtCapsule(dim=d)
+        cap.psi = vec
+        for bits in (4, 8):
+            cap2, meta = decode_ntp_uri(encode_ntp_uri(cap, bits=bits))
+            self.assertGreater(cosine_similarity(vec, cap2.psi), 0.97)
+            # an all-zero capsule round-trips to exact zeros
+            zero = HolographicThoughtCapsule(dim=d)
+            zero.psi = np.zeros(d)
+            z2, zmeta = decode_ntp_uri(encode_ntp_uri(zero, bits=bits))
+            self.assertEqual(float(np.max(np.abs(z2.psi))), 0.0)
+            self.assertEqual(zmeta["sc"], 0.0)
+
+    def test_mcp_compose_with_bits_and_decode_all(self):
+        from holoneuralese.mcp_server import handle_jsonrpc_request
+
+        def call(name, args, req_id=1):
+            return handle_jsonrpc_request({
+                "jsonrpc": "2.0", "id": req_id, "method": "tools/call",
+                "params": {"name": name, "arguments": args},
+            })
+
+        resp = call("holo_compose_capsule", {
+            "branches": [{"role": "goal", "concept": "ship_ft"}, {"role": "risk", "concept": "timeout_bug"}],
+            "bits": 4, "dim": 256,
+        })
+        self.assertFalse(resp["result"]["isError"])
+        payload = json.loads(resp["result"]["content"][0]["text"])
+        self.assertEqual(payload["quantization"], "i4")
+        self.assertEqual(payload["byte_length"], len(payload["ntp_uri"]))
+        dec = call("holo_decode_all", {
+            "ntp_uri": payload["ntp_uri"],
+            "candidate_concepts": ["ship_ft", "timeout_bug", "other"],
+        })
+        out = json.loads(dec["result"]["content"][0]["text"])["decoded"]
+        self.assertEqual(out["goal"]["concept"], "ship_ft")
+        self.assertEqual(out["risk"]["concept"], "timeout_bug")
+        self.assertTrue(out["goal"]["accepted"])
+        # invalid bits rejected by validation
+        bad = call("holo_compose_capsule", {
+            "branches": [{"role": "a", "concept": "b"}], "bits": 5,
+        })
+        self.assertIn("error", bad)
+
+    def test_bad_precision_is_rejected(self):
+        cap = HolographicThoughtCapsule(dim=64)
+        cap.write_branch("r", np.ones(64))
+        for bad in (3, 5, 6, 16, "4", True, 4.0):
+            with self.assertRaises(ValueError):
+                encode_ntp_uri(cap, bits=bad)
+
+    def _raw_uri(self, meta: dict, payload: bytes) -> str:
+        meta_bytes = json.dumps(meta, separators=(",", ":")).encode("utf-8")
+        body = b"NTP1" + struct.pack("<H", len(meta_bytes)) + meta_bytes + payload
+        framed = body + struct.pack("<I", zlib.crc32(body))
+        b64 = base64.urlsafe_b64encode(zlib.compress(framed)).decode("ascii").rstrip("=")
+        return "ntp1://" + b64
+
+    def test_malformed_quantized_frames_are_rejected(self):
+        base = {"d": 8, "s": 1, "r": []}
+        good_meta = dict(base, q="i4", sc=1.0)
+        # correct length OK
+        decode_ntp_uri(self._raw_uri(good_meta, bytes(4)))
+        # missing scale, negative/non-finite/bool scale
+        for bad_meta in (
+            dict(base, q="i4"),
+            dict(base, q="i4", sc=-1.0),
+            dict(base, q="i4", sc=True),
+            dict(base, q="i8", sc=float("nan")),
+            dict(base, q="i4", sc="1.0"),
+        ):
+            with self.assertRaises(ValueError):
+                decode_ntp_uri(self._raw_uri(bad_meta, bytes(4)))
+        # wrong payload length for i4 and i8
+        with self.assertRaises(ValueError):
+            decode_ntp_uri(self._raw_uri(good_meta, bytes(3)))
+        with self.assertRaises(ValueError):
+            decode_ntp_uri(self._raw_uri(dict(base, q="i8", sc=1.0), bytes(4)))
+        # unknown q
+        with self.assertRaises(ValueError):
+            decode_ntp_uri(self._raw_uri(dict(base, q="i3"), bytes(4)))
+
+
+if __name__ == "__main__":
+    unittest.main()

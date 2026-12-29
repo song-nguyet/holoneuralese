@@ -308,6 +308,10 @@ class HolographicThoughtCapsule:
 
         self.psi = self.psi - component
         removed_e = float(np.dot(component, component))
+        # The branch is gone from psi, so drop the role from the manifest too;
+        # otherwise the capsule would advertise a role with no remaining signal.
+        if role in self.manifest_roles:
+            self.manifest_roles.remove(role)
         return removed_e / e_before
 
     def decode_all_residual_checked(
