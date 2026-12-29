@@ -475,3 +475,35 @@ fix, both unit-norm and `sqrt(d)` random vectors had 0/100 false-confidence
 calls for codebooks of size 10 and 20. This fixes a measurable confidence
 calibration flaw; it does not prove the confidence threshold is calibrated on
 real data. Data: `benchmarks/ten_boundary_experiments_results.jsonl`.
+
+## Resonator confidence long run (2026-12-31)
+
+One billion full API calls is beyond this environment: a 1,000-call pilot took
+6.7 s at d=64, implying about 77 days for one billion calls before analysis.
+We ran **10,002 real API calls** instead: 5,001 random non-composites and
+5,001 exact composites over scales `1e-4`, `1`, and `1e4` (d=64, six
+items/codebook, 1,667 calls per cell). At threshold 0.5, null confidence was
+2/1,667 (0.12%) at the first two scales and 0/1,667 at the third; true
+composite confidence/exact recovery was 80.4–82.7%. The scale fix works, but
+the current threshold still has nonzero false positives and misses about
+17–20% of these small-d true composites. Scores are clamped to [-1,1] against
+floating-point overshoot. This small-d calibration does not transfer
+automatically to larger codebooks/dimensions. Script/results:
+`benchmarks/resonator_confidence_10k.py` and
+`benchmarks/resonator_confidence_10k_results.jsonl`.
+
+## Resonator confidence long run (2026-12-31)
+
+One billion full API calls is beyond this environment: a 1,000-call pilot took
+6.7 s at d=64, implying about 77 days for one billion calls before analysis.
+We ran **10,002 real API calls** instead: 5,001 random non-composites and
+5,001 exact composites over scales `1e-4`, `1`, and `1e4` (d=64, six
+items/codebook, 1,667 calls per cell). At threshold 0.5, null confidence was
+2/1,667 (0.12%) at the first two scales and 0/1,667 at the third; true
+composite confidence/exact recovery was 80.4–82.7%. The scale fix works, but
+the current threshold still has nonzero false positives and misses about
+17–20% of these small-d true composites. Scores are clamped to [-1,1] against
+floating-point overshoot. This small-d calibration does not transfer
+automatically to larger codebooks/dimensions. Script/results:
+`benchmarks/resonator_confidence_10k.py` and
+`benchmarks/resonator_confidence_10k_results.jsonl`.

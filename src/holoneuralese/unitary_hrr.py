@@ -293,7 +293,10 @@ def resonator_factorize_3way(
                 fc /= np.maximum(np.abs(fc), 1e-12)
 
                 ia, ib, ic = int(np.argmax(sa)), int(np.argmax(sb)), int(np.argmax(sc))
-                sim = float(np.real(np.sum((fca[ia] * fcb[ib] * fcc[ic]) * np.conj(f_psi) * wb)) / d)
+                sim = float(np.clip(
+                    np.real(np.sum((fca[ia] * fcb[ib] * fcc[ic]) * np.conj(f_psi) * wb)) / d,
+                    -1.0, 1.0,
+                ))
                 if sim > best_sim:
                     best_sim = sim
                     best_indices = (ia, ib, ic)

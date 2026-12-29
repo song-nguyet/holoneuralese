@@ -205,6 +205,15 @@ probe khác ghi nhận Top‑1 35% khi một nhánh chỉ có nửa biên độ 
 nhiễu, 64% với ứng viên gần trùng cosine 0,99, và tỷ lệ target/decoy 48/52
 khi hai giá trị cùng role cùng trọng số.
 
+**Long confidence run / Chạy dài confidence:** 10,002 calls after the fix
+measured null false confidence at 2/1,667 (0.12%) for scales 1e−4 and 1,
+and 0/1,667 at 1e4; true-composite confidence/exact recovery was 80.4–82.7%
+at d=64. Scores are clamped to [-1,1], but threshold 0.5 is not perfect even
+in this synthetic setting. / 10.002 lần gọi sau sửa đo false-confidence của
+null là 2/1.667 (0,12%) ở scale 1e−4 và 1, và 0/1.667 ở 1e4; confidence/tìm
+đúng composite đạt 80,4–82,7% tại d=64. Score đã chặn trong [-1,1], nhưng
+ngưỡng 0,5 vẫn chưa hoàn hảo ngay trong thiết lập synthetic này.
+
 **Resonator follow-up / Thử nghiệm bổ sung resonator:** At d=512 and 20-item
 factor codebooks, exact target recovery was 87.5% for a single triple and
 82.5% with one or three half-weight distractors (40 trials/cell). The
