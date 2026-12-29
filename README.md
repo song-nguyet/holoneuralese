@@ -112,7 +112,7 @@ holoneuralese compose --branch a=alpha --branch b=beta --dim 128 --bits 4 --out 
 holoneuralese decode-all --file cap.ntp --concepts alpha,beta --winsorize 4.0
 holoneuralese inspect --file cap.ntp
 
-# Run all 104 mathematical & MCP JSON-RPC unit tests
+# Run all 107 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -793,6 +793,34 @@ probability, and was not tested on real embeddings or noisy channels.
 in (0, 1], default 0.99). `EpisodicMemoryStore.import_jsonl` additionally
 rejects records whose role map does not match the capsule manifest. Results:
 `benchmarks/global_energy_confidence_results.jsonl`.
+
+## Text-derived Bochner codebook capacity (2027-01-02)
+
+`benchmarks/text_codebook_capacity.py` checks whether the joint decoder's
+advantage survives a correlated codebook produced by the shipped semantic
+pipeline: 128 distinct 3-word concepts (sorted-word combinations to avoid
+bag-of-words permutation duplicates) encoded with `BochnerUnitaryEncoder`
+(dim=1024) + `lightweight_text_embedding`. Codebook rows have mean
+off-diagonal |cosine| 0.2345 (max 0.858, p95 0.4038), unlike random unitary
+codebooks. d=1024, M=128, weights 1.0, fp16 URI round-trip, 5 trials/cell,
+per-capsule branch Top-1:
+
+| K | single | greedy | refine8 |
+|---|---|---|---|
+| 16 | 1.000 | 1.000 | 1.000 |
+| 32 | 0.988 | 1.000 | 1.000 |
+| 48 | 0.867 | 1.000 | 1.000 |
+| 64 | 0.784 | 1.000 | 1.000 |
+| 96 | 0.585 | 0.981 | 1.000 |
+
+The joint residual decoder removes the single-role crosstalk degradation on
+this text-derived correlated codebook as well (at K=96: 0.585 -> 0.981 greedy
+-> 1.000 with refine8). Caveat: these are hashed word/character features on
+synthetic word triples, not real LLM hidden states; bag-of-words order
+permutations collide (which motivated sorted triples). Results:
+`benchmarks/text_codebook_capacity_results.jsonl`. Deterministic seed
+fuzz/property tests for the wire codecs and unitary algebra are in
+`tests/test_fuzz_capsule_and_algebra.py`.
 
 ## Space-link receiver: MAD winsorization + joint residual decode (2026-12-30)
 
