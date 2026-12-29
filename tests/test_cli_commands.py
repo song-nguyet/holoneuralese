@@ -9,7 +9,7 @@ from contextlib import redirect_stderr, redirect_stdout
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")))
 
-from holoneuralese import decode_ntp_bytes
+from holoneuralese import EpisodicMemoryStore, decode_ntp_bytes
 from holoneuralese.cli import _parse_branch_specs, main
 
 
@@ -108,6 +108,39 @@ class TestCliCommands(unittest.TestCase):
         self.assertEqual(insp["metadata"]["d"], 64)
         insp2 = self._run(["inspect", res["uri"]])
         self.assertEqual(insp2["metadata"]["r"], ["only"])
+
+    def test_memory_cli_export_import_recall(self):
+        tag = f"{os.getpid()}_{id(self)}"
+        db1 = os.path.join(self.tmp, f"cli_mem1_{tag}.sqlite")
+        db2 = os.path.join(self.tmp, f"cli_mem2_{tag}.sqlite")
+        jsonl = os.path.join(self.tmp, f"cli_mem_{tag}.jsonl")
+        self.files += [jsonl, db1, db2,
+                       db1 + "-wal", db1 + "-shm", db2 + "-wal", db2 + "-shm"]
+        store = EpisodicMemoryStore(db_path=db1)
+        try:
+            store.commit_episode("s1", "jwt auth timeout",
+                                 [{"role": "cause", "concept": "expired clock skew"}])
+            store.commit_episode("s2", "rust fft kernel",
+                                 [{"role": "cause", "concept": "cache line alignment"}])
+        finally:
+            store.close()
+        exp = self._run(["memory-export", "--db", db1, "--out", jsonl])
+        self.assertEqual(exp["exported"], 2)
+        imp = self._run(["memory-import", "--db", db2, "--in", jsonl])
+        self.assertEqual(imp, {"imported": 2, "skipped_invalid": 0, "skipped_duplicate": 0})
+        rec = self._run([
+            "memory-recall", "--db", db2, "--query", "jwt auth timeout",
+            "--role", "cause", "--concept", "expired clock skew",
+            "--concept", "cache line alignment", "--top-k", "1",
+        ])
+        self.assertEqual(rec["matches"][0]["topic"], "jwt auth timeout")
+        self.assertEqual(rec["matches"][0]["top_decoded_concept"], "expired clock skew")
+        filtered = self._run([
+            "memory-recall", "--db", db2, "--query", "jwt auth timeout",
+            "--top-k", "1", "--session-id", "s2",
+        ])
+        self.assertEqual(filtered["matches"][0]["session_id"], "s2")
+        self.assertEqual(filtered["matches"][0]["topic"], "rust fft kernel")
 
     def test_invalid_arguments_error_cleanly(self):
         code, err = self._run_error(["compose", "--branch", "no_equals_sign"])

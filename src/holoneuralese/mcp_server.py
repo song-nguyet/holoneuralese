@@ -191,6 +191,10 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                     "maximum": 256,
                     "description": "Optional joint role-decode refinement passes; omitted = auto (8 when manifest_roles*log2(codebook) > dim/2).",
                 },
+                "session_id": {
+                    "type": "string",
+                    "description": "Optional filter: only recall episodes recorded under this session id.",
+                },
             },
             "required": ["query_text"],
         },
@@ -301,7 +305,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         "holo_decode_all": {"ntp_uri", "roles", "candidate_concepts", "min_cosine", "refine_passes", "restarts", "winsorize_sigma", "energy_tolerance"},
         "holo_resonator_demo": {"actors", "actions", "targets", "true_triple_indices", "dim"},
         "holo_memory_commit": {"session_id", "topic", "branches"},
-        "holo_memory_recall": {"query_text", "role_to_unbind", "candidate_concepts", "top_k", "refine_passes"},
+        "holo_memory_recall": {"query_text", "role_to_unbind", "candidate_concepts", "top_k", "refine_passes", "session_id"},
         "holo_memory_merge": {"episode_ids"},
         "holo_memory_export": {"episode_ids"},
         "holo_memory_import": {"records"},
@@ -361,7 +365,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
     elif name == "holo_memory_commit":
         text("session_id", True); text("topic", True); branches()
     elif name == "holo_memory_recall":
-        text("query_text", True); text("role_to_unbind");
+        text("query_text", True); text("role_to_unbind"); text("session_id")
         if "candidate_concepts" in args: arr("candidate_concepts", strings=True)
         if "top_k" in args and (type(args["top_k"]) is not int or not 1 <= args["top_k"] <= _MAX_TOP_K): raise ValueError("invalid top_k")
         if "refine_passes" in args and (type(args["refine_passes"]) is not int or not 0 <= args["refine_passes"] <= 256): raise ValueError("invalid refine_passes")
@@ -531,6 +535,7 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             candidate_concepts=args.get("candidate_concepts"),
             top_k=int(args.get("top_k", 3)),
             refine_passes=args.get("refine_passes"),
+            session_id=args.get("session_id"),
         )
         return {"query": args["query_text"], "matches": matches}
 

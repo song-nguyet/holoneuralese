@@ -112,7 +112,12 @@ holoneuralese compose --branch a=alpha --branch b=beta --dim 128 --bits 4 --out 
 holoneuralese decode-all --file cap.ntp --concepts alpha,beta --winsorize 4.0
 holoneuralese inspect --file cap.ntp
 
-# Run all 112 mathematical & MCP JSON-RPC unit tests
+# Episodic memory CLI (export/import JSONL, filtered recall)
+holoneuralese memory-export --db mem.sqlite --out episodes.jsonl
+holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
+holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
+
+# Run all 113 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -758,6 +763,11 @@ In an exploratory 6-trial K=96 text-pool check, greedy role decoding scored
 0.833 vs refine8 1.000; a pinned seed in `tests/test_memory_highload_refine.py`
 shows greedy picking a wrong concept and auto-refine recovering it. Results:
 `benchmarks/memory_joint_role_decode_results.jsonl`.
+
+`recall_semantic(..., session_id=...)` and MCP `holo_memory_recall` accept an
+optional `session_id` filter applied before top-k (returns only episodes from
+that session). CLI equivalents: `holoneuralese memory-export / memory-import /
+memory-recall` (see Quickstart).
 
 **Backup/transfer (2026-12-31).** `EpisodicMemoryStore.export_jsonl(path,
 episode_ids=None)` writes JSON Lines records (`session_id`, `topic`,

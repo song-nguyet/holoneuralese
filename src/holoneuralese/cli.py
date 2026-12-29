@@ -16,6 +16,7 @@ from .unitary_hrr import (
 from .procrustes_bridge import ProcrustesHeterogeneousBridge
 from .stego_firewall import HolographicStegoFirewall
 from .channel_robust import winsorize_channel_impulses
+from .episodic_memory import EpisodicMemoryStore
 from .capsule import (
     encode_ntp_uri,
     decode_ntp_uri,
@@ -204,6 +205,47 @@ def decode_all_command(capsule, concepts, roles=None, refine_passes=0, restarts=
     }
 
 
+def memory_export_command(db_path=None, out=None, episode_ids=None):
+    """Export episodic memory records to a JSONL file; returns count and path."""
+    if not out:
+        raise ValueError("--out path is required")
+    store = EpisodicMemoryStore(db_path=db_path)
+    try:
+        count = store.export_jsonl(out, episode_ids=episode_ids)
+    finally:
+        store.close()
+    return {"exported": count, "path": out}
+
+
+def memory_import_command(db_path=None, in_path=None):
+    """Import episodic memory records from a JSONL file; returns count dict."""
+    if not in_path:
+        raise ValueError("--in path is required")
+    store = EpisodicMemoryStore(db_path=db_path)
+    try:
+        result = store.import_jsonl(in_path)
+    finally:
+        store.close()
+    return result
+
+
+def memory_recall_command(db_path=None, query=None, role=None, candidate_concepts=None,
+                          top_k=3, refine_passes=None, session_id=None):
+    """Recall episodes from the episodic memory store (returns JSON-ready dict)."""
+    if query is None:
+        raise ValueError("--query is required")
+    store = EpisodicMemoryStore(db_path=db_path)
+    try:
+        matches = store.recall_semantic(
+            query, role_to_unbind=role,
+            candidate_concepts=list(candidate_concepts) if candidate_concepts else None,
+            top_k=int(top_k), refine_passes=refine_passes, session_id=session_id,
+        )
+    finally:
+        store.close()
+    return {"query": query, "matches": matches}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="HoloNeuralese CLI & MCP Server")
     sub = parser.add_subparsers(dest="cmd")
@@ -234,6 +276,25 @@ def main(argv=None):
     p_dec.add_argument("--min-cosine", type=float, default=0.5)
     p_dec.add_argument("--energy-tolerance", type=float, default=0.99)
 
+    p_mexp = sub.add_parser("memory-export", help="Export episodic memory to JSONL")
+    p_mexp.add_argument("--db", type=str, default=None, help="SQLite DB path (default ~/.holoneuralese/...)")
+    p_mexp.add_argument("--out", type=str, required=True)
+    p_mexp.add_argument("--episode-id", action="append", type=int, default=None)
+
+    p_mimp = sub.add_parser("memory-import", help="Import episodic memory from JSONL")
+    p_mimp.add_argument("--db", type=str, default=None)
+    p_mimp.add_argument("--in", dest="in_path", type=str, required=True)
+
+    p_mrec = sub.add_parser("memory-recall", help="Recall episodes from episodic memory")
+    p_mrec.add_argument("--db", type=str, default=None)
+    p_mrec.add_argument("--query", type=str, required=True)
+    p_mrec.add_argument("--role", type=str, default=None)
+    p_mrec.add_argument("--concept", action="append", default=None,
+                        help="Candidate concept (repeatable)")
+    p_mrec.add_argument("--top-k", type=int, default=3)
+    p_mrec.add_argument("--refine-passes", type=int, default=None)
+    p_mrec.add_argument("--session-id", type=str, default=None)
+
     args = parser.parse_args(argv)
     try:
         if args.cmd == "mcp":
@@ -263,6 +324,21 @@ def main(argv=None):
                 cap, concepts, roles=roles, refine_passes=args.refine,
                 restarts=args.restarts, winsorize=args.winsorize,
                 min_cosine=args.min_cosine, energy_tolerance=args.energy_tolerance,
+            )
+            print(json.dumps(result, indent=2))
+        elif args.cmd == "memory-export":
+            result = memory_export_command(
+                db_path=args.db, out=args.out, episode_ids=args.episode_id,
+            )
+            print(json.dumps(result, indent=2))
+        elif args.cmd == "memory-import":
+            result = memory_import_command(db_path=args.db, in_path=args.in_path)
+            print(json.dumps(result, indent=2))
+        elif args.cmd == "memory-recall":
+            result = memory_recall_command(
+                db_path=args.db, query=args.query, role=args.role,
+                candidate_concepts=args.concept, top_k=args.top_k,
+                refine_passes=args.refine_passes, session_id=args.session_id,
             )
             print(json.dumps(result, indent=2))
         else:

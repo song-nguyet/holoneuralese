@@ -280,15 +280,19 @@ class EpisodicMemoryStore:
         candidate_concepts: Optional[List[str]] = None,
         top_k: int = 3,
         refine_passes: Optional[int] = None,
+        session_id: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """Ranks episodes by cosine similarity of configured text-feature vectors.
 
         ``refine_passes`` optionally controls refinement of the joint role
         decode when ``role_to_unbind`` is used; None (default) selects 8 passes
         automatically when ``manifest_roles * log2(codebook_size) > dim / 2``
-        (the near-capacity regime), otherwise 0.
+        (the near-capacity regime), otherwise 0.  ``session_id`` optionally
+        restricts results to episodes from that session before taking top_k.
         """
         query_text = _text(query_text, "query_text")
+        if session_id is not None:
+            session_id = _text(session_id, "session_id")
         if role_to_unbind is not None:
             role_to_unbind = _text(role_to_unbind, "role_to_unbind")
         if isinstance(top_k, bool) or not isinstance(top_k, int) or not 1 <= top_k <= _MAX_TOP_K:
@@ -328,7 +332,17 @@ class EpisodicMemoryStore:
                     good = denom >= 1e-15
                     dots = (index["matrix"] @ q32).astype(np.float64)
                     sims[good] = dots[good] / denom[good]
-                order = np.argsort(-sims, kind="stable")
+                if session_id is not None:
+                    mask = np.fromiter(
+                        (m[1] == session_id for m in meta), dtype=bool, count=len(meta)
+                    )
+                    if mask.any():
+                        subset = np.flatnonzero(mask)
+                        order = subset[np.argsort(-sims[subset], kind="stable")]
+                    else:
+                        order = np.zeros(0, dtype=np.int64)
+                else:
+                    order = np.argsort(-sims, kind="stable")
                 scored = [(float(sims[i]), *meta[i]) for i in order[:top_k]]
             if scored:
                 ids = [entry[1] for entry in scored]
