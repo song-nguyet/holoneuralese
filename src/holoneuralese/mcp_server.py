@@ -79,7 +79,7 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                 "specific_concept": {"type": "string"},
                 "semantic_rff": {"type": "boolean", "default": False},
             },
-            "required": ["ntp_uri", "role"],
+            "required": ["ntp_uri", "role", "specific_concept"],
         },
     },
     {
@@ -474,11 +474,13 @@ def handle_jsonrpc_request(req: Dict[str, Any]) -> Dict[str, Any]:
             "result": {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "holoneuralese-mcp", "version": "2.0.0"},
+                "serverInfo": {"name": "holoneuralese-mcp", "version": "2.1.0"},
             },
         }
     if method.startswith("notifications/"):
         return {}
+    if method == "ping":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {}}
     if method == "tools/list":
         if "params" in req and not isinstance(req["params"], dict):
             return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": "Invalid params"}}
