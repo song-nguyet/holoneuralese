@@ -735,6 +735,17 @@ float32); this can shift a 4-decimal score by at most a rounding unit compared
 with the float64 path. Malformed rows are still skipped identically. Results:
 `benchmarks/episodic_index_cache_results.jsonl`.
 
+**Role decoding inside recall (2026-12-31).** When `role_to_unbind` is given,
+`recall_semantic` now uses the union of the stored branch concepts
+(`role_dict` values, encoded by the same Bochner encoder) and the candidate
+pool as a codebook and calls `decode_all_residual_ranked`, cancelling
+cross-talk from the other manifest branches before ranking the candidates.
+An unknown role falls back to plain `read_branch` cosine ranking. Measured by
+`benchmarks/memory_joint_role_decode.py` on 32-branch synthetic episodes
+(15 seeded trials, 10-candidate pool): plain unbind Top-1 0.80 -> **joint
+recall Top-1 1.00**; at K=8/16 both were 1.00/1.00 in that seed set. Results:
+`benchmarks/memory_joint_role_decode_results.jsonl`.
+
 ## Space-link receiver: MAD winsorization + joint residual decode (2026-12-30)
 
 `decode_capsule_robust(capsule, names, codebook, roles=None, sigma_limit=4.0)`

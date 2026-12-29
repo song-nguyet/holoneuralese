@@ -1,0 +1,3 @@
+{"K": 8, "trials": 15, "plain_unbind_top1": 1.0, "joint_recall_top1": 1.0}
+{"K": 16, "trials": 15, "plain_unbind_top1": 1.0, "joint_recall_top1": 1.0}
+{"K": 32, "trials": 15, "plain_unbind_top1": 0.8, "joint_recall_top1": 1.0}
