@@ -388,3 +388,17 @@ for heavy-tailed capsule distributions. The feature is opt-in; validate the
 operating distribution before using it. Probe script/results:
 `benchmarks/space_robust_receiver_probe.py` and
 `benchmarks/space_robust_receiver_probe_results.jsonl`.
+
+## Receiver operating-envelope falsification (2026-12-31)
+
+`benchmarks/space_burst_operating_envelope.py` follows up with 54 cells
+(K=16/48, burst lengths 1/16/64, amplitudes 0/4/12× capsule coordinate RMS,
+raw/4σ/6σ clipping; 30 independent transmissions per cell). The 4σ filter
+helps sharply for a 16-coordinate, 12×RMS burst at K=48 (Top‑1 50.3%→90.8%),
+but **does not make long bursts safe**: for 64 coordinates at 12×RMS, it only
+raises Top‑1 15.1%→63.1%; 6σ reaches 39.1%. K=16 under the same long burst
+improves 50.2%→98.3% with 4σ. Therefore the correction is load- and burst-
+geometry-dependent. The relative residual error remains >1.0 for the 64-sample
+strong burst even after clipping, which exposes the remaining damage.
+Artifacts: `benchmarks/space_burst_operating_envelope.py` and
+`benchmarks/space_burst_operating_envelope_results.jsonl`.
