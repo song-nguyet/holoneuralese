@@ -105,7 +105,7 @@ pip install -e ".[viz]"
 # Run full interactive terminal demo
 holoneuralese demo
 
-# Run all 79 mathematical & MCP JSON-RPC unit tests
+# Run all 81 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
