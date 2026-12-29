@@ -167,6 +167,8 @@ def reconstruct_from_decoded(
     codebook: np.ndarray,
     *,
     joint: bool = True,
+    refine_passes: int = 0,
+    restarts: int = 0,
 ) -> Tuple[HolographicThoughtCapsule, Dict[str, Tuple[str, float]]]:
     """Project psi onto the valid branch subspace at the receiving boundary.
 
@@ -183,7 +185,9 @@ def reconstruct_from_decoded(
     before each role is scored, which keeps reconstruction Top-1 high at loads
     where single-role unbinding degrades. The reported cosine is then the
     residual-adjusted cosine, not the raw unbind similarity. Pass
-    ``joint=False`` for the legacy independent per-role decode.
+    ``joint=False`` for the legacy independent per-role decode. The optional
+    ``refine_passes`` / ``restarts`` are forwarded to the joint decoder (see
+    ``decode_all_residual``); they are ignored when ``joint=False``.
     """
     rebuilt = HolographicThoughtCapsule(
         dim=capsule.dim, namespace_seed=capsule.namespace_seed
@@ -193,7 +197,10 @@ def reconstruct_from_decoded(
     roles = list(capsule.manifest_roles)
     if joint and len(roles) > 1:
         unique_roles = list(dict.fromkeys(roles))
-        joint_decoded = capsule.decode_all_residual(unique_roles, names, codebook)
+        joint_decoded = capsule.decode_all_residual(
+            unique_roles, names, codebook,
+            refine_passes=refine_passes, restarts=restarts,
+        )
         for role in roles:
             decoded[role] = joint_decoded[role]
     else:

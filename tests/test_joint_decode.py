@@ -188,6 +188,16 @@ class TestJointResidualDecode(unittest.TestCase):
         self.assertGreaterEqual(joint_top1, legacy_top1)
         self.assertGreaterEqual(joint_top1, 0.9)
 
+    def test_reconstruct_from_decoded_forwards_refine_passes(self):
+        dim, k, m = 1024, 128, 256
+        cap, names, cb, roles, idx = self._capsule(dim, k, m, seed=0)
+        _, greedy = reconstruct_from_decoded(cap, names, cb)
+        _, refined = reconstruct_from_decoded(cap, names, cb, refine_passes=8)
+        g_acc = sum(greedy[roles[i]][0] == names[idx[i]] for i in range(k)) / k
+        r_acc = sum(refined[roles[i]][0] == names[idx[i]] for i in range(k)) / k
+        self.assertLess(g_acc, 0.7)
+        self.assertEqual(r_acc, 1.0)
+
     def test_surgical_redact_drops_role_from_manifest(self):
         cap, names, cb, roles, idx = self._capsule(1024, 8, 64, seed=31)
         before = list(cap.manifest_roles)

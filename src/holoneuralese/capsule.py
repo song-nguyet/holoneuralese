@@ -1,4 +1,10 @@
-"""NTP/1.0 vector capsule codec: Base64URL, zlib, and little-endian numbers.
+"""NTP/1.0 vector capsule codec: Base64URL/zlib URI, raw binary bytes, quantizers.
+
+Two envelopes over the same framed payload (magic, metadata, vector, CRC32):
+
+- ``encode_ntp_uri`` / ``decode_ntp_uri``: ``ntp1://`` + Base64URL(zlib(frame))
+- ``encode_ntp_bytes`` / ``decode_ntp_bytes``: raw frame bytes (or zlib bytes
+  with ``compress=True``) for binary transports and compact storage
 
 The CRC32 detects accidental corruption; it does not authenticate the sender.
 
@@ -95,19 +101,13 @@ def _unpack_i4(raw: bytes, dim: int) -> np.ndarray:
     return vals.astype(np.float64)
 
 
-def encode_ntp_uri(
+def _encode_frame(
     capsule: HolographicThoughtCapsule,
     quantize_fp16: bool = True,
     *,
     bits: Optional[int] = None,
-) -> str:
-    """Encode a valid capsule into a bounded `ntp1://...` frame.
-
-    ``bits=4`` or ``bits=8`` selects a compact symmetric quantized wire format
-    (0.5 or 1 byte per coordinate) instead of float16/float32.  Quantized
-    vectors are decoded as ``q * meta["sc"]``; expect coordinate error of
-    about ``peak / 7`` (i4) or ``peak / 127`` (i8) per entry.
-    """
+) -> bytes:
+    """Build the uncompressed NTP1 frame bytes (magic, metadata, vector, CRC32)."""
     if bits is not None:
         if type(bits) is not int or bits not in _QUANT_MAX:
             raise ValueError("bits must be 4 or 8")
@@ -150,19 +150,11 @@ def encode_ntp_uri(
             raise ValueError("Vector exceeds NTP1 precision range")
         payload = arr.tobytes()
     body = NTP_MAGIC + struct.pack("<H", len(meta_bytes)) + meta_bytes + payload
-    framed = body + struct.pack("<I", zlib.crc32(body))
-    b64 = base64.urlsafe_b64encode(zlib.compress(framed, level=6)).decode("ascii").rstrip("=")
-    return f"ntp1://{b64}"
+    return body + struct.pack("<I", zlib.crc32(body))
 
 
-def decode_ntp_uri(uri: str) -> Tuple[HolographicThoughtCapsule, dict]:
-    """Decode a bounded NTP1 frame and check its CRC and structure."""
-    if not isinstance(uri, str) or not uri.startswith("ntp1://"):
-        raise ValueError("Invalid NTP URI scheme (expected 'ntp1://')")
-    if len(uri) > 7 + 4 * ((_MAX_COMPRESSED_BYTES + 2) // 3):
-        raise ValueError("Encoded NTP1 payload exceeds size limit")
-    data = decode_base64url(uri[7:], max_bytes=_MAX_COMPRESSED_BYTES)
-    framed = decompress_frame(data, max_bytes=_MAX_FRAME_BYTES)
+def _decode_frame(framed: bytes) -> Tuple[HolographicThoughtCapsule, dict]:
+    """Parse one uncompressed NTP1 frame (already size-bounded by caller)."""
     if len(framed) < 10:
         raise ValueError("Truncated NTP1 frame")
     body, crc_bytes = framed[:-4], framed[-4:]
@@ -194,3 +186,71 @@ def decode_ntp_uri(uri: str) -> Tuple[HolographicThoughtCapsule, dict]:
     cap.psi = vec
     cap.manifest_roles = list(meta.get("r", []))
     return cap, meta
+
+
+def encode_ntp_uri(
+    capsule: HolographicThoughtCapsule,
+    quantize_fp16: bool = True,
+    *,
+    bits: Optional[int] = None,
+) -> str:
+    """Encode a valid capsule into a bounded `ntp1://...` frame.
+
+    ``bits=4`` or ``bits=8`` selects a compact symmetric quantized wire format
+    (0.5 or 1 byte per coordinate) instead of float16/float32.  Quantized
+    vectors are decoded as ``q * meta["sc"]``; expect coordinate error of
+    about ``peak / 7`` (i4) or ``peak / 127`` (i8) per entry.
+    """
+    framed = _encode_frame(capsule, quantize_fp16, bits=bits)
+    b64 = base64.urlsafe_b64encode(zlib.compress(framed, level=6)).decode("ascii").rstrip("=")
+    return f"ntp1://{b64}"
+
+
+def encode_ntp_bytes(
+    capsule: HolographicThoughtCapsule,
+    quantize_fp16: bool = True,
+    *,
+    bits: Optional[int] = None,
+    compress: bool = False,
+) -> bytes:
+    """Encode a capsule as raw NTP1 wire bytes (no Base64URL envelope).
+
+    This is the compact binary form referenced in the README bandwidth notes:
+    for i4 at d=1024 it removes the Base64 expansion of ``ntp1://``. With
+    ``compress=True`` the zlib-compressed frame is returned; ``decode_ntp_bytes``
+    accepts both raw and zlib-compressed frames (auto-detected by the NTP1
+    magic bytes, which cannot start a zlib stream).
+    """
+    if not isinstance(compress, bool):
+        raise ValueError("compress must be a bool")
+    framed = _encode_frame(capsule, quantize_fp16, bits=bits)
+    if compress:
+        return zlib.compress(framed, level=6)
+    return framed
+
+
+def decode_ntp_bytes(data) -> Tuple[HolographicThoughtCapsule, dict]:
+    """Decode raw or zlib-compressed NTP1 wire bytes and verify their CRC."""
+    if not isinstance(data, (bytes, bytearray, memoryview)):
+        raise ValueError("NTP1 payload must be bytes-like")
+    data = bytes(data)
+    if len(data) > _MAX_COMPRESSED_BYTES:
+        raise ValueError("NTP1 payload exceeds size limit")
+    if data[:4] == NTP_MAGIC:
+        if len(data) > _MAX_FRAME_BYTES:
+            raise ValueError("NTP1 frame exceeds size limit")
+        framed = data
+    else:
+        framed = decompress_frame(data, max_bytes=_MAX_FRAME_BYTES)
+    return _decode_frame(framed)
+
+
+def decode_ntp_uri(uri: str) -> Tuple[HolographicThoughtCapsule, dict]:
+    """Decode a bounded NTP1 frame and check its CRC and structure."""
+    if not isinstance(uri, str) or not uri.startswith("ntp1://"):
+        raise ValueError("Invalid NTP URI scheme (expected 'ntp1://')")
+    if len(uri) > 7 + 4 * ((_MAX_COMPRESSED_BYTES + 2) // 3):
+        raise ValueError("Encoded NTP1 payload exceeds size limit")
+    data = decode_base64url(uri[7:], max_bytes=_MAX_COMPRESSED_BYTES)
+    framed = decompress_frame(data, max_bytes=_MAX_FRAME_BYTES)
+    return _decode_frame(framed)

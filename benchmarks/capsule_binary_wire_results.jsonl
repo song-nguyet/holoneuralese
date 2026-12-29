@@ -1,0 +1,3 @@
+{"dim": 1024, "k": 16, "codebook": 256, "json_branches_bytes": 606, "uri_f16_chars": 2742, "uri_i8_chars": 1507, "uri_i4_chars": 783, "bin_f16_bytes": 2227, "bin_i8_bytes": 1228, "bin_i4_bytes": 716, "bin_i4_zlib_bytes": 582}
+{"dim": 1024, "k": 32, "codebook": 256, "json_branches_bytes": 1225, "uri_f16_chars": 2789, "uri_i8_chars": 1513, "uri_i4_chars": 778, "bin_f16_bytes": 2371, "bin_i8_bytes": 1373, "bin_i4_bytes": 859, "bin_i4_zlib_bytes": 578}
+{"dim": 1024, "k": 64, "codebook": 256, "json_branches_bytes": 2459, "uri_f16_chars": 2903, "uri_i8_chars": 1654, "uri_i4_chars": 907, "bin_f16_bytes": 2659, "bin_i8_bytes": 1660, "bin_i4_bytes": 1147, "bin_i4_zlib_bytes": 675}

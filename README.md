@@ -215,8 +215,11 @@ larger than JSON. Since 2026-12-29 `encode_ntp_uri(capsule, bits=4|8)` emits a
 compact symmetric quantized wire form (`q: "i4"|"i8"` + `sc` scale in the
 metadata), shrinking the d=1024/K=16 URI from ~2,729 to ~765 chars (i4) and
 ~1,509 chars (i8) at cosine 0.989/1.000 against the float16 capsule
-(`benchmarks/quantized_capsule.py`). Base64URI overhead still applies; quote
-raw bytes for bandwidth claims.
+(`benchmarks/quantized_capsule.py`). Base64URI overhead still applies; for
+true binary transport use `encode_ntp_bytes()` / `decode_ntp_bytes()` (raw
+NTP1 frame bytes, or zlib-compressed with `compress=True`), which removes the
+Base64 expansion. Quote raw bytes for bandwidth claims; see the binary wire
+section below for sizes including role metadata.
 
 ## Stage-2 real sentence cross-model (measured 2026-12-27, issue #8)
 
@@ -765,3 +768,35 @@ SNR is far below 1. Un-denoised joint decode also degrades under bursts
 (0.392 at K=48) — the denoiser is essential for outliers. Both are synthetic
 controlled channels, not RF/spacecraft data. Results:
 `benchmarks/space_joint_receiver_results.jsonl`.
+
+## Binary NTP1 wire API (2026-12-30)
+
+`encode_ntp_bytes(capsule, bits=4|8, compress=False|True)` returns the raw
+NTP1 frame (magic `NTP1`, metadata JSON, quantized/float vector, CRC32) with
+no Base64URL envelope; `decode_ntp_bytes(data)` accepts raw frames and
+zlib-compressed frames (auto-detected; a zlib stream cannot start with `NTP1`)
+and verifies CRC/structure. `encode_ntp_uri`/`decode_ntp_uri` now share the
+same `_encode_frame`/`_decode_frame` code path. Measured with
+`benchmarks/capsule_binary_wire.py` (d=1024, M=256, roles named role0..roleK-1,
+concept labels included in the JSON baseline):
+
+| K | JSON branches (bytes) | URI f16 (chars) | URI i4 (chars) | binary f16 (B) | binary i8 (B) | binary i4 (B) | binary i4 zlib (B) |
+|---|---|---|---|---|---|---|---|
+| 16 | 606 | 2742 | 783 | 2227 | 1228 | 716 | **582** |
+| 32 | 1225 | 2789 | 778 | 2371 | 1373 | 859 | **578** |
+| 64 | 2459 | 2903 | 907 | 2659 | 1660 | 1147 | **675** |
+
+Reading honestly: i4 binary is 3-4x smaller than f16 binary, and zlib-i4 is
+below the JSON baseline for all three K in this setup (e.g. 578 vs 1225 B at
+K=32), while the uncompressed i4 frame is smaller than JSON only from K=32
+here (716 > 606 at K=16 because the frame still carries role metadata). The
+header adds ~70-80 B of metadata+Crc beyond the 512 B d=1024 i4 payload; the
+older "512 bytes vs ~780 bytes JSON" figure did not include role metadata.
+CRC32 is accidental-corruption detection, not authentication. Results:
+`benchmarks/capsule_binary_wire_results.jsonl`.
+
+`reconstruct_from_decoded()` now forwards `refine_passes` / `restarts` to the
+joint decoder, so high-load reconstruction can use the same refinement measured
+in the capacity frontier section. On the pinned seeded unit case at
+d=1024/K=128/M=256 reconstruction Top-1 is 0.477 with legacy single-role,
+0.570 with greedy joint, and 1.000 with `joint=True, refine_passes=8`.

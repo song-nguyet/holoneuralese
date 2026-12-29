@@ -21,7 +21,7 @@ from .episodic_memory import EpisodicMemoryStore
 from .native_accel import fast_bind, fast_unbind, is_rust_ffi_active
 from .procrustes_bridge import ProcrustesHeterogeneousBridge
 from .stego_firewall import HolographicStegoFirewall
-from .capsule import encode_ntp_uri, decode_ntp_uri
+from .capsule import encode_ntp_uri, decode_ntp_uri, encode_ntp_bytes, decode_ntp_bytes
 from .swarm_consensus import (
     RiemannianSwarmConsensus,
     SwarmConsensusResult,
@@ -75,6 +75,8 @@ __all__ = [
     "HolographicStegoFirewall",
     "encode_ntp_uri",
     "decode_ntp_uri",
+    "encode_ntp_bytes",
+    "decode_ntp_bytes",
     "RiemannianSwarmConsensus",
     "SwarmConsensusResult",
     "SharedKeyUnitaryCipher",
