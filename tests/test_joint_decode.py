@@ -85,6 +85,59 @@ class TestJointResidualDecode(unittest.TestCase):
             self.assertTrue(res[r]["accepted"])
             self.assertEqual(res[r]["concept"], names[idx[i]])
 
+    def test_refine_passes_improve_hard_load(self):
+        dim, k, m = 1024, 128, 256
+        rng = np.random.default_rng(0)
+        names = [f"c{i}" for i in range(m)]
+        _, cb = sample_unitary_codebook(names, dim)
+        roles = [f"r{i}" for i in range(k)]
+        cap = HolographicThoughtCapsule(dim=dim)
+        idx = rng.choice(m, k, replace=False)
+        ws = rng.uniform(0.5, 1.0, k)
+        for i in range(k):
+            cap.write_branch(roles[i], cb[idx[i]], float(ws[i]))
+        cap, _ = decode_ntp_uri(encode_ntp_uri(cap))
+        greedy = cap.decode_all_residual(roles, names, cb)
+        refined = cap.decode_all_residual(roles, names, cb, refine_passes=8)
+        g_acc = sum(greedy[roles[i]][0] == names[idx[i]] for i in range(k)) / k
+        r_acc = sum(refined[roles[i]][0] == names[idx[i]] for i in range(k)) / k
+        self.assertLess(g_acc, 0.7)
+        self.assertEqual(r_acc, 1.0)
+        # determinism + validation
+        refined2 = cap.decode_all_residual(roles, names, cb, refine_passes=8)
+        self.assertEqual(refined, refined2)
+        for bad in (-1, 1.5, True, "8"):
+            with self.assertRaises(ValueError):
+                cap.decode_all_residual(roles, names, cb, refine_passes=bad)
+        for bad in (-1, 0.5, True, "4"):
+            with self.assertRaises(ValueError):
+                cap.decode_all_residual(roles, names, cb, restarts=bad)
+
+    def test_restarts_rescue_equal_weight_hard_load(self):
+        dim, k, m = 1024, 128, 256
+        rng = np.random.default_rng(100)
+        names = [f"c{i}" for i in range(m)]
+        _, cb = sample_unitary_codebook(names, dim)
+        roles = [f"r{i}" for i in range(k)]
+        cap = HolographicThoughtCapsule(dim=dim)
+        idx = rng.choice(m, k, replace=False)
+        for i in range(k):
+            cap.write_branch(roles[i], cb[idx[i]], 1.0)
+        cap, _ = decode_ntp_uri(encode_ntp_uri(cap))
+        refined = cap.decode_all_residual(roles, names, cb, refine_passes=8)
+        restarted = cap.decode_all_residual(
+            roles, names, cb, refine_passes=8, restarts=4
+        )
+        r_acc = sum(refined[roles[i]][0] == names[idx[i]] for i in range(k)) / k
+        m_acc = sum(restarted[roles[i]][0] == names[idx[i]] for i in range(k)) / k
+        self.assertLess(r_acc, 0.6)
+        self.assertEqual(m_acc, 1.0)
+        # deterministic
+        self.assertEqual(
+            restarted,
+            cap.decode_all_residual(roles, names, cb, refine_passes=8, restarts=4),
+        )
+
     def test_mcp_holo_decode_all_tool(self):
         dim, k, m = 1024, 12, 256
         names = [f"c{i}" for i in range(m)]
@@ -101,11 +154,16 @@ class TestJointResidualDecode(unittest.TestCase):
             "method": "tools/call",
             "params": {
                 "name": "holo_decode_all",
-                "arguments": {"ntp_uri": uri, "candidate_concepts": names, "min_cosine": 0.5},
+                "arguments": {
+                    "ntp_uri": uri, "candidate_concepts": names, "min_cosine": 0.5,
+                    "refine_passes": 8, "restarts": 1,
+                },
             },
         })
         self.assertFalse(resp["result"]["isError"])
         payload = json.loads(resp["result"]["content"][0]["text"])
+        self.assertEqual(payload["refine_passes"], 8)
+        self.assertEqual(payload["restarts"], 1)
         self.assertEqual(len(payload["roles"]), k)
         for i, r in enumerate(roles):
             self.assertEqual(payload["decoded"][r]["concept"], names[i])

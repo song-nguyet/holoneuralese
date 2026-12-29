@@ -580,6 +580,61 @@ Script/results: `benchmarks/joint_reconstruct.py`,
 branch is gone from `psi`), so a re-encoded capsule and the MCP
 `holo_surgical_redact` `remaining_roles` no longer list a dead role.
 
+## Decoder capacity frontier: greedy -> block-coordinate refinement -> multi-start (2026-12-30)
+
+`decode_all_residual(..., refine_passes=N, restarts=R)` adds two opt-in stages
+on top of the greedy joint decoder:
+
+1. **Block-coordinate refinement** (`refine_passes > 0`): fit all K chosen
+   branch amplitudes globally by least squares (`G a = c` with the K x K Gram
+   matrix computed via Parseval in the RFFT domain, ridge 1e-9), then for each
+   role re-decode it from `psi` with the other K-1 fitted branches removed,
+   refit, and repeat until no pick changes or the pass budget is spent.
+2. **Multi-start** (`restarts > 0`): run R extra deterministic random
+   role-order greedy+refined starts and keep the solution with the highest
+   explained energy `c^T a`. This is a heuristic selection, not a global
+   optimality guarantee.
+
+Both default to 0 (old greedy behavior). `holo_decode_all` MCP tool accepts
+`refine_passes` and `restarts`. Measured `benchmarks/decoder_capacity_frontier.py`
+(owner-run synthetic, fixed seeds; per-capsule branch Top-1 mean over 6 trials
+for d=1024 and 2 trials for d=4096; bootstrap 95% CIs are in the JSONL and are
+coarse at 2-6 trials):
+
+d=1024, M=256, weights U(0.5,1), fp16 URI round-trip (6 trials):
+
+| K | d/K | single | greedy | refine8 | refine8 + 4 restarts |
+|---|---|---|---|---|---|
+| 32 | 32.0 | 0.974 | 1.000 | 1.000 | 1.000 |
+| 64 | 16.0 | 0.839 | 1.000 | 1.000 | 1.000 |
+| 96 | 10.67 | 0.639 | 0.998 | 1.000 | 1.000 |
+| 128 | 8.0 | 0.495 | 0.497 | **0.863** [0.655, 1.000] | **0.905** [0.715, 1.000] |
+
+d=4096, M=512 (2 trials):
+
+| K | d/K | single | greedy | refine8 |
+|---|---|---|---|---|
+| 192 | 21.33 | 0.854 | 1.000 | 1.000 |
+| 256 | 16.0 | 0.740 | 1.000 | 1.000 |
+| 320 | 12.8 | 0.650 | 1.000 | 1.000 |
+
+Correlated codebook (d=1024, M=256, K=64, rank-64 shared component + noise,
+5 trials; greedy already 1.000 for residuals 0/0.5/1.0, single-role
+0.763/0.806/0.809).
+
+Reading the result honestly: the earlier Stage-4/Stage-5 capacity points were
+measured with single-role decoding; joint greedy decoding sustains 1.000 Top-1
+to much higher load (d/K=12.8 on this d=4096 cell and d/K=16 on the correlated
+family), so the K≈d/21 rule is decoder-specific rather than intrinsic to the
+unitary codebook. At d=1024/K=128 the greedy pass collapses to ~0.5; refinement
+recovers ~0.86 mean Top-1 but with large trial variance (one trial at 0.375 in
+the 6-trial set), and restarts add ~4 points on average at ~4x the refinement
+cost. `refine_passes` at K=128 costs ~3.5x greedy per capsule in the same
+benchmark (328 ms vs 95 ms; timings on this Android VM). All cells are
+synthetic seeded experiments, not independent replications, and the reported
+cosine is a reconstruction similarity, not a probability. Results:
+`benchmarks/decoder_capacity_frontier_results.jsonl`.
+
 ## Compact quantized capsule wire format (2026-12-29)
 
 `encode_ntp_uri(capsule, bits=8)` and `bits=4` write symmetric per-vector
