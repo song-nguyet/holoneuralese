@@ -40,7 +40,7 @@ from .integrity import (
     verify_branch,
     verify_capsule,
 )
-from .channel_robust import winsorize_channel_impulses
+from .channel_robust import winsorize_channel_impulses, decode_capsule_robust
 from .aead_transport import AEADTransport, ReplayWindow
 
 __version__ = "2.1.0"
@@ -54,6 +54,7 @@ __all__ = [
     "AEADTransport",
     "ReplayWindow",
     "winsorize_channel_impulses",
+    "decode_capsule_robust",
     "UniversalTorusBus",
     "sample_unitary_vector",
     "sample_unitary_codebook",
