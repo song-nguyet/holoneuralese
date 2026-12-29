@@ -307,19 +307,21 @@ class HolographicThoughtCapsule:
                 f_bound = f_roles * f_cb[local_picks]  # [K, F]
                 coef, energy = fit_amplitudes(f_bound)
                 for _ in range(refine_passes):
-                    changed = 0
                     combined = coef @ f_bound  # [F]
-                    for i in range(n_roles):
-                        rest = combined - f_bound[i] * coef[i]
-                        u = np.fft.irfft(np.conj(f_roles[i]) * (f_psi - rest), n=self.dim)
-                        s = (cb @ u) / (cb_norms + 1e-15)
-                        j = int(np.argmax(np.abs(s)))
-                        if j != local_picks[i]:
-                            local_picks[i] = j
-                            f_bound[i] = f_roles[i] * f_cb[j]
-                            changed += 1
-                    if changed == 0:
+                    residual = f_psi - combined
+                    # Each role's score uses all other fitted branches removed.
+                    # The roles in a pass are independent (only their own old
+                    # branch is added back), so all K extractions and candidate
+                    # scores are computed as batched irfft + one BLAS matmul.
+                    specs = np.conj(f_roles) * (residual[None, :] + coef[:, None] * f_bound)
+                    u_mat = np.fft.irfft(specs, n=self.dim, axis=1)  # [K, d]
+                    scores = (u_mat @ cb.T) / (cb_norms[None, :] + 1e-15)  # [K, M]
+                    new_picks = np.argmax(np.abs(scores), axis=1)
+                    changed = np.flatnonzero(new_picks != local_picks)
+                    if changed.size == 0:
                         break
+                    local_picks[changed] = new_picks[changed]
+                    f_bound[changed] = f_roles[changed] * f_cb[new_picks[changed]]
                     coef, energy = fit_amplitudes(f_bound)
                 return local_picks, coef, f_bound, energy
 

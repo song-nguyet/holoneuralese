@@ -451,3 +451,124 @@ class EpisodicMemoryStore:
             "roles": roles_union,
             "consolidated_ntp_uri": encode_ntp_uri(merged, quantize_fp16=True),
         }
+
+    def export_jsonl(self, path: str, episode_ids: Optional[List[int]] = None) -> int:
+        """Write episodes as JSON Lines for backup/transfer; returns exported count.
+
+        Each record has session_id, topic, ntp_uri, roles (role -> concept
+        text), created_at.  With episode_ids only those rows are exported.
+        """
+        if not isinstance(path, str) or not path:
+            raise ValueError("invalid path")
+        with self._managed_connection() as conn:
+            if episode_ids is None:
+                rows = conn.execute(
+                    "SELECT session_id, topic, ntp_uri, roles_json, created_at FROM episodes ORDER BY id"
+                ).fetchall()
+            else:
+                if (not isinstance(episode_ids, list) or not episode_ids
+                        or len(episode_ids) > _MAX_EPISODE_IDS):
+                    raise ValueError("invalid episode_ids")
+                if any(isinstance(x, bool) or not isinstance(x, int) or x <= 0
+                       for x in episode_ids):
+                    raise ValueError("invalid episode_ids")
+                placeholders = ",".join("?" for _ in episode_ids)
+                rows = conn.execute(
+                    "SELECT session_id, topic, ntp_uri, roles_json, created_at FROM episodes "
+                    f"WHERE id IN ({placeholders}) ORDER BY id",
+                    tuple(episode_ids),
+                ).fetchall()
+        count = 0
+        with open(path, "w", encoding="utf-8") as fh:
+            for sess, topic, uri, roles_js, ts in rows:
+                try:
+                    roles = json.loads(roles_js)
+                except (ValueError, TypeError):
+                    continue
+                if not isinstance(roles, dict):
+                    continue
+                fh.write(json.dumps({
+                    "session_id": sess,
+                    "topic": topic,
+                    "ntp_uri": uri,
+                    "roles": roles,
+                    "created_at": ts,
+                }) + "\n")
+                count += 1
+        return count
+
+    def import_jsonl(self, path: str) -> Dict[str, int]:
+        """Import episodes from a JSON Lines file written by export_jsonl().
+
+        Every line is validated (types/size limits, decodable `ntp1://`
+        capsule matching this store's dim, role map); invalid lines are
+        skipped.  Rows whose (session_id, topic, ntp_uri) already exist are
+        skipped as duplicates, so re-import is idempotent.  The topic vector
+        is recomputed with the store's encoder (same as commit_episode) and
+        created_at is preserved when present.  Returns count dict.
+        """
+        if not isinstance(path, str) or not path:
+            raise ValueError("invalid path")
+        imported = skipped_invalid = skipped_duplicate = 0
+        prepared = []
+        with open(path, "r", encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                    if not isinstance(rec, dict):
+                        raise ValueError
+                    session_id = _text(rec.get("session_id"), "session_id")
+                    topic = _text(rec.get("topic"), "topic")
+                    uri = rec.get("ntp_uri")
+                    if not isinstance(uri, str) or not uri.startswith("ntp1://"):
+                        raise ValueError
+                    roles = rec.get("roles")
+                    if not isinstance(roles, dict) or not roles or len(roles) > _MAX_BRANCHES:
+                        raise ValueError
+                    for role_name, concept in roles.items():
+                        _text(role_name, "role")
+                        _text(concept, "concept")
+                    ts = rec.get("created_at", time.time())
+                    if (isinstance(ts, bool) or not isinstance(ts, (int, float))
+                            or not math.isfinite(float(ts))):
+                        raise ValueError
+                    cap, _ = decode_ntp_uri(uri)
+                    if cap.dim != self.dim:
+                        raise ValueError
+                    summary = f"{topic} " + " ".join(roles.values())
+                    topic_vec = self.encoder.encode_text(summary).astype(np.float16).tobytes()
+                except (ValueError, TypeError, KeyError, json.JSONDecodeError,
+                        UnicodeError, OverflowError, RecursionError):
+                    skipped_invalid += 1
+                    continue
+                prepared.append((session_id, topic, uri, json.dumps(roles), topic_vec, float(ts)))
+
+        if prepared:
+            with self._managed_connection() as conn:
+                for session_id, topic, uri, roles_js, topic_vec, ts in prepared:
+                    existing = conn.execute(
+                        "SELECT 1 FROM episodes WHERE session_id=? AND topic=? AND ntp_uri=? LIMIT 1",
+                        (session_id, topic, uri),
+                    ).fetchone()
+                    if existing is not None:
+                        skipped_duplicate += 1
+                        continue
+                    conn.execute(
+                        """
+                        INSERT INTO episodes (session_id, topic, ntp_uri, roles_json, topic_vec_f16, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        """,
+                        (session_id, topic, uri, roles_js, topic_vec, ts),
+                    )
+                    imported += 1
+        if imported and self._use_index_cache:
+            with self._index_lock:
+                self._index = None
+        return {
+            "imported": imported,
+            "skipped_invalid": skipped_invalid,
+            "skipped_duplicate": skipped_duplicate,
+        }

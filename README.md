@@ -112,7 +112,7 @@ holoneuralese compose --branch a=alpha --branch b=beta --dim 128 --bits 4 --out 
 holoneuralese decode-all --file cap.ntp --concepts alpha,beta --winsorize 4.0
 holoneuralese inspect --file cap.ntp
 
-# Run all 97 mathematical & MCP JSON-RPC unit tests
+# Run all 101 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -752,6 +752,20 @@ An unknown role falls back to plain `read_branch` cosine ranking. Measured by
 (15 seeded trials, 10-candidate pool): plain unbind Top-1 0.80 -> **joint
 recall Top-1 1.00**; at K=8/16 both were 1.00/1.00 in that seed set. Results:
 `benchmarks/memory_joint_role_decode_results.jsonl`.
+
+**Backup/transfer (2026-12-31).** `EpisodicMemoryStore.export_jsonl(path,
+episode_ids=None)` writes JSON Lines records (`session_id`, `topic`,
+`ntp_uri`, `roles`, `created_at`); `import_jsonl(path)` validates each line
+(decodable `ntp1://` capsule, matching dim, role map, limits), skips invalid
+lines and existing `(session_id, topic, ntp_uri)` rows (idempotent re-import),
+recomputes topic vectors with the store encoder, preserves `created_at`, and
+invalidates the index cache. Returns `{imported, skipped_invalid,
+skipped_duplicate}`. A concurrent writer/reader smoke test lives in
+`tests/test_memory_concurrency.py`.
+
+The joint-refine loop was also vectorized (batched `irfft` + one BLAS
+matmul per pass instead of K per-role matvecs); same picks/accuracy in tests,
+~1.2-1.3x faster refinement under identical A/B conditions on this VM.
 
 ## Space-link receiver: MAD winsorization + joint residual decode (2026-12-30)
 
