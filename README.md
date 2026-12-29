@@ -369,3 +369,21 @@ strong additive noise and bursts. This rejects any blanket “space resilient”
 claim. The channels are synthetic coordinate-domain stressors, not an RF
 link budget or radiation test; no spacecraft telemetry, coding/modulation,
 antenna, orbital geometry, or hardware radiation data were used.
+
+## Measured receiver contribution: MAD impulse winsorization (2026-12-31)
+
+The follow-up probe `benchmarks/space_robust_receiver_probe.py` tested a
+median/MAD coordinate winsorizer at 4/6/8 robust standard deviations against
+raw decoding (300 paired trials per condition). The public helper
+`holoneuralese.channel_robust.winsorize_channel_impulses()` implements this receiver-side
+operation. At K=48, 4σ clipping raised Top-1 from **52.1% to 96.2%** for sparse
+impulses and from **49.6% to 91.5%** for the 16-sample burst. Clean retrieval
+stayed 97.0%; AWGN 0 dB was unchanged at about 73.8%. At K=16, both sparse
+impulse and burst cases reached 100% from 95.2% and 96.0%, respectively.
+
+This is a specific sparse-outlier mitigation, not a general denoiser: it did
+not help diffuse AWGN. The threshold can clip legitimate signal coordinates
+for heavy-tailed capsule distributions. The feature is opt-in; validate the
+operating distribution before using it. Probe script/results:
+`benchmarks/space_robust_receiver_probe.py` and
+`benchmarks/space_robust_receiver_probe_results.jsonl`.
