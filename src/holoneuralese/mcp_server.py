@@ -206,6 +206,44 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
             "required": ["episode_ids"],
         },
     },
+    {
+        "name": "holo_memory_export",
+        "description": "Export selected stored episodes as records (session_id, topic, ntp_uri, roles, created_at) for backup or transfer.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "episode_ids": {"type": "array", "items": {"type": "integer"}},
+            },
+            "required": ["episode_ids"],
+        },
+    },
+    {
+        "name": "holo_memory_import",
+        "description": "Import episode records (validated like JSONL import). Invalid and duplicate records are counted, not raised.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "records": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "session_id": {"type": "string"},
+                            "topic": {"type": "string"},
+                            "ntp_uri": {"type": "string"},
+                            "roles": {"type": "object", "additionalProperties": {"type": "string"}},
+                            "created_at": {"type": "number"},
+                        },
+                        "required": ["session_id", "topic", "ntp_uri", "roles"],
+                        "additionalProperties": False,
+                    },
+                },
+            },
+            "required": ["records"],
+        },
+    },
 ]
 
 # Keep the public protocol schema bounded as well as runtime validation.
@@ -234,6 +272,8 @@ for _tool in TOOLS_SCHEMA:
         _props["min_cosine"].update({"minimum": -1.0, "maximum": 1.0})
     if "true_triple_indices" in _props:
         _props["true_triple_indices"].update({"minItems": 3, "maxItems": 3})
+    if _tool["name"] == "holo_memory_export":
+        _props["episode_ids"]["maxItems"] = 200
 
 
 _MAX_DIM = 65536
@@ -263,6 +303,8 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         "holo_memory_commit": {"session_id", "topic", "branches"},
         "holo_memory_recall": {"query_text", "role_to_unbind", "candidate_concepts", "top_k", "refine_passes"},
         "holo_memory_merge": {"episode_ids"},
+        "holo_memory_export": {"episode_ids"},
+        "holo_memory_import": {"records"},
     }.get(name)
     if allowed is None or any(k not in allowed for k in args):
         raise ValueError("invalid tool arguments")
@@ -326,6 +368,13 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
     elif name == "holo_memory_merge":
         arr("episode_ids", ints=True, min_len=1, max_len=_MAX_EPISODE_IDS)
         if any(i <= 0 for i in args["episode_ids"]): raise ValueError("invalid episode id")
+    elif name == "holo_memory_export":
+        arr("episode_ids", ints=True, min_len=1, max_len=200)
+        if any(i <= 0 for i in args["episode_ids"]): raise ValueError("invalid episode id")
+    elif name == "holo_memory_import":
+        arr("records", min_len=1, max_len=200)
+        if any(not isinstance(item, dict) for item in args["records"]):
+            raise ValueError("invalid record")
     return args
 
 
@@ -488,6 +537,15 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
     if name == "holo_memory_merge":
         store = _memory_store()
         return store.merge_episodes([int(x) for x in args["episode_ids"]])
+
+    if name == "holo_memory_export":
+        store = _memory_store()
+        records = store.export_records([int(x) for x in args["episode_ids"]])
+        return {"count": len(records), "records": records}
+
+    if name == "holo_memory_import":
+        store = _memory_store()
+        return store.import_records(records=args["records"])
 
     raise ValueError("Unknown MCP tool")
 

@@ -474,14 +474,12 @@ class EpisodicMemoryStore:
             "consolidated_ntp_uri": encode_ntp_uri(merged, quantize_fp16=True),
         }
 
-    def export_jsonl(self, path: str, episode_ids: Optional[List[int]] = None) -> int:
-        """Write episodes as JSON Lines for backup/transfer; returns exported count.
+    def export_records(self, episode_ids: Optional[List[int]] = None) -> List[Dict[str, Any]]:
+        """Return episode records as Python dicts for backup/transfer.
 
         Each record has session_id, topic, ntp_uri, roles (role -> concept
         text), created_at.  With episode_ids only those rows are exported.
         """
-        if not isinstance(path, str) or not path:
-            raise ValueError("invalid path")
         with self._managed_connection() as conn:
             if episode_ids is None:
                 rows = conn.execute(
@@ -500,76 +498,66 @@ class EpisodicMemoryStore:
                     f"WHERE id IN ({placeholders}) ORDER BY id",
                     tuple(episode_ids),
                 ).fetchall()
-        count = 0
-        with open(path, "w", encoding="utf-8") as fh:
-            for sess, topic, uri, roles_js, ts in rows:
-                try:
-                    roles = json.loads(roles_js)
-                except (ValueError, TypeError):
-                    continue
-                if not isinstance(roles, dict):
-                    continue
-                fh.write(json.dumps({
-                    "session_id": sess,
-                    "topic": topic,
-                    "ntp_uri": uri,
-                    "roles": roles,
-                    "created_at": ts,
-                }) + "\n")
-                count += 1
-        return count
+        records = []
+        for sess, topic, uri, roles_js, ts in rows:
+            try:
+                roles = json.loads(roles_js)
+            except (ValueError, TypeError):
+                continue
+            if not isinstance(roles, dict):
+                continue
+            records.append({
+                "session_id": sess,
+                "topic": topic,
+                "ntp_uri": uri,
+                "roles": roles,
+                "created_at": ts,
+            })
+        return records
 
-    def import_jsonl(self, path: str) -> Dict[str, int]:
-        """Import episodes from a JSON Lines file written by export_jsonl().
+    def export_jsonl(self, path: str, episode_ids: Optional[List[int]] = None) -> int:
+        """Write episodes as JSON Lines for backup/transfer; returns exported count.
 
-        Every line is validated (types/size limits, decodable `ntp1://`
-        capsule matching this store's dim, role map); invalid lines are
-        skipped.  Rows whose (session_id, topic, ntp_uri) already exist are
-        skipped as duplicates, so re-import is idempotent.  The topic vector
-        is recomputed with the store's encoder (same as commit_episode) and
-        created_at is preserved when present.  Returns count dict.
+        Each record has session_id, topic, ntp_uri, roles (role -> concept
+        text), created_at.  With episode_ids only those rows are exported.
         """
         if not isinstance(path, str) or not path:
             raise ValueError("invalid path")
-        imported = skipped_invalid = skipped_duplicate = 0
-        prepared = []
-        with open(path, "r", encoding="utf-8") as fh:
-            for line in fh:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    rec = json.loads(line)
-                    if not isinstance(rec, dict):
-                        raise ValueError
-                    session_id = _text(rec.get("session_id"), "session_id")
-                    topic = _text(rec.get("topic"), "topic")
-                    uri = rec.get("ntp_uri")
-                    if not isinstance(uri, str) or not uri.startswith("ntp1://"):
-                        raise ValueError
-                    roles = rec.get("roles")
-                    if not isinstance(roles, dict) or not roles or len(roles) > _MAX_BRANCHES:
-                        raise ValueError
-                    for role_name, concept in roles.items():
-                        _text(role_name, "role")
-                        _text(concept, "concept")
-                    ts = rec.get("created_at", time.time())
-                    if (isinstance(ts, bool) or not isinstance(ts, (int, float))
-                            or not math.isfinite(float(ts))):
-                        raise ValueError
-                    cap, _ = decode_ntp_uri(uri)
-                    if cap.dim != self.dim:
-                        raise ValueError
-                    if set(roles) != set(cap.manifest_roles):
-                        raise ValueError
-                    summary = f"{topic} " + " ".join(roles.values())
-                    topic_vec = self.encoder.encode_text(summary).astype(np.float16).tobytes()
-                except (ValueError, TypeError, KeyError, json.JSONDecodeError,
-                        UnicodeError, OverflowError, RecursionError):
-                    skipped_invalid += 1
-                    continue
-                prepared.append((session_id, topic, uri, json.dumps(roles), topic_vec, float(ts)))
+        records = self.export_records(episode_ids)
+        with open(path, "w", encoding="utf-8") as fh:
+            for rec in records:
+                fh.write(json.dumps(rec) + "\n")
+        return len(records)
 
+    def _prepare_import_record(self, rec: Any):
+        if not isinstance(rec, dict):
+            raise ValueError
+        session_id = _text(rec.get("session_id"), "session_id")
+        topic = _text(rec.get("topic"), "topic")
+        uri = rec.get("ntp_uri")
+        if not isinstance(uri, str) or not uri.startswith("ntp1://"):
+            raise ValueError
+        roles = rec.get("roles")
+        if not isinstance(roles, dict) or not roles or len(roles) > _MAX_BRANCHES:
+            raise ValueError
+        for role_name, concept in roles.items():
+            _text(role_name, "role")
+            _text(concept, "concept")
+        ts = rec.get("created_at", time.time())
+        if (isinstance(ts, bool) or not isinstance(ts, (int, float))
+                or not math.isfinite(float(ts))):
+            raise ValueError
+        cap, _ = decode_ntp_uri(uri)
+        if cap.dim != self.dim:
+            raise ValueError
+        if set(roles) != set(cap.manifest_roles):
+            raise ValueError
+        summary = f"{topic} " + " ".join(roles.values())
+        topic_vec = self.encoder.encode_text(summary).astype(np.float16).tobytes()
+        return (session_id, topic, uri, json.dumps(roles), topic_vec, float(ts))
+
+    def _insert_prepared_records(self, prepared) -> tuple:
+        imported = skipped_duplicate = 0
         if prepared:
             with self._managed_connection() as conn:
                 for session_id, topic, uri, roles_js, topic_vec, ts in prepared:
@@ -591,6 +579,59 @@ class EpisodicMemoryStore:
         if imported and self._use_index_cache:
             with self._index_lock:
                 self._index = None
+        return imported, skipped_duplicate
+
+    def import_records(self, records: List[Dict[str, Any]]) -> Dict[str, int]:
+        """Import episode records (same shape as export_records output).
+
+        Records are validated like import_jsonl; invalid records are counted in
+        skipped_invalid, existing (session_id, topic, ntp_uri) rows are counted
+        in skipped_duplicate.  Returns the same count dict as import_jsonl.
+        """
+        if (not isinstance(records, list) or not records
+                or len(records) > _MAX_EPISODE_IDS):
+            raise ValueError("invalid records")
+        prepared = []
+        skipped_invalid = 0
+        for rec in records:
+            try:
+                prepared.append(self._prepare_import_record(rec))
+            except (ValueError, TypeError, KeyError, json.JSONDecodeError,
+                    UnicodeError, OverflowError, RecursionError):
+                skipped_invalid += 1
+        imported, skipped_duplicate = self._insert_prepared_records(prepared)
+        return {
+            "imported": imported,
+            "skipped_invalid": skipped_invalid,
+            "skipped_duplicate": skipped_duplicate,
+        }
+
+    def import_jsonl(self, path: str) -> Dict[str, int]:
+        """Import episodes from a JSON Lines file written by export_jsonl().
+
+        Every line is validated (types/size limits, decodable `ntp1://`
+        capsule matching this store's dim, role map, matching manifest); invalid
+        lines are skipped.  Rows whose (session_id, topic, ntp_uri) already
+        exist are skipped as duplicates, so re-import is idempotent.  The topic
+        vector is recomputed with the store's encoder (same as commit_episode)
+        and created_at is preserved when present.  Returns count dict.
+        """
+        if not isinstance(path, str) or not path:
+            raise ValueError("invalid path")
+        prepared = []
+        skipped_invalid = 0
+        with open(path, "r", encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                    prepared.append(self._prepare_import_record(rec))
+                except (ValueError, TypeError, KeyError, json.JSONDecodeError,
+                        UnicodeError, OverflowError, RecursionError):
+                    skipped_invalid += 1
+        imported, skipped_duplicate = self._insert_prepared_records(prepared)
         return {
             "imported": imported,
             "skipped_invalid": skipped_invalid,
