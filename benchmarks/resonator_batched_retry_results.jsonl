@@ -1,0 +1,17 @@
+{"kind": "speed", "dim": 1024, "m": 60, "baseline_ok": true, "baseline_steps": 104, "baseline_sec": 0.07, "batched_ok": true, "batched_steps": 104, "batched_sec": 0.04, "speedup": 1.69, "identical_result": true}
+{"kind": "speed", "dim": 1024, "m": 128, "baseline_ok": true, "baseline_steps": 541, "baseline_sec": 0.56, "batched_ok": true, "batched_steps": 541, "batched_sec": 0.28, "speedup": 1.97, "identical_result": true}
+{"kind": "speed", "dim": 1024, "m": 256, "baseline_ok": true, "baseline_steps": 2174, "baseline_sec": 3.95, "batched_ok": true, "batched_steps": 2174, "batched_sec": 1.47, "speedup": 2.68, "identical_result": true}
+{"kind": "speed", "dim": 1024, "m": 512, "baseline_ok": true, "baseline_steps": 8277, "baseline_sec": 31.35, "batched_ok": true, "batched_steps": 8277, "batched_sec": 10.36, "speedup": 3.03, "identical_result": true}
+{"index": [10, 26, 47], "primary_ok": false, "primary_steps": 4056, "primary_sec": 2.86, "retry_ok": true, "retry_steps": 6602, "retry_sec": 4.59}
+{"index": [208, 199, 44], "primary_ok": true, "primary_steps": 1898, "primary_sec": 1.41, "retry_ok": true, "retry_steps": 1898, "retry_sec": 1.44}
+{"index": [44, 46, 182], "primary_ok": true, "primary_steps": 734, "primary_sec": 0.57, "retry_ok": true, "retry_steps": 734, "retry_sec": 0.57}
+{"index": [26, 192, 39], "primary_ok": true, "primary_steps": 2986, "primary_sec": 2.17, "retry_ok": true, "retry_steps": 2986, "retry_sec": 2.16}
+{"index": [43, 43, 230], "primary_ok": true, "primary_steps": 576, "primary_sec": 0.47, "retry_ok": true, "retry_steps": 576, "retry_sec": 0.46}
+{"index": [28, 36, 228], "primary_ok": true, "primary_steps": 509, "primary_sec": 0.46, "retry_ok": true, "retry_steps": 509, "retry_sec": 0.47}
+{"index": [156, 150, 233], "primary_ok": true, "primary_steps": 2465, "primary_sec": 1.79, "retry_ok": true, "retry_steps": 2465, "retry_sec": 1.81}
+{"index": [152, 48, 9], "primary_ok": true, "primary_steps": 2664, "primary_sec": 2.02, "retry_ok": true, "retry_steps": 2664, "retry_sec": 2.04}
+{"index": [142, 251, 156], "primary_ok": true, "primary_steps": 1966, "primary_sec": 1.51, "retry_ok": true, "retry_steps": 1966, "retry_sec": 1.5}
+{"index": [80, 131, 81], "primary_ok": true, "primary_steps": 2085, "primary_sec": 1.64, "retry_ok": true, "retry_steps": 2085, "retry_sec": 1.63}
+{"index": [163, 34, 123], "primary_ok": true, "primary_steps": 541, "primary_sec": 0.49, "retry_ok": true, "retry_steps": 541, "retry_sec": 0.49}
+{"index": [146, 73, 24], "primary_ok": true, "primary_steps": 1105, "primary_sec": 0.95, "retry_ok": true, "retry_steps": 1105, "retry_sec": 0.94}
+{"kind": "retry_robustness", "dim": 1024, "m": 256, "trials": 12, "primary_only_top1": 0.9167, "with_retry_top1": 1.0}

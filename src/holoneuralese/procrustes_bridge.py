@@ -6,9 +6,16 @@ it is data-dependent. The receiver projection truncates and renormalizes the
 bus vector, so the full sender-to-receiver path is not an exact isometry or an
 inverse. Results depend on the anchors and do not establish general semantic
 compatibility between models.
+
+``fit(..., robust=True)`` adds iterative residual trimming (drops the worst
+``trim_fraction`` of anchor correspondences per pass) for the poisoned-anchor
+case measured in ``benchmarks/alignment_anchor_poisoning.py`` and
+``benchmarks/robust_procrustes_bridge.py``. Trimming also discards some clean
+anchors, so it is an opt-in robustness trade-off, not a default.
 """
 
 from dataclasses import dataclass
+import math
 from typing import Optional
 import numpy as np
 
@@ -50,9 +57,38 @@ class ProcrustesHeterogeneousBridge:
     d_bus: int
     w_ortho: Optional[np.ndarray] = None
     alignment_cosine: float = 0.0
+    robust: bool = False
+    inlier_fraction: float = 1.0
+
+    @staticmethod
+    def _orthogonal_fit(a_pad: np.ndarray, b_pad: np.ndarray) -> np.ndarray:
+        cross_cov = a_pad.T @ b_pad  # [d_bus, d_bus]
+        u, _, vt = np.linalg.svd(cross_cov, full_matrices=True)
+        return u @ vt
 
     @classmethod
-    def fit(cls, anchors_sender: np.ndarray, anchors_receiver: np.ndarray, d_bus: Optional[int] = None) -> "ProcrustesHeterogeneousBridge":
+    def fit(
+        cls,
+        anchors_sender: np.ndarray,
+        anchors_receiver: np.ndarray,
+        d_bus: Optional[int] = None,
+        *,
+        robust: bool = False,
+        trim_fraction: float = 0.25,
+        trim_iters: int = 4,
+    ) -> "ProcrustesHeterogeneousBridge":
+        """Fit the orthogonal bridge, optionally trimming outlier anchors.
+
+        With ``robust=True`` the fit iteratively drops the ``trim_fraction``
+        anchors with the largest residual ``1 - <a_i W, b_i>`` and refits on
+        the remaining inliers (at least ``min(n, d_bus)`` anchors are kept so
+        the covariance stays well-posed).  This is the trimmed-Procrustes
+        recipe measured in ``benchmarks/alignment_anchor_poisoning.py``: under
+        20-30% corrupted training correspondences it raises held-out cosine
+        substantially on synthetic orthogonal ground truth.  It is not a
+        guarantee against adversarial poison that is statistically consistent
+        with a competing map.
+        """
         a_raw = np.asarray(anchors_sender, dtype=np.float64)
         b_raw = np.asarray(anchors_receiver, dtype=np.float64)
         if a_raw.ndim != 2 or b_raw.ndim != 2 or a_raw.shape[0] == 0:
@@ -61,6 +97,12 @@ class ProcrustesHeterogeneousBridge:
             raise ValueError("Anchors must contain only finite values")
         if a_raw.shape[0] != b_raw.shape[0]:
             raise ValueError("Sender and Receiver anchor counts must match")
+        if not isinstance(robust, bool):
+            raise ValueError("robust must be a bool")
+        if isinstance(trim_fraction, bool) or not isinstance(trim_fraction, (int, float)) or not math.isfinite(float(trim_fraction)) or not 0.0 <= float(trim_fraction) < 1.0:
+            raise ValueError("trim_fraction must be finite and in [0, 1)")
+        if type(trim_iters) is not int or trim_iters < 0:
+            raise ValueError("trim_iters must be a nonnegative integer")
 
         d_a, d_b = a_raw.shape[1], b_raw.shape[1]
         target_bus = d_bus if d_bus is not None else max(d_a, d_b)
@@ -69,10 +111,25 @@ class ProcrustesHeterogeneousBridge:
 
         a_pad = _pad_and_normalize(a_raw, target_bus)
         b_pad = _pad_and_normalize(b_raw, target_bus)
+        n = a_pad.shape[0]
 
-        cross_cov = a_pad.T @ b_pad  # [d_bus, d_bus]
-        u, _, vt = np.linalg.svd(cross_cov, full_matrices=True)
-        w_opt = u @ vt
+        w_opt = cls._orthogonal_fit(a_pad, b_pad)
+        inlier_fraction = 1.0
+        if robust and float(trim_fraction) > 0.0 and trim_iters > 0 and n > 1:
+            min_keep = min(n, max(1, target_bus))
+            keep = np.ones(n, dtype=bool)
+            for _ in range(trim_iters):
+                residual = 1.0 - np.sum((a_pad @ w_opt) * b_pad, axis=1)
+                n_keep = max(min_keep, int(math.ceil((1.0 - float(trim_fraction)) * n)))
+                n_keep = min(n_keep, n)
+                if n_keep >= n:
+                    keep[:] = True
+                else:
+                    ix = np.argpartition(residual, n_keep - 1)[:n_keep]
+                    keep[:] = False
+                    keep[ix] = True
+                w_opt = cls._orthogonal_fit(a_pad[keep], b_pad[keep])
+            inlier_fraction = float(np.mean(keep))
 
         aligned = a_pad @ w_opt
         cos_mean = float(np.mean(np.sum(aligned * b_pad, axis=1)))
@@ -82,6 +139,8 @@ class ProcrustesHeterogeneousBridge:
             d_bus=target_bus,
             w_ortho=w_opt,
             alignment_cosine=cos_mean,
+            robust=bool(robust),
+            inlier_fraction=inlier_fraction,
         )
 
     def sender_to_bus(self, h_sender: np.ndarray) -> np.ndarray:

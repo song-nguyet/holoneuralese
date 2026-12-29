@@ -1,0 +1,6 @@
+{"dim": 64, "anchors": 128, "poison_fraction": 0.0, "trials": 10, "noise": 0.03, "test_pairs_per_trial": 256, "plain_cosine": 0.9632, "robust_cosine": 0.9573, "robust_inlier_fraction": 0.75}
+{"dim": 64, "anchors": 128, "poison_fraction": 0.2, "trials": 10, "noise": 0.03, "test_pairs_per_trial": 256, "plain_cosine": 0.8098, "robust_cosine": 0.9574, "robust_inlier_fraction": 0.75}
+{"dim": 64, "anchors": 128, "poison_fraction": 0.3, "trials": 10, "noise": 0.03, "test_pairs_per_trial": 256, "plain_cosine": 0.7187, "robust_cosine": 0.9011, "robust_inlier_fraction": 0.75}
+{"dim": 128, "anchors": 256, "poison_fraction": 0.0, "trials": 10, "noise": 0.03, "test_pairs_per_trial": 256, "plain_cosine": 0.9281, "robust_cosine": 0.917, "robust_inlier_fraction": 0.75}
+{"dim": 128, "anchors": 256, "poison_fraction": 0.2, "trials": 10, "noise": 0.03, "test_pairs_per_trial": 256, "plain_cosine": 0.7824, "robust_cosine": 0.9158, "robust_inlier_fraction": 0.75}
+{"dim": 128, "anchors": 256, "poison_fraction": 0.3, "trials": 10, "noise": 0.03, "test_pairs_per_trial": 256, "plain_cosine": 0.6877, "robust_cosine": 0.8459, "robust_inlier_fraction": 0.75}

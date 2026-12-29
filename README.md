@@ -602,6 +602,54 @@ round-trip):
 Coordinate error is at most half a step (`sc/2`); with all-zero capsules
 `sc = 0`. Results: `benchmarks/quantized_capsule_results.jsonl`.
 
+## Batched + retrying resonator (2026-12-29)
+
+The 3-way resonator now evaluates all C sub-blocks of one B sub-block as a
+single batched BLAS matmul per step. The per-pair arithmetic and the block scan
+order are unchanged, so the returned triple, `steps` count and similarity are
+bit-identical to the previous sequential loop; only wall time changes. Measured
+at d=1024, one clean composite per size (`benchmarks/resonator_batched_retry.py`,
+baseline is the previous loop kept in the script):
+
+| M | baseline sec | batched sec | speedup | identical result |
+|---|---|---|---|---|
+| 60 | 0.07 | 0.04 | 1.7x | yes |
+| 128 | 0.56 | 0.28 | 2.0x | yes |
+| 256 | 3.95 | 1.47 | 2.7x | yes |
+| 512 | 31.35 | 10.36 | 3.0x | yes |
+
+`resonator_factorize_3way(..., retry_on_failure=True)` (default) runs the
+primary 1.35*std threshold schedule and, only if it fails to reach
+`convergence_tol`, a deterministic second pass at 2.0*std. On 12 seeded
+composites at M=256/d=1024 this raised exact-triple recovery from 11/12 to
+12/12; the rescue case went from 4,056 to 6,602 counted iterations (2.86 s to
+4.59 s on this VM). `retry_on_failure=False` restores single-pass behavior.
+The similarity remains a reconstruction cosine, not a probability. Results:
+`benchmarks/resonator_batched_retry_results.jsonl`.
+
+## Robust (trimmed) Procrustes bridge (2026-12-29)
+
+`ProcrustesHeterogeneousBridge.fit(..., robust=True)` iteratively drops the
+`trim_fraction` (default 0.25) of anchors with the largest residual and refits,
+keeping at least `min(n, d_bus)` anchors. This ports the trimmed-Procrustes
+result from `benchmarks/alignment_anchor_poisoning.py` into the library.
+Synthetic orthogonal ground truth, d in {64,128}, 2*d anchors, noise 0.03,
+256 held-out pairs, 10 trials/cell (`benchmarks/robust_procrustes_bridge.py`):
+
+| d | poison | plain cosine | robust cosine | inlier fraction |
+|---|---|---|---|---|
+| 64 | 0.0 | 0.9632 | 0.9573 | 0.75 |
+| 64 | 0.2 | 0.8098 | 0.9574 | 0.75 |
+| 64 | 0.3 | 0.7187 | 0.9011 | 0.75 |
+| 128 | 0.0 | 0.9281 | 0.9170 | 0.75 |
+| 128 | 0.2 | 0.7824 | 0.9158 | 0.75 |
+| 128 | 0.3 | 0.6877 | 0.8459 | 0.75 |
+
+Trimming costs ~0.6-1.1 cosine points on clean anchors and gains 13-18 points
+at 20-30% poison in this synthetic setup. It is not a guarantee against
+adversarial poison consistent with a competing map, and not a substitute for
+real-model validation. Results: `benchmarks/robust_procrustes_bridge_results.jsonl`.
+
 ## Episodic recall scoring (2026-12-29)
 
 `EpisodicMemoryStore.recall_semantic()` now scores all stored half-precision
