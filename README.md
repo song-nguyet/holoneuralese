@@ -26,6 +26,7 @@
 
 > **Part of the 13-repository Post-Language AI ecosystem (`@song-nguyet`) — [Unified Hub & Live 3D Observatory](https://song-nguyet.github.io/).**
 > Sibling repos: [`neuralese-stego-sspj`](https://github.com/song-nguyet/neuralese-stego-sspj) · [`axiom-latentshark`](https://github.com/song-nguyet/axiom-latentshark) · [`sheaf-neuralese`](https://github.com/song-nguyet/sheaf-neuralese) · [`neuralese-sdk`](https://github.com/song-nguyet/neuralese-sdk) · [`neuralese-pocket-lab`](https://github.com/song-nguyet/neuralese-pocket-lab) · [`universal-cognitive-bus`](https://github.com/song-nguyet/universal-cognitive-bus) · [`jko-neuralese`](https://github.com/song-nguyet/jko-neuralese) — full 13-repo table at the hub.
+> **Reproducible experiments:** [HoloNeuralese Science Lab](https://github.com/song-nguyet/holoneuralese-science) — capacity, quantization, role-algebra ablations, adversarial probes, scripts and raw results.
 > **📋 Evidence status (Baseline 2026):** claim IDs, seeds, artifacts and limits live in the [claims ledger](https://github.com/song-nguyet/song-nguyet.github.io/blob/main/CLAIMS.md); rerun instructions in [REPRO.md](https://github.com/song-nguyet/song-nguyet.github.io/blob/main/REPRO.md). **External independent reproductions: 0** (2026-12-16). This repository is empirical measurement for **C09** — anchor fits, not held-out generalization.
 
 ---
@@ -64,8 +65,8 @@ $$\psi = \sum_{k=1}^{K} \alpha_k \, \big(R_k \circledast V_k\big), \qquad u \cir
    Classic Gaussian Holographic Reduced Representations (Plate 1995) suffer from self-inversion noise because $|\mathcal{F}(r)_\omega| \ne 1$. By constraining role vectors strictly to unit Fourier magnitudes with conjugate symmetry (DC and Nyquist $\in \{-1, +1\}$), circular convolution becomes an **exact orthogonal isometry**:
    $$R_k^\dagger \circledast (R_k \circledast V_k) = \mathcal{F}^{-1}\!\big(\overline{\mathcal{F}(R_k)} \odot \mathcal{F}(R_k) \odot \mathcal{F}(V_k)\big) \equiv V_k$$
    A single `1024-D` capsule (`ntp1://...`) holds **$K = 48$ simultaneous reasoning branches at `96.53%` Top-1 retrieval accuracy**.
-2. **Algebraic Mind-Reading & Surgical Thought Redaction:**
-   Without decoding to natural language or re-running an LLM, an inline monitor can unbind any role $R_k^\dagger \circledast \psi$ in $O(d \log d)$ time and **algebraically subtract an unsafe intent** ($\psi \leftarrow \psi - \langle R_{\text{risk}}^\dagger \circledast \psi, V_{\text{unsafe}} \rangle (R_{\text{risk}} \circledast V_{\text{unsafe}})$), driving unsafe concept cosine to **`0.000`** while clarifying remaining benign thoughts from `0.689` $\to$ **`0.999`**.
+2. **Structured Branch Inspection & Redaction:**
+   A monitor can unbind a role in $O(d \log d)$ time and subtract a known unsafe branch. The `0.000` unsafe cosine / `0.999` benign cosine result is a controlled known-vector demonstration; blind subtraction can damage benign branches. The stronger blind result uses reconstruction from an authoritative codebook (see Stage 3 measurements below).
 3. **Hierarchical ISTA Resonator Factorization (`5,594x` Speedup):**
    When an agent transmits a 3-way composed thought $\psi = \text{Actor} \circledast \text{Action} \circledast \text{Target}$ over $100 \times 100 \times 100 = 1{,}000{,}000$ combinatorial possibilities, our sub-codebook **ISTA Soft-Thresholding Fourier Resonator** recovers the exact triple in **`178.8` iterations on average** instead of $10^6$ brute-force checks.
 4. **Zero-Training Cross-Model Telepathy (`< 10 ms`):**
@@ -153,7 +154,7 @@ Trong các hệ thống đa tác tử (Multi-Agent AI), nếu các Agent nói ch
 2. **Phẫu thuật Cắt bỏ Ý nghĩ Nguy hiểm (`surgical_redact`):** Khi phát hiện trong gói tin vector có chứa nhánh ý định xấu (ví dụ `bypass_sandbox` hay `exfiltrate_env_keys`), hệ thống trừ đại số trực tiếp thành phần $R_{\text{risk}} \circledast V_{\text{unsafe}}$ ngay trên không gian số thực — xóa nhánh độc hại về **`0.000`** mà không cần dịch sang chữ, thậm chí làm giảm nhiễu giao thoa giúp các nhánh suy nghĩ hợp pháp còn lại rõ nét lên **`0.999`**.
 3. **Mạng Cộng hưởng Phân rã Tổ hợp `ISTA Resonator`:** Giải bài toán tìm tổ hợp 3 nhân tố `Chủ thể ⊛ Hành động ⊛ Mục tiêu` giữa **1.000.000 khả năng ($100^3$)** chỉ bằng trung bình `178.8` bước lặp ma trận trong miền tần số RFFT (nhanh gấp **`5.594 lần`** dò vét cạn).
 4. **Thần giao cách cảm Xuyên Mô hình Không cần Huấn luyện (`procrustes_bridge.py`):** Chỉ cần nhúng một bộ từ neo chung qua 2 mô hình có số chiều khác nhau ($128\text{D}$ và $256\text{D}$), nghiệm đóng trực giao **Procrustes SVD** tìm ngay ma trận xoay bảo toàn góc chỉ trong `< 10 ms` với **0 bước train**.
-5. **Tường lửa Phổ Giữ Pha & MCP Server Thực chiến (`stego_firewall.py`, `mcp_server.py`):** Chặn đứng các sóng mang giấu tin tần số hẹp (ép đỉnh công suất `PAPR` từ `27.1 dB` xuống `8.2 dB`) trong khi giữ nguyên pha toàn ảnh hợp pháp (`99.0%`). Đi kèm `holoneuralese-mcp` để cắm ngay vào **Claude Code, OpenCode, Cursor, Gemini CLI** và lõi tăng tốc **Rust Radix-2 FFT** (`298 µs`/vòng).
+5. **Tường lửa phổ có giới hạn & MCP Server (`stego_firewall.py`, `mcp_server.py`):** Giảm sóng mang giấu tin narrowband (PAPR `27.1 dB` xuống `8.2 dB`, cosine mẫu lành `98.97%`); không chặn được spread-spectrum. Đây là biện pháp narrowband, không phải tường lửa steganography tổng quát. Đi kèm `holoneuralese-mcp` để cắm ngay vào **Claude Code, OpenCode, Cursor, Gemini CLI** và lõi tăng tốc **Rust Radix-2 FFT** (`298 µs`/vòng).
 
 ### 2. Sơ đồ Thư mục Mã nguồn
 - `src/holoneuralese/unitary_hrr.py` — Đại số toàn ảnh Fourier đơn nguyên, phẫu thuật vector & mạng cộng hưởng ISTA Resonator.
@@ -273,3 +274,79 @@ its value is zero-dependency embedding, not speed on this machine.
 full SVD 1.2–1.9 s on this VM (not ~30 s as feared); randomized SVD
 rank 256 fits in **0.51–0.60 s** with Top-1 within 0.4 points of full
 (0.938 vs 0.942 at 1,500 anchors). Gate <1 s met by randomized SVD.
+
+## Correlated-codebook capacity stress test (2026-12-29)
+
+`benchmarks/semantic_correlation_capacity.py` tests whether the random-codebook
+capacity curve transfers to a deliberately correlated concept bank. Each code
+is a normalized sum of a rank-64 shared Gaussian semantic component and
+isotropic Gaussian residual, with residual multiplier 0, 0.25, 0.5, or 1.
+We measured d=1024/4096, 256 candidates, 20 independent trials per cell, and
+unquantized superpositions. The script prints per-cell mean Top-1, trial SD,
+and a normal-approximation 95% interval.
+
+At d=1024 and K=64 (d/K=16), Top-1 ranged from **83.7%** (no residual) to
+**88.0%** (residual 0.5); at K=32 (d/K=32), all four conditions were
+**≥99.5%**. At d=4096 and K=128 (d/K=32), accuracy was **98.7–99.6%**;
+K=85 was **99.9–100%**. This supports a conservative load region near
+d/K=32 for this synthetic rank-64 family, and shows that d/K≈21 is not a
+universal threshold when loading rises to d/K=16. It does not establish
+capacity for natural language embeddings: the generator is synthetic, code
+vectors are normalized but not Fourier-unitary, and quantization/noise was not
+tested. Treat this as a stress test and a hypothesis for a real-embedding
+follow-up, not a replacement for the AG News downstream result.
+
+## Stage-5 falsification probes (2026-12-30)
+
+`benchmarks/stage5_falsification.py` adds two orthogonal probes over a fixed
+256-item unitary codebook at d=1024, 30 trials/cell. First, global symmetric
+scalar quantization sweeps 8/4/2 bits at K=16/21/32. At K=16 and 21, 8-bit
+and 4-bit preserve Top-1 at 100% in this seeded synthetic setting; 2-bit
+falls to 92.5% and 88.7%, respectively. At K=32, Top-1 is 99.7% at 8-bit,
+99.0% at 4-bit, and 74.9% at 2-bit. Raw rows and confidence intervals are
+saved in `benchmarks/stage5_falsification_results.jsonl`. The result supports
+coarse compression only at these loads and this codebook; it does not
+validate the separate 512-byte int4 batch transport, which needs its own
+end-to-end rate-distortion sweep.
+
+Second, an attacker injects a valid codeword under the victim's known public
+role. With K=32, amplitude 0.5 did not flip any of 30 trials, amplitude 1.0
+flipped 60%, and amplitude 2.0 flipped 100%; K=16 flipped 46.7% at amplitude
+1 and reached 100% at amplitude 2. This demonstrates a concrete failure mode for an unauthenticated
+raw capsule: role knowledge plus same-role injection can overwrite retrieval.
+It does not break the keyed capsule MAC; integrity verification must happen
+before decode, and this experiment does not model MAC keys or transport.
+
+## Role algebra ablation (2026-12-31)
+
+`benchmarks/role_algebra_ablation.py` compares Fourier-unitary roles with
+unit-L2 Gaussian roles under identical circular binding, symbol codebooks,
+loads, and Top-1 decoder (30 trials/cell). At d=1024, K=32, unitary roles
+have relative self-inverse L2 error `5.8e-16`; Gaussian roles are about `1.01`.
+Yet retrieval is 99.90% vs 99.69%, a small difference at this operating
+point. At d=256, K=16, retrieval is 92.9% vs 90.2%, while the self-inverse
+gap remains about 1e-15 vs 1.01. At d=256, K=8, both reach 100% Top-1 despite
+the Gaussian inverse error near 0.99. This supports the narrow algebraic claim
+(unitary roles remove self-inversion distortion) but does not establish a
+general downstream accuracy advantage; under low interference the ordinary
+Gaussian baseline often retrieves equally well. Results are saved in
+`benchmarks/role_algebra_ablation_results.jsonl`.
+
+## 100-cell load × precision factorial (2026-12-31)
+
+`benchmarks/experiment_100_factorial.py` runs 100 configurations: five
+dimensions (128–2048), five nominal d/K loads (8–64), and four precision
+levels (float64, 8, 4, 2 bits), with five independently generated codebooks
+per cell (500 trial runs total, codebook size 512). Output is retained in
+`benchmarks/experiment_100_factorial_results.jsonl`. This is an exploratory
+synthetic sweep; the five-trial normal intervals are coarse and not a
+publication-grade uncertainty estimate.
+
+The sharpest result is that precision and load interact. Averaged over the
+five dimensions, float64/8-bit/4-bit Top-1 is about 99.5% at d/K≈32 and 100%
+at d/K≈48–64, but only about 42.5% at d/K≈8. Two-bit quantization falls to
+about 73.1% at d/K≈32 and 16.0% at d/K≈8. Thus “capacity” cannot be stated as
+a dimension-only rule: the tested retrieval threshold depends strongly on
+load and quantizer. This synthetic sweep does not establish real-embedding
+capacity or wire-protocol accuracy; the 512-byte batch format needs a separate
+end-to-end measurement.
