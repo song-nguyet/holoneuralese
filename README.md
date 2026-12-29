@@ -105,7 +105,7 @@ pip install -e ".[viz]"
 # Run full interactive terminal demo
 holoneuralese demo
 
-# Run all 86 mathematical & MCP JSON-RPC unit tests
+# Run all 87 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -809,7 +809,7 @@ d=1024/K=128/M=256 reconstruction Top-1 is 0.477 with legacy single-role,
 relative to the counting heuristic `K * log2(M) <= d` (M^K codebook assignments
 vs d coordinates). `counting_capacity_bound(dim, codebook_size)` returns
 `floor(dim / log2(M))` as an explicitly heuristic guide. Protocol:
-synthetic unit-unitary codebooks, weights U(0.5,1), fp16 round-trip,
+synthetic unit-unitary codebooks, weights U(0.5,1), fp16/i8/i4 round-trip,
 per-capsule branch Top-1; full tables, CIs, per-trial values and limitations
 in the doc and `benchmarks/decoder_counting_bound_results.jsonl`
 (script `benchmarks/decoder_counting_bound.py`).
@@ -817,9 +817,9 @@ in the doc and `benchmarks/decoder_counting_bound_results.jsonl`
 Key observations (2-5 trials/cell, bootstrap 95% CIs coarse):
 
 - Below the bound (ratio ≤ 0.875): refine8 reached mean Top-1 **1.000** in all
-  five cells (d=1024 M=256 K=112; d=1024 M=512 K=99; d=1024/M=256 ratio cells;
-  etc.), while single-role fell to ~0.45–0.63 and greedy to ~0.86–0.93 near
-  ratio 0.875.
+  six cells below the bound here (M=256 K=64/96/112 and M=512 K=57/85/99),
+  while single-role fell to ~0.60–0.63 and greedy to ~0.86–0.93 near ratio
+  0.875.
 - At the boundary (ratio ≈ 1.0): greedy/single fall to ~0.45–0.61; refine8
   lifts means to ~0.70–1.00 with large variance (d=512 K=64: 0.697
   [0.488,0.906], +4 restarts 0.888 [0.663,1.000]; d=2048 K=256: refine8 0.875
@@ -833,6 +833,7 @@ Key observations (2-5 trials/cell, bootstrap 95% CIs coarse):
 
 Caveats: the counting bound is not a theorem here because weights are
 continuous positive amplitudes (extra side information); results are synthetic
-and near-boundary cells are high variance; refinement costs ~3-4x greedy and
-restarts another ~4x. The earlier K≈d/21 rule was measured with single-role
-decoding and is decoder-specific.
+and near-boundary cells are high variance; refinement costs ~1.3-4.1x greedy
+wall-clock here and restarts add ~3.6-5.8x on top (per-decoder ms_per_trial in
+the JSONL; device-dependent). The earlier K≈d/21 rule was measured with
+single-role decoding and is decoder-specific.

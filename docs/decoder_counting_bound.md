@@ -79,9 +79,9 @@ Capsules encoded as fp16 URI vs raw binary i8/i4 frames
 
 ## Reading the result honestly
 
-1. **Below the bound** (ratio ≤ 0.875, all five dimension/codebook cells here),
-   `refine8` reached mean Top-1 **1.000** in every cell, while `single`
-   collapsed below ~0.63 and `greedy` degraded to ~0.86–0.93 near ratio 0.875.
+1. **Below the bound** (ratio ≤ 0.875, all six cells below the bound here),
+   `refine8` reached mean Top-1 **1.000** in every cell, while `single` fell
+   to ~0.60–0.63 and `greedy` degraded to ~0.86–0.93 near ratio 0.875.
 2. **At the boundary** (ratio ≈ 1.0) greedy and single-role decoding fall to
    ~0.45–0.61 and refinement lifts the mean to ~0.70–1.00 depending on
    dimension/codebook, with large trial-to-trial variance. Restarts recovered
@@ -103,8 +103,9 @@ Capsules encoded as fp16 URI vs raw binary i8/i4 frames
   noise, 2–5 trials per cell; bootstrap CIs are coarse.
 - Continuous amplitudes in the superposition are extra information beyond the
   discrete counting bound, so the bound is a heuristic guide, not a theorem.
-- Refinement costs roughly 3–4× greedy per capsule and restarts add another
-  ~4× on top; timings are in the JSONL and vary by device.
+- Refinement costs ~1.3–4.1× greedy wall-clock per capsule here and restarts
+  add ~3.6–5.8× on top; per-decoder `ms_per_trial` is in the JSONL and varies
+  by device.
 - Does not establish capacity for natural-language embeddings, correlated real
   codebooks, or noisy channels; corroborated here only in the synthetic model.
 - Near-boundary cells (ratio ≈ 1.0) are high variance; quote per-trial values

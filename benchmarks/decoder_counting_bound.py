@@ -19,7 +19,7 @@ Cell A: ratio sweep at d=1024, M in {256, 512}, ratio = K*log2(M)/d in
 Cell B: boundary confirmations at ratio ~1.0 for d=512/M=256, d=2048/M=256,
         d=4096/M=512 with greedy + refine8 + refine8_r4.
 Cell C: capsule precision at d=1024, M=256, K=112 (ratio 0.875), f16/i8/i4,
-        greedy + refine8, 3 trials (fp16/i4 URI round-trips).
+        greedy + refine8, 3 trials (fp16 URI; i8/i4 raw binary frames).
 
 All numbers are owner-run synthetic seeded experiments; CIs are bootstrap
 percentile intervals over trials and are coarse.  Output:
@@ -79,13 +79,16 @@ def _eval(psi, dim, roles, names, cb, decoders):
     cap = HolographicThoughtCapsule(dim=dim)
     cap.psi = psi
     out = {}
+    timings = {}
     for dname, kwargs in decoders.items():
+        started = time.perf_counter()
         if dname == "single":
             dec = {r: cap.decode_against_codebook(r, names, cb)[0][0] for r in roles}
         else:
             dec = {r: v[0] for r, v in cap.decode_all_residual(roles, names, cb, **kwargs).items()}
+        timings[dname] = time.perf_counter() - started
         out[dname] = dec
-    return out
+    return out, timings
 
 
 def run_cells():
@@ -127,16 +130,15 @@ def run_cells():
         ms = {d: 0.0 for d in decoders}
         rng = np.random.default_rng(SEED + 1009 * dim + 37 * m + 7 * k
                                     + (0 if bits is None else bits))
-        t_start = time.perf_counter()
         for _ in range(trials):
             cap, roles, idx = _make_capsule(dim, m, k, cb, rng, bits=bits)
-            res = _eval(cap.psi, dim, roles, names, cb, dec_map)
+            res, timings = _eval(cap.psi, dim, roles, names, cb, dec_map)
             for dname in decoders:
                 dec = res[dname]
+                ms[dname] += timings[dname]
                 acc[dname].append(
                     sum(dec[roles[i]] == names[idx[i]] for i in range(k)) / k
                 )
-        elapsed = time.perf_counter() - t_start
         ci_rng = np.random.default_rng(SEED + 5)
         for dname in decoders:
             a = np.asarray(acc[dname])
@@ -150,7 +152,7 @@ def run_cells():
                 "sd_top1": round(float(a.std(ddof=1)), 4) if trials > 1 else None,
                 "ci95_boot": _bootstrap_ci(acc[dname], ci_rng),
                 "per_trial_top1": [round(float(x), 4) for x in acc[dname]],
-                "ms_per_trial": round(1e3 * elapsed / (trials * len(decoders)), 1),
+                "ms_per_trial": round(1e3 * ms[dname] / trials, 1),
             }
             rows.append(row)
             print(json.dumps(row), flush=True)
