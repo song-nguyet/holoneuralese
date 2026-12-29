@@ -350,3 +350,22 @@ a dimension-only rule: the tested retrieval threshold depends strongly on
 load and quantizer. This synthetic sweep does not establish real-embedding
 capacity or wire-protocol accuracy; the 512-byte batch format needs a separate
 end-to-end measurement.
+
+## Space-link channel Monte Carlo (2026-12-31)
+
+`benchmarks/space_channel_monte_carlo.py` evaluates 9,000 independent
+transmissions at d=1024, codebook size 128, with K=16 and K=48 (500 trials per
+scenario/load). Models include AWGN from 20 to −10 dB, 10% coordinate erasure,
+1–4 impulsive coordinate errors, a 16-sample interference burst, and 20%
+coordinate block fade. Full per-trial output and 95% intervals are in
+`benchmarks/space_channel_monte_carlo_results.jsonl`.
+
+At K=16, clean/10%-erasure/20%-fade accuracy is 100%; AWGN 0 dB is 99.85%;
+but −10 dB falls to 44.3%, and severe impulsive/burst cases to 94.8%/96.3%.
+At K=48, clean is 97.0%, AWGN 0 dB is 74.0%, −10 dB is 13.1%, and the
+impulse/burst cases are 52.3%/49.5%. The system is robust to missing
+coordinates at these loads, while high-load performance collapses under
+strong additive noise and bursts. This rejects any blanket “space resilient”
+claim. The channels are synthetic coordinate-domain stressors, not an RF
+link budget or radiation test; no spacecraft telemetry, coding/modulation,
+antenna, orbital geometry, or hardware radiation data were used.
