@@ -150,6 +150,21 @@ class TestEpisodicIndexCache(unittest.TestCase):
         with self.assertRaises(ValueError):
             EpisodicMemoryStore(db_path=self.db, index_cache="yes")
 
+    def test_cache_invalidates_after_close_and_external_write(self):
+        reader = EpisodicMemoryStore(db_path=self.db)
+        self._seed(reader)
+        self.assertLessEqual(reader.recall_semantic("rust fft code", top_k=1)[0]["episode_id"], 12)
+        reader.close()
+        writer = EpisodicMemoryStore(db_path=self.db)
+        writer.commit_episode(
+            "s2", "special zebra topic", [{"role": "r", "concept": "zebra stripe"}]
+        )
+        writer.close()
+        top = reader.recall_semantic("special zebra topic", top_k=1)[0]
+        self.assertEqual(top["topic"], "special zebra topic")
+        self.assertEqual(top["episode_id"], 13)
+        reader.close()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -108,6 +108,8 @@ class EpisodicMemoryStore:
         """Close the persistent read connection (safe to call repeatedly)."""
         with self._read_lock:
             conn, self._read_conn = self._read_conn, None
+            with self._index_lock:
+                self._index = None
         if conn is not None:
             try:
                 conn.close()
