@@ -112,7 +112,7 @@ holoneuralese compose --branch a=alpha --branch b=beta --dim 128 --bits 4 --out 
 holoneuralese decode-all --file cap.ntp --concepts alpha,beta --winsorize 4.0
 holoneuralese inspect --file cap.ntp
 
-# Run all 107 mathematical & MCP JSON-RPC unit tests
+# Run all 109 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -821,6 +821,39 @@ permutations collide (which motivated sorted triples). Results:
 `benchmarks/text_codebook_capacity_results.jsonl`. Deterministic seed
 fuzz/property tests for the wire codecs and unitary algebra are in
 `tests/test_fuzz_capsule_and_algebra.py`.
+
+## Weight-skew robustness (2027-02-03)
+
+Single-role decoding compares a normalised extraction cosine, so heavy
+branches dominate the interference regardless of the decoded branch's weight.
+`benchmarks/weight_skew_robustness.py` (d=1024, M=256, unit-unitary codebook,
+fp16 round-trip, 4 seeded trials/cell) tested five weight regimes:
+`equal` (all 1.0), `uniform` U(0.5,1), `loguniform` 10^U(-2,0),
+`one_dominant` (10.0 on role_0, 0.2 on all others), and `decay` (~1.0 down to
+0.05). Per-capsule branch Top-1:
+
+| K | mode | single | greedy | refine8 |
+|---|---|---|---|---|
+| 32 | uniform | 0.977 | 1.000 | 1.000 |
+| 32 | loguniform | 0.430 | 0.930 | **1.000** |
+| 32 | one_dominant | 0.047 | 1.000 | **1.000** |
+| 32 | decay | 0.539 | 1.000 | **1.000** |
+| 64 | loguniform | 0.371 | 0.758 | **1.000** |
+| 64 | one_dominant | 0.023 | 1.000 | **1.000** |
+| 64 | decay | 0.445 | 0.938 | **1.000** |
+| 96 | equal | 0.669 | 0.992 | **1.000** |
+| 96 | loguniform | 0.292 | 0.521 | **1.000** |
+| 96 | one_dominant | 0.034 | 0.867 | **1.000** |
+| 96 | decay | 0.367 | 0.771 | **1.000** |
+
+refine8 recovered **1.000 in all 15 cells** (3 K x 5 modes), while greedy
+degrades sharply under extreme skew (0.521 at K=96 loguniform) and single-role
+collapses (0.023-0.047 under one-dominant). The global least-squares amplitude
+refit is what makes refinement amplitude-aware; greedy amplitudes are estimated
+in decode order and remain biased by dominant branches. This is a synthetic
+unit-unitary setting (no noise, 4 trials/cell), not a real-embedding test.
+Results: `benchmarks/weight_skew_robustness_results.jsonl`; regression pinned by
+`tests/test_weight_skew.py`.
 
 ## Space-link receiver: MAD winsorization + joint residual decode (2026-12-30)
 
