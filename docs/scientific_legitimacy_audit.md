@@ -162,6 +162,20 @@ sản phẩm rộng chưa có bằng chứng. Hướng đúng là thu hẹp clai
 quả âm, bắt buộc xác thực đúng chỗ, rồi tái lập trên tác vụ thực và phần cứng
 bên ngoài.
 
+**Anchor-poisoning follow-up / Thử nghiệm anchor bị đầu độc:** In 16 synthetic
+cells, residual trimming improved held-out cosine when anchor count exceeded
+dimension: at d=64, 128 anchors, and 20% corrupted pairs, cosine rose 0.815→0.957;
+at 30% poison, 0.723→0.893. With only d anchors, the full-rank constraint
+prevents dropping observations and trimming gives no gain. Top‑1 saturated in
+many cells, so cosine is the more informative diagnostic. This is a candidate
+robust-fit method, not validation on real model pairs. / Trong 16 ô synthetic,
+cắt theo residual tăng cosine held-out khi số anchor lớn hơn số chiều: d=64,
+128 anchor, 20% cặp bị làm bẩn, cosine tăng 0,815→0,957; 30% tăng
+0,723→0,893. Khi chỉ có đúng d anchor, yêu cầu full-rank không cho phép bỏ
+điểm nên trimming không cải thiện. Top‑1 bão hòa ở nhiều ô, vì vậy cosine
+hữu ích hơn để nhìn ra suy giảm. Đây là hướng ước lượng bền vững cần kiểm tra
+thêm, chưa phải xác nhận trên cặp mô hình thật.
+
 **Additional receiver limit / Giới hạn bổ sung của bộ lọc:** A follow-up
 54-cell study shows the 4σ winsorizer is effective for short strong bursts but
 not long ones at high load: at K=48, 64 coordinates × 12× coordinate RMS gives

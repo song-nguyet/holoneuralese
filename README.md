@@ -420,3 +420,18 @@ to +48.81), still far below reliable decoding. AWGN 0 dB was unchanged at
 outcome depends on branch load. These 1,000-trial results supersede the
 30-trial point estimates above; they remain synthetic channel evidence.
 Raw per-trial data: `benchmarks/space_receiver_longrun_results.jsonl`.
+
+## Alignment anchor-poisoning ablation (2026-12-31)
+
+`benchmarks/alignment_anchor_poisoning.py` tests orthogonal Procrustes under
+corrupted training correspondences (16 cells, 20 independently seeded trials
+per cell, 256 held-out pairs/trial, 3% embedding noise). At d=64 with 128
+anchors (2×dimension) and 20% poisoned pairs, iterative 25% residual trimming
+raises held-out mean cosine from **0.815 to 0.957**; both methods still get
+100% Top‑1 on this easy synthetic retrieval set. At 30% poison, cosine is
+0.723→0.893. At d=128 with 256 anchors and 30% poison, it is 0.685→0.848.
+With only d anchors, trimming cannot discard points while retaining a
+full-rank fit, and its result matches ordinary Procrustes. This is evidence
+for a robust-estimation hypothesis, not a real-model or adversarial guarantee;
+the Top‑1 metric saturates and cosine reveals the damage. Results:
+`benchmarks/alignment_anchor_poisoning_results.jsonl`.
