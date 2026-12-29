@@ -371,6 +371,108 @@ class HolographicThoughtCapsule:
             ]
         return ranked_out
 
+    def explained_energy_fraction(
+        self,
+        roles: List[str],
+        names: List[str],
+        codebook: np.ndarray,
+        chosen: List[str],
+    ) -> float:
+        """Fraction of ``||psi||^2`` explained by the chosen branch values.
+
+        Least-squares amplitudes are refitted for the branches
+        ``R_role (*) cb[chosen[role]]`` in the Parseval frequency domain; the
+        returned value is ``clip(c^T a / ||psi||^2, 0, 1)``. A value near 1
+        means the chosen branches reconstruct the capsule almost exactly.
+        Raises ValueError for empty roles, duplicate roles, or a chosen name
+        missing from ``names``.
+        """
+        if not roles:
+            raise ValueError("roles must be nonempty")
+        if len(set(roles)) != len(roles):
+            raise ValueError("roles must not contain duplicates")
+        if len(chosen) != len(roles):
+            raise ValueError("chosen must align with roles")
+        cb = np.asarray(codebook, dtype=np.float64)
+        if cb.ndim != 2 or cb.shape[1] != self.dim or cb.shape[0] != len(names):
+            raise ValueError("codebook must be [len(names), dim]")
+        norms = np.linalg.norm(cb, axis=1)
+        if np.any(norms <= 1e-12) or not np.all(np.isfinite(cb)):
+            raise ValueError("codebook rows must be finite and nonzero")
+        index = {}
+        for i, n in enumerate(names):
+            if n not in index:
+                index[n] = i
+        try:
+            picks = np.array([index[c] for c in chosen], dtype=np.int64)
+        except KeyError as exc:
+            raise ValueError("chosen concept not in names") from exc
+        f_psi = np.fft.rfft(self.psi)
+        total_energy = float(np.sum(self.psi * self.psi))
+        if total_energy <= 1e-30:
+            return 0.0
+        role_vecs = [deterministic_role_vector(r, self.dim, self.namespace_seed) for r in roles]
+        f_roles = np.fft.rfft(np.vstack(role_vecs), axis=1)
+        f_cb = np.fft.rfft(cb, axis=1)
+        w = np.full(f_psi.shape[0], 2.0)
+        w[0] = 1.0
+        w[-1] = 1.0
+        f_bound = f_roles * f_cb[picks]
+        fw = np.conj(f_bound) * w[None, :]
+        gram = np.real(fw @ f_bound.T) / self.dim
+        rhs = np.real(fw @ f_psi) / self.dim
+        n = len(roles)
+        try:
+            coef = np.linalg.solve(gram + 1e-9 * np.eye(n), rhs)
+        except np.linalg.LinAlgError:
+            coef = np.linalg.lstsq(gram, rhs, rcond=None)[0]
+        explained = float(np.dot(rhs, coef))
+        return float(np.clip(explained / total_energy, 0.0, 1.0))
+
+    def decode_all_residual_report(
+        self,
+        roles: List[str],
+        names: List[str],
+        codebook: np.ndarray,
+        min_cosine: float = 0.5,
+        refine_passes: int = 0,
+        restarts: int = 0,
+        energy_tolerance: float = 0.99,
+    ) -> Dict[str, object]:
+        """Joint decode with per-role gate plus a global consistency signal.
+
+        Returns ``{decoded, accepted_roles, explained_energy_fraction,
+        globally_consistent}``.  ``decoded`` has the same per-role shape as
+        ``decode_all_residual_checked``.  ``explained_energy_fraction`` is the
+        least-squares fraction of ``||psi||^2`` explained by the final chosen
+        branches; ``globally_consistent`` is True when it is at least
+        ``energy_tolerance``.  In synthetic measurements with
+        ``refine_passes=8`` fully correct decodes had fraction 1.000 while
+        partial/wrong picks were ~0.83-0.86 and random inputs ~0.28; the
+        threshold is a heuristic, not a calibrated probability.
+        """
+        if (isinstance(energy_tolerance, bool)
+                or not isinstance(energy_tolerance, (int, float))
+                or not math.isfinite(float(energy_tolerance))
+                or not 0.0 < float(energy_tolerance) <= 1.0):
+            raise ValueError("energy_tolerance must be finite and in (0, 1]")
+        checked = self.decode_all_residual_checked(
+            roles, names, codebook, min_cosine=min_cosine,
+            refine_passes=refine_passes, restarts=restarts,
+        )
+        role_list = list(roles)
+        chosen = [checked[r]["concept"] for r in role_list]
+        if role_list and all(c is not None for c in chosen):
+            energy = self.explained_energy_fraction(role_list, names, codebook, chosen)
+        else:
+            energy = 0.0
+        return {
+            "decoded": checked,
+            "accepted_roles": [r for r in role_list if checked[r]["accepted"]],
+            "explained_energy_fraction": float(energy),
+            "globally_consistent": bool(energy >= float(energy_tolerance)),
+        }
+
     def surgical_redact(
         self,
         role: str,

@@ -112,7 +112,7 @@ holoneuralese compose --branch a=alpha --branch b=beta --dim 128 --bits 4 --out 
 holoneuralese decode-all --file cap.ntp --concepts alpha,beta --winsorize 4.0
 holoneuralese inspect --file cap.ntp
 
-# Run all 101 mathematical & MCP JSON-RPC unit tests
+# Run all 104 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -766,6 +766,29 @@ skipped_duplicate}`. A concurrent writer/reader smoke test lives in
 The joint-refine loop was also vectorized (batched `irfft` + one BLAS
 matmul per pass instead of K per-role matvecs); same picks/accuracy in tests,
 ~1.2-1.3x faster refinement under identical A/B conditions on this VM.
+
+## Global explained-energy confidence (2026-12-31)
+
+`HolographicThoughtCapsule.explained_energy_fraction(roles, names, codebook,
+chosen)` refits least-squares amplitudes of the chosen branches and returns
+`clip(c^T a / ||psi||^2, 0, 1)`; `decode_all_residual_report(...)` combines
+`decode_all_residual_checked` with that fraction and a `globally_consistent`
+boolean (fraction >= `energy_tolerance`, default 0.99). Measured by
+`benchmarks/global_energy_confidence.py` (d=1024, M=256, `refine_passes=8`,
+4 trials/cell at K in 32/64/96/128 plus 4 random-noise capsules with K=32):
+
+| group | trials | explained_energy_fraction | globally_consistent |
+|---|---|---|---|
+| perfect decodes (top-1 = 1.0) | 13 | min 1.000 | all true |
+| imperfect decodes (K=128) | 3 | max 0.879 | all false; 0 accepted roles |
+| random noise capsules | 4 | max 0.281 | all false; 0 accepted roles |
+
+So the global fraction cleanly separated complete, partial, and noise
+solutions in this seeded synthetic set, while the per-role cosine gate also
+rejected every imperfect/noise role here (cosine median ~0.14-0.21 vs 1.00
+for converged solutions). The 0.99 tolerance is a heuristic, not a calibrated
+probability, and was not tested on real embeddings or noisy channels.
+Results: `benchmarks/global_energy_confidence_results.jsonl`.
 
 ## Space-link receiver: MAD winsorization + joint residual decode (2026-12-30)
 

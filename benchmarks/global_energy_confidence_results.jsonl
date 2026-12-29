@@ -1,0 +1,21 @@
+{"kind": "trial", "K": 32, "trial": 0, "dim": 1024, "codebook": 256, "refine_passes": 8, "top1": 1.0, "explained_energy_fraction": 1.0, "globally_consistent": true, "accepted_roles": 32}
+{"kind": "trial", "K": 32, "trial": 1, "dim": 1024, "codebook": 256, "refine_passes": 8, "top1": 1.0, "explained_energy_fraction": 1.0, "globally_consistent": true, "accepted_roles": 32}
+{"kind": "trial", "K": 32, "trial": 2, "dim": 1024, "codebook": 256, "refine_passes": 8, "top1": 1.0, "explained_energy_fraction": 1.0, "globally_consistent": true, "accepted_roles": 32}
+{"kind": "trial", "K": 32, "trial": 3, "dim": 1024, "codebook": 256, "refine_passes": 8, "top1": 1.0, "explained_energy_fraction": 1.0, "globally_consistent": true, "accepted_roles": 32}
+{"kind": "trial", "K": 64, "trial": 0, "dim": 1024, "codebook": 256, "refine_passes": 8, "top1": 1.0, "explained_energy_fraction": 1.0, "globally_consistent": true, "accepted_roles": 64}
+{"kind": "trial", "K": 64, "trial": 1, "dim": 1024, "codebook": 256, "refine_passes": 8, "top1": 1.0, "explained_energy_fraction": 1.0, "globally_consistent": true, "accepted_roles": 64}
+{"kind": "trial", "K": 64, "trial": 2, "dim": 1024, "codebook": 256, "refine_passes": 8, "top1": 1.0, "explained_energy_fraction": 1.0, "globally_consistent": true, "accepted_roles": 64}
+{"kind": "trial", "K": 64, "trial": 3, "dim": 1024, "codebook": 256, "refine_passes": 8, "top1": 1.0, "explained_energy_fraction": 1.0, "globally_consistent": true, "accepted_roles": 64}
+{"kind": "trial", "K": 96, "trial": 0, "dim": 1024, "codebook": 256, "refine_passes": 8, "top1": 1.0, "explained_energy_fraction": 1.0, "globally_consistent": true, "accepted_roles": 96}
+{"kind": "trial", "K": 96, "trial": 1, "dim": 1024, "codebook": 256, "refine_passes": 8, "top1": 1.0, "explained_energy_fraction": 1.0, "globally_consistent": true, "accepted_roles": 96}
+{"kind": "trial", "K": 96, "trial": 2, "dim": 1024, "codebook": 256, "refine_passes": 8, "top1": 1.0, "explained_energy_fraction": 1.0, "globally_consistent": true, "accepted_roles": 96}
+{"kind": "trial", "K": 96, "trial": 3, "dim": 1024, "codebook": 256, "refine_passes": 8, "top1": 1.0, "explained_energy_fraction": 1.0, "globally_consistent": true, "accepted_roles": 96}
+{"kind": "trial", "K": 128, "trial": 0, "dim": 1024, "codebook": 256, "refine_passes": 8, "top1": 0.4688, "explained_energy_fraction": 0.8403, "globally_consistent": false, "accepted_roles": 0}
+{"kind": "trial", "K": 128, "trial": 1, "dim": 1024, "codebook": 256, "refine_passes": 8, "top1": 0.6719, "explained_energy_fraction": 0.8785, "globally_consistent": false, "accepted_roles": 0}
+{"kind": "trial", "K": 128, "trial": 2, "dim": 1024, "codebook": 256, "refine_passes": 8, "top1": 1.0, "explained_energy_fraction": 1.0, "globally_consistent": true, "accepted_roles": 128}
+{"kind": "trial", "K": 128, "trial": 3, "dim": 1024, "codebook": 256, "refine_passes": 8, "top1": 0.3828, "explained_energy_fraction": 0.8131, "globally_consistent": false, "accepted_roles": 0}
+{"kind": "noise_trial", "K": 32, "trial": 0, "dim": 1024, "codebook": 256, "refine_passes": 8, "top1": 0.0, "explained_energy_fraction": 0.2807, "globally_consistent": false, "accepted_roles": 0}
+{"kind": "noise_trial", "K": 32, "trial": 1, "dim": 1024, "codebook": 256, "refine_passes": 8, "top1": 0.0, "explained_energy_fraction": 0.2693, "globally_consistent": false, "accepted_roles": 0}
+{"kind": "noise_trial", "K": 32, "trial": 2, "dim": 1024, "codebook": 256, "refine_passes": 8, "top1": 0.0, "explained_energy_fraction": 0.2731, "globally_consistent": false, "accepted_roles": 0}
+{"kind": "noise_trial", "K": 32, "trial": 3, "dim": 1024, "codebook": 256, "refine_passes": 8, "top1": 0.0, "explained_energy_fraction": 0.263, "globally_consistent": false, "accepted_roles": 0}
+{"kind": "summary", "tolerance": 0.99, "perfect_trials": 13, "perfect_min_energy": 1.0, "imperfect_trials": 3, "imperfect_max_energy": 0.8785, "noise_trials": 4, "noise_max_energy": 0.2807, "noise_consistent_any": false}
