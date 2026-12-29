@@ -41,6 +41,19 @@ class TestReviewRegressions(unittest.TestCase):
             response["result"]["serverInfo"]["version"], holoneuralese.__version__
         )
 
+    def test_mcp_winsorize_sigma_schema_matches_runtime_limit(self):
+        response = handle_jsonrpc_request(
+            {"jsonrpc": "2.0", "id": 20, "method": "tools/list"}
+        )
+        tool = next(
+            item
+            for item in response["result"]["tools"]
+            if item["name"] == "holo_decode_all"
+        )
+        schema = tool["inputSchema"]["properties"]["winsorize_sigma"]
+        self.assertEqual(schema.get("exclusiveMinimum"), 0)
+        self.assertEqual(schema.get("maximum"), 1_000_000)
+
     def test_pypi_workflow_uses_pinned_trusted_publishing(self):
         workflow = (
             ROOT / ".github" / "workflows" / "publish-pypi.yml"
@@ -113,7 +126,7 @@ class TestReviewRegressions(unittest.TestCase):
             'name = "holoneuralese-rs"\nversion = "2.1.0"', cargo_lock
         )
         self.assertIn(
-            "Run all 91 mathematical & MCP JSON-RPC unit tests", readme
+            "Run all 97 mathematical & MCP JSON-RPC unit tests", readme
         )
         self.assertIn("Exposes **9 live MCP tools (`v2.1.0`)**", readme)
         self.assertIn("MCP%20Server-9%20Tools", readme)

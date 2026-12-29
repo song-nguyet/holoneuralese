@@ -110,6 +110,7 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                 "winsorize_sigma": {
                     "type": "number",
                     "exclusiveMinimum": 0,
+                    "maximum": 1_000_000,
                     "description": "Optional receiver-side MAD winsorization threshold (e.g. 4.0) applied to psi before decoding; helps sparse impulses/bursts, not diffuse noise.",
                 },
             },

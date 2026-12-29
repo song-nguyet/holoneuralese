@@ -233,14 +233,14 @@ class HolographicThoughtCapsule:
         superposition.  This is a multi-start heuristic, not a guarantee of
         the global optimum.
         """
-        if not roles:
-            return {}
         if len(set(roles)) != len(roles):
             raise ValueError("roles must not contain duplicates")
         if type(refine_passes) is not int or not 0 <= refine_passes <= 256:
             raise ValueError("refine_passes must be an integer in [0, 256]")
         if type(restarts) is not int or not 0 <= restarts <= 64:
             raise ValueError("restarts must be an integer in [0, 64]")
+        if not roles:
+            return {}
         cb = np.asarray(codebook, dtype=np.float64)
         if cb.ndim != 2 or cb.shape[1] != self.dim or cb.shape[0] != len(names):
             raise ValueError("codebook must be [len(names), dim]")

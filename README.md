@@ -105,7 +105,14 @@ pip install -e ".[viz]"
 # Run full interactive terminal demo
 holoneuralese demo
 
-# Run all 91 mathematical & MCP JSON-RPC unit tests
+# Compose / decode capsules from the shell (URI or raw binary file)
+holoneuralese compose --branch goal=ship_ft --branch risk=timeout_bug --dim 256
+holoneuralese decode-all --uri "ntp1://..." --concepts ship_ft,timeout_bug,other
+holoneuralese compose --branch a=alpha --branch b=beta --dim 128 --bits 4 --out cap.ntp --out-format binary
+holoneuralese decode-all --file cap.ntp --concepts alpha,beta --winsorize 4.0
+holoneuralese inspect --file cap.ntp
+
+# Run all 97 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine

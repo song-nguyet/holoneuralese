@@ -211,6 +211,21 @@ class TestJointResidualDecode(unittest.TestCase):
         for i in range(1, 8):
             self.assertEqual(out[roles[i]][0], names[idx[i]])
 
+    def test_empty_roles_validates_refine_and_restarts(self):
+        cap = HolographicThoughtCapsule(dim=16)
+        empty_cb = np.zeros((0, 16))
+        for kwargs in (
+            {"refine_passes": -1},
+            {"refine_passes": 257},
+            {"refine_passes": True},
+            {"restarts": -1},
+            {"restarts": 65},
+            {"restarts": True},
+        ):
+            with self.assertRaises(ValueError):
+                cap.decode_all_residual_ranked([], [], empty_cb, **kwargs)
+        self.assertEqual(cap.decode_all_residual_ranked([], [], empty_cb), {})
+
     def test_counting_capacity_bound_helper(self):
         self.assertEqual(counting_capacity_bound(1024, 256), 128)
         self.assertEqual(counting_capacity_bound(1024, 512), 113)
