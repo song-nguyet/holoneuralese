@@ -731,3 +731,37 @@ runs. Scoring is done in float32 (fp16 values are exactly representable in
 float32); this can shift a 4-decimal score by at most a rounding unit compared
 with the float64 path. Malformed rows are still skipped identically. Results:
 `benchmarks/episodic_index_cache_results.jsonl`.
+
+## Space-link receiver: MAD winsorization + joint residual decode (2026-12-30)
+
+`decode_capsule_robust(capsule, names, codebook, roles=None, sigma_limit=4.0)`
+applies existing MAD winsorization to `psi` and then `decode_all_residual`.
+`holo_decode_all` MCP accepts `winsorize_sigma` for the same pipeline.
+`benchmarks/space_joint_receiver.py` repeats the synthetic channel models at
+d=1024, codebook N=128, 50 independent seeded trials/cell (branch Top-1 mean;
+bootstrap 95% CIs and timings in the JSONL):
+
+| K | scenario | single raw | winsor4 + single | winsor4 + joint greedy | winsor4 + joint refine8 |
+|---|---|---|---|---|---|
+| 48 | clean | 0.970 | 0.970 | 1.000 | 1.000 |
+| 48 | AWGN 0 dB | 0.728 | 0.728 | 0.845 | **0.889** [0.868, 0.909] |
+| 48 | AWGN -10 dB | **0.142** | 0.142 | 0.079 | 0.076 |
+| 48 | cosmic impulse | 0.543 | 0.967 | **1.000** | 1.000 |
+| 48 | 16-sample burst | 0.490 | 0.916 | **1.000** | 1.000 |
+| 48 | 20% block fade | 0.932 | 0.934 | **1.000** | 1.000 |
+| 16 | AWGN 0 dB | 0.998 | 0.998 | 1.000 | 1.000 |
+| 16 | cosmic impulse | 0.958 | 1.000 | 1.000 | 1.000 |
+| 16 | 16-sample burst | 0.971 | 0.999 | 1.000 | 1.000 |
+| 16 | AWGN -10 dB | **0.420** | 0.420 | 0.320 | 0.316 |
+
+Reading honestly: winsorized joint decoding reaches 1.000 in 50/50 trials for
+the sparse impulse and 16-sample burst at both loads, and improves clean,
+fade, and AWGN-0 dB cells (+11.6 points over single-role at K=48 AWGN 0 dB;
+refinement adds another +4.3 points there and costs ~2x). Winsorization does
+nothing for AWGN and the joint decoder is **worse** than single-role decoding
+under extreme diffuse noise (-10 dB: 0.079 vs 0.142 at K=48; 0.320 vs 0.420
+at K=16), because greedy cancellation compounds errors when the matched-filter
+SNR is far below 1. Un-denoised joint decode also degrades under bursts
+(0.392 at K=48) — the denoiser is essential for outliers. Both are synthetic
+controlled channels, not RF/spacecraft data. Results:
+`benchmarks/space_joint_receiver_results.jsonl`.

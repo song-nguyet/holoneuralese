@@ -30,3 +30,42 @@ def winsorize_channel_impulses(vector: np.ndarray, sigma_limit: float = 4.0) -> 
         return x.copy()
     return np.clip(x, center - sigma_limit * robust_sigma,
                    center + sigma_limit * robust_sigma)
+
+
+def decode_capsule_robust(
+    capsule,
+    names,
+    codebook,
+    roles=None,
+    *,
+    sigma_limit: float = 4.0,
+    refine_passes: int = 0,
+    restarts: int = 0,
+    min_cosine=None,
+):
+    """MAD winsorize ``capsule.psi`` then decode all roles jointly.
+
+    This is the receiver-side pipeline measured in
+    ``benchmarks/space_joint_receiver.py``: 4-sigma winsorization followed by
+    ``decode_all_residual``. On synthetic sparse-impulse and 16-sample-burst
+    channels at d=1024/K=48 it reached 1.000 Top-1 in 50/50 trials, versus
+    0.967/0.916 for winsorized single-role decoding. It is not a diffuse-noise
+    solution: under AWGN 0 dB it gives ~0.85-0.89 vs ~0.73 single-role, and at
+    -10 dB the joint decoder is *worse* than single-role decoding. Returns the
+    same mapping as ``decode_all_residual`` (or the gated checked mapping when
+    ``min_cosine`` is given).
+    """
+    from .unitary_hrr import HolographicThoughtCapsule
+
+    clean = HolographicThoughtCapsule(dim=capsule.dim, namespace_seed=capsule.namespace_seed)
+    clean.psi = winsorize_channel_impulses(capsule.psi, sigma_limit)
+    clean.manifest_roles = list(capsule.manifest_roles)
+    role_list = list(roles) if roles is not None else list(capsule.manifest_roles)
+    if min_cosine is None:
+        return clean.decode_all_residual(
+            role_list, names, codebook, refine_passes=refine_passes, restarts=restarts
+        )
+    return clean.decode_all_residual_checked(
+        role_list, names, codebook, min_cosine=min_cosine,
+        refine_passes=refine_passes, restarts=restarts,
+    )
