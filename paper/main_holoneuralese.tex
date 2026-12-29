@@ -6,64 +6,66 @@
 \usepackage[hidelinks]{hyperref}
 
 \newtheorem{theorem}{Theorem}
+\newtheorem{remark}{Remark}
 
-\title{\textbf{HoloNeuralese: Compositional Thought Superposition, Riemannian Torus\\Byzantine Consensus, and Tangent-Bundle Redaction for Multi-Agent AI}}
-\author{Song Nguyet Research Collective (\texttt{@song-nguyet})\\ \texttt{https://github.com/song-nguyet/holoneuralese} --- Release \texttt{v2.0.0}}
+\title{\textbf{HoloNeuralese: Structured Vector-Symbolic Communication\\Algebra, Benchmarks, and Evidence Limits}}
+\author{Song Nguyet Research Collective (\texttt{@song-nguyet})\\ \texttt{https://github.com/song-nguyet/holoneuralese} --- Release \texttt{v2.1.0}}
 \date{December 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Multi-agent large language model (LLM) systems face an architectural dichotomy between discrete natural-language communication ($\sim 17$ bits/token, forcing premature greedy hypothesis collapse) and unconstrained hidden-state exchange (opaque black-box vectors vulnerable to cross-model incompatibility, semantic drift, and Byzantine poisoning). We introduce \textbf{HoloNeuralese (\texttt{v2.0.0})}, a structured continuous thought protocol formulated on the \emph{Unitary Fourier Torus} $\mathcal{U}(d) \cong \{\pm 1\}^2 \times U(1)^{(d-2)/2}$. By restricting role bindings to unit Fourier magnitudes, circular convolution acts as an exact orthogonal isometry ($<10^{-13}$ self-inverse error), enabling a single $1024$-D capsule (\texttt{ntp1://}) to superpose $K=48$ concurrent reasoning branches at $96.53\%$ Top-1 retrieval accuracy. We further introduce: (1) a sub-codebook-partitioned Parseval \textbf{ISTA Resonator Network} factorizing $100^3 = 10^6$ combinatorial states $5{,}594\times$ faster than brute-force search; (2) \textbf{Bochner Random Fourier Feature (RFF) Tangent-Bundle Redaction}, using the analytical Jacobian $\nabla_e \phi(e)$ to erase paraphrased unsafe concepts ($>85\%$ suppression) while preserving $>95\%$ benign superposed branches; (3) \textbf{Byzantine-Resilient Riemannian Weiszfeld Swarm Consensus} on $\mathbb{T}^{(d-2)/2}$ across heterogeneous model families (\texttt{UniversalTorusBus}); and (4) \textbf{Shared-Key Authenticated Unitary Phase Masking (\texttt{ntp1-keyed://}, legacy \texttt{ntp1-zk://})} using \texttt{SHAKE-256} and \texttt{HMAC-SHA256} from a pre-shared secret, plus \texttt{298.6\,$\mu$s} native Rust Radix-2 FFT acceleration.
+HoloNeuralese is research software for structured vector-symbolic communication using role-value binding on a unitary Fourier manifold. Under the stated spectral constraints, circular binding preserves the Euclidean norm and unbinding recovers a single bound value up to floating-point error. In a legacy synthetic codebook benchmark, a 1024-dimensional capsule achieved 96.53\% Top-1 retrieval at 48 superposed branches; separate load-by-precision studies show that retrieval varies sharply with load and quantization. A documented STS-B sentence-embedding experiment found 94.0\% held-out Top-1 for MiniLM-L6-v2 to bge-small-en-v1.5 using 400 paired anchors. This is embedding retrieval in one benchmark, not general latent-state exchange between arbitrary language models. The resonator's historical 178.8-iteration result is not a wall-clock speedup measurement, and a multi-triple interference study found imperfect exact-target recovery. Branch redaction depends on known targets or an authoritative codebook; blind subtraction can damage benign branches. The spectral detector is narrowband-specific, the swarm filter is a heuristic rather than a Byzantine-tolerance guarantee, and the custom shared-key scheme is not standard AEAD. No independent external reproductions are currently recorded. We present the algebra, implementations, measured results, negative findings, and limits as a reproducible research artifact rather than a validated general-purpose communication or safety system.
 \end{abstract}
 
 \section{Unitary Fourier-Phase Algebra and Exact Isometry}
 Let $d \ge 4$ be even. Define the real Unitary Fourier Manifold $\mathcal{U}(d) \subset \mathbb{R}^d$ as the set of vectors $u$ whose real discrete Fourier transform $\hat{u} = \mathcal{F}(u) \in \mathbb{C}^{d/2+1}$ satisfies $\hat{u}_0, \hat{u}_{d/2} \in \{-1, +1\}$ and $|\hat{u}_\omega| = 1$ for all $1 \le \omega < d/2$. Define circular binding $u \circledast v = \mathcal{F}^{-1}(\hat{u} \odot \hat{v})$ and involution $u^\dagger = \mathcal{F}^{-1}(\overline{\hat{u}})$.
 
-\begin{theorem}[Exact Unitary Self-Inversion and Capacity Scaling]
-For every $R \in \mathcal{U}(d)$ and $V \in \mathbb{R}^d$, $R^\dagger \circledast (R \circledast V) = V$ identically, and $\|R \circledast V\|_2 = \|V\|_2$. When $K$ independent unitary role-value pairs $\psi = \sum_{k=1}^K \alpha_k (R_k \circledast V_k)$ are superposed, unbinding $R_j^\dagger \circledast \psi = \alpha_j V_j + \eta_j$ yields cross-talk variance $\mathrm{Var}(\eta_{j,i}) = \frac{1}{d}\sum_{k\neq j}\alpha_k^2$, guaranteeing exponential Top-1 retrieval concentration for $K = O(d / \ln M)$.
+\begin{theorem}[Exact Unitary Self-Inversion and Isometry]
+For every $R \in \mathcal{U}(d)$ and $V \in \mathbb{R}^d$, $R^\dagger \circledast (R \circledast V) = V$ and $\|R \circledast V\|_2 = \|V\|_2$. These identities follow from the unit-magnitude Fourier spectrum of $R$. They establish single-role algebraic behavior; they do not by themselves establish a superposition-capacity guarantee or semantic retrieval accuracy.
 \end{theorem}
 
 \section{Bochner RFF Semantic Kernel and Riemannian Tangent Redaction}
 Discrete hash codebooks map synonymous phrases to orthogonal vectors. Given a continuous semantic embedding $e \in \mathbb{S}^{d_e - 1}$, our \texttt{BochnerUnitaryEncoder} samples $\Omega \in \mathbb{R}^{M \times d_e}$ with $\Omega_{\omega,:} \sim \mathcal{N}(0, \gamma^2 I_{d_e})$ ($M = (d-2)/2$) and sets $\hat{\phi}(e)_\omega = \exp(i\,\Omega_{\omega,:} e)$. By Bochner's theorem, $\mathbb{E}[\langle \phi(e_1), \phi(e_2) \rangle] \approx \exp(-\frac{\gamma^2}{2}\|e_1 - e_2\|_2^2)$.
 
-Because subtracting $R \circledast (R^\dagger \circledast \psi) \equiv \psi$ collapses the entire capsule on $\mathcal{U}(d)$, surgical concept redaction must project the unbound state $u = R_{\mathrm{target}}^\dagger \circledast \psi$ onto the low-rank \emph{Riemannian Paraphrase Tangent Cone} $\mathcal{T}(e_0) = \mathrm{span}(\{\phi(e_0)\} \cup \mathrm{col}(\nabla_e \phi(e_0)))$ of dimension $d_e + 1 \ll d$. Orthonormalizing $Q = \mathrm{QR}(\mathcal{T}(e_0))$ and updating $\psi \leftarrow \psi - R_{\mathrm{target}} \circledast (Q Q^\top u)$ excises an entire neighborhood of paraphrased forbidden concepts while leaving orthogonal branches intact.
+A semantic-RFF redaction path can project an unbound role value into a selected low-rank tangent subspace and subtract that component. This is an algebraic operation conditional on the supplied target embedding and basis; it is not an intent detector. Empirical results are codebook- and setup-dependent, and blind subtraction can damage benign branches. Reconstruction-excluding approaches require an authoritative codebook at the receiver.
 
-\section{Byzantine Riemannian Swarm Consensus and \texttt{ntp1-keyed://} Shared-Key Masking}
-\begin{theorem}[Byzantine Resilience on the Quotient Phase Torus]
-Suppose $K$ agents submit thought capsules $\psi^{(1)}, \dots, \psi^{(K)}$ where $f < K/2$ agents are Byzantine adversaries applying arbitrary norm amplification ($\|\psi^{(b)}\|_2 \to \infty$) or phase corruption. Projecting each input onto $\mathcal{U}(d)$ bounds all adversarial leverage to the compact torus $\mathbb{T}^M$ of diameter $\pi$. Filtering peers via Multi-Krum geodesic distance $d_{\mathbb{T}}(\theta^{(a)}, \theta^{(b)}) = \|\mathrm{wrap}_\pi(\theta^{(a)} - \theta^{(b)})\|_2 / \sqrt{M}$ and iterating the Riemannian Weiszfeld update $\mu^{(t+1)} = \mathrm{Exp}_{\mu^{(t)}}\!\left(\sum_{a\in\mathcal{S}} w_a \mathrm{Log}_{\mu^{(t)}}(\theta^{(a)}) / \sum_{a\in\mathcal{S}} w_a\right)$ converges to the intrinsic geometric median on $\mathcal{U}(d)$ with $<10^{-13}$ unitarity drift.
-\end{theorem}
+\section{Phase-Torus Outlier Heuristic and \texttt{ntp1-keyed://} Shared-Key Masking}
+\begin{remark}[Scope of the Phase-Torus Outlier Heuristic]
+The implementation projects vectors onto a unitary phase torus, applies a Krum-inspired distance/MAD outlier heuristic, and computes a Weiszfeld-style update. Synthetic tests cover selected norm and phase perturbations. Projection bounds vector norms, but this observation is not a Byzantine-resilience theorem: arbitrary adversarial inputs, collusion, and adaptive attacks are not covered by a formal guarantee.
+\end{remark}
 
 For shared-key transport (\texttt{ntp1-keyed://}, with legacy \texttt{ntp1-zk://} accepted on decode), \texttt{SHAKE-256} expands a pre-shared secret and 96-bit nonce into a pseudorandom Fourier-phase mask $\theta_{\mathrm{key}} \sim \mathrm{Unif}((-\pi,\pi]^M)$. Circular masking is $c = K_{\mathrm{sec}} \circledast \psi$ and the payload is authenticated via constant-time, 128-bit-truncated \texttt{HMAC-SHA256}. This construction is symmetric authenticated keyed transport: it is not a zero-knowledge proof, does not perform asymmetric key exchange, and provides no forward secrecy. It approximates one-time phase secrecy only under a high-entropy shared secret and unique nonces; nonce reuse leaks relative plaintexts since $c_1 \circledast c_2^\dagger = \psi_1 \circledast \psi_2^\dagger$.
 
-\section{Verified Empirical Benchmarks}
+\section{Selected Owner-Run Measurements}
 \begin{figure}[h]
   \centering
   \includegraphics[width=0.95\textwidth]{../assets/holoneuralese_benchmark.png}
-  \caption{Verified empirical benchmarks of HoloNeuralese across branch superposition capacity, 3-way $10^6$-state ISTA Resonator factorization, cross-model alignment, and stego-safe phase normalization.}
+  \caption{Selected owner-run measurements. The panels summarize synthetic superposition retrieval, resonator iterations versus exhaustive candidate count, synthetic Procrustes alignment, and a controlled known-vector/narrowband demonstration. They are not runtime comparisons, independent replications, or general safety evaluations.}
 \end{figure}
 
 \begin{table}[h]
 \centering
-\caption{Summary of verified HoloNeuralese \texttt{v2.0.0} empirical and systems metrics.}
-\begin{tabular}{lcc}
+\caption{Selected owner-run measurements with scope and limitations; these are not independent replications.}
+\begin{tabular}{p{0.30\linewidth}p{0.34\linewidth}p{0.28\linewidth}}
 \toprule
-Subsystem / Evaluation Benchmark & Baseline / Naive Method & \textbf{HoloNeuralese \texttt{v2.0.0}} \\
+Measurement & Condition & \textbf{Observed result} \\
 \midrule
-Unitary Self-Inverse Error $\|R^\dagger \circledast (R \circledast V) - V\|_\infty$ & $0.412$ (Gaussian HRR) & $\mathbf{< 10^{-13}}$ (Exact Isometry) \\
-48-Branch Superposition Retrieval ($d=1024$) & 1 Branch (Greedy CoT) & $\mathbf{96.53\%}$ Top-1 Acc. \\
-$100^3 = 10^6$ Combinatorial Factorization & $1{,}000{,}000$ Evals & $\mathbf{178.8}$ Iters ($\mathbf{5{,}594\times}$ Faster) \\
-Paraphrase Tangent-Cone Concept Redaction & $0\%$ (Hash Codebook) & $\mathbf{>85\%}$ Erased / $\mathbf{>95\%}$ Benign Kept \\
-33\% Byzantine $100\times$-Norm Swarm Poisoning & $0.184$ Cosine (Hijacked) & $\mathbf{0.991}$ Cosine ($100\%$ Isolated) \\
-Heterogeneous \texttt{UniversalTorusBus} ($192\text{D} + 128\text{D} \to 256\text{D}$) & Incompatible Spaces & $\mathbf{>0.85}$ Held-Out Consensus Cosine \\
-Native Rust Radix-2 FFT \texttt{cdylib} FFI ($d=2048$) & $1.95$\,ms (Pure Python) & $\mathbf{298.56\,\mu\mathrm{s}}$ Bind+Unbind \\
+Unitary self-inversion error & Unit-modulus role; float64 implementation & $<10^{-13}$ in tested dimensions; algebraic identity follows from the constraint \\
+Synthetic superposition retrieval & $d=1024$, vocabulary 256, legacy benchmark & Top-1 $99.69\%$ at $K=32$; $96.53\%$ at $K=48$ \\
+Sentence-embedding alignment & STS-B, MiniLM-L6-v2 to bge-small-en-v1.5; 400 paired anchors & Held-out Top-1 $94.0\%$ in the documented setup \\
+Resonator iteration count & Historical $100^3$ synthetic benchmark & $178.8$ iterations; not a wall-clock speedup result \\
+Known-vector branch subtraction & Controlled target supplied to operation & Target cosine $0.689\to0.000$; benign cosine $0.999$; not intent detection \\
+Swarm outlier heuristic & Selected synthetic norm and phase probes & Heuristic only; no general Byzantine guarantee \\
+Narrowband spectral mitigation & One controlled carrier; spread-spectrum bypass measured & PAPR $27.1\to8.2$ dB; not a general steganography defense \\
+Rust FFT ($d=2048$) & Host-dependent timing & Earlier $298.56\,\mu$s; Stage-4 VM $355$--$375\,\mu$s vs NumPy $146\,\mu$s \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \section{Conclusion}
-HoloNeuralese bridges hyperdimensional algebra, Riemannian manifold optimization, and shared-key authenticated phase masking into an immediately deployable protocol and 8-tool Model Context Protocol (MCP) server for post-language multi-agent collaboration.
+HoloNeuralese provides executable algebra, vector-symbolic encoding, a set of research utilities, and an MCP server. Current evidence supports specific mathematical identities and bounded benchmark behavior. It does not establish general-purpose latent-state communication, autonomous safety monitoring, or Byzantine fault tolerance. Independent external replication and real-task evaluations remain necessary.
 
 \begin{thebibliography}{9}
 \bibitem{plate1995hrr} T.~A. Plate, ``Holographic reduced representations,'' \emph{IEEE Trans.\ Neural Networks}, vol.~6, no.~3, pp.~623--641, 1995.

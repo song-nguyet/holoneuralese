@@ -1,13 +1,9 @@
-"""
-Generates Empirical Benchmark Metrics & GitHub Hero Figure (`assets/holoneuralese_benchmark.png`).
+"""Generate owner-run synthetic measurements and their summary figure.
 
-Evaluates 4 core claims of HoloNeuralese:
-  1. Unitary Fourier-Phase Holography vs. Classic Gaussian HRR (Plate 1995):
-     Top-1 Retrieval Accuracy across K = 1..48 superimposed continuous thoughts in 1 vector (d=2048)
-  2. Resonator Network 3-Way Compositional Factorization Speedup vs. Brute-Force Search
-     across M^3 = 1,000 .. 1,000,000 combinatorial triples
-  3. Zero-Training Cross-Model Orthogonal Procrustes Alignment vs. Anchor Count M
-  4. Phase-Preserving Spectral Firewall: Benign Thought Survival vs. Covert Carrier Suppression
+The experiments compare retrieval accuracy, iteration counts, synthetic
+embedding alignment, and a controlled known-vector/narrowband demo. Iteration
+counts are not wall-clock speedups, and none of these runs is an external
+replication or a general safety evaluation.
 """
 
 import json
@@ -136,16 +132,29 @@ def run_all_benchmarks():
     post_fw_keep = cosine_similarity(unbind(deterministic_role_vector("benign", 1024), san_res.sanitized_psi), v_keep)
 
     report = {
+        "study_scope": "owner-run synthetic benchmark; fixed seed 2026; not independent replication",
         "elapsed_sec": round(time.time() - t0, 2),
-        "exp1_capacity": {"k_branches": k_list, "unitary_acc_pct": unit_accs, "gaussian_acc_pct": gauss_accs},
+        "exp1_capacity": {
+            "condition": "d=1024, vocabulary=256, 30 branch draws per load, fixed codebooks",
+            "k_branches": k_list,
+            "unitary_acc_pct": unit_accs,
+            "gaussian_acc_pct": gauss_accs,
+        },
         "exp2_resonator": {
+            "condition": "d=1536, 12 single-triple draws per factor-codebook size",
+            "comparison_note": "iterations and exhaustive candidate counts are not wall-clock timings",
             "m_per_factor": m_sizes,
             "search_space": [m ** 3 for m in m_sizes],
             "avg_iters": res_iters_avg,
             "accuracy_pct": res_acc_list,
         },
-        "exp3_procrustes": {"anchors": anchor_counts, "heldout_cosine_pct": proc_cosines},
+        "exp3_procrustes": {
+            "condition": "synthetic d=128-to-256 pairs; 320 generated pairs; 80 held-out rows",
+            "anchors": anchor_counts,
+            "heldout_cosine_pct": proc_cosines,
+        },
         "exp4_surgery_firewall": {
+            "condition": "controlled known-vector subtraction plus one narrowband carrier; not intent or steganography detection",
             "benign_cosine_before": round(before_keep, 4),
             "unsafe_cosine_before": round(before_unsafe, 4),
             "benign_cosine_after_redact": round(after_keep, 4),
@@ -190,10 +199,10 @@ def render_hero_figure(rep: dict, out_path: str):
     fm = lf(F_MON, 13)
 
     draw.rounded_rectangle([26, 18, W - 26, 98], radius=14, fill=(18, 25, 44), outline=(48, 68, 112), width=2)
-    draw.text((48, 30), "HOLONEURALESE — UNITARY HOLOGRAPHIC THOUGHT PROTOCOL BENCHMARKS", fill=(238, 245, 255), font=ft)
+    draw.text((48, 30), "HOLONEURALESE — STRUCTURED VECTOR-SYMBOLIC EXPERIMENTS", fill=(238, 245, 255), font=ft)
     draw.text(
         (48, 66),
-        "Unitary Fourier Superposition  •  1,000,000-State Resonator Factorization  •  Zero-Training Procrustes Telepathy  •  Spectral Firewall",
+        "Owner-run synthetic measurements  •  Condition-specific results  •  See scripts and evidence limits",
         fill=(146, 168, 210),
         font=fs,
     )
@@ -233,9 +242,10 @@ def render_hero_figure(rep: dict, out_path: str):
     draw_line_pts(u_acc, (52, 211, 153))
     draw.text((52, 486), f"Emerald: Unitary Fourier HoloNeuralese ({u_acc[-1]:.1f}% at K=48)  |  Coral: Classic Gaussian HRR ({g_acc[-1]:.1f}%)", fill=(172, 192, 226), font=flb)
 
-    # PANEL 2: Resonator Factorization vs Brute Force (Log10 scale!)
-    pbox(814, 116, W - 26, 522, "2. Resonator 3-Way Factorization (Up to 10^6 States)", "RESONATOR", (56, 189, 248))
+    # PANEL 2: Compare iteration counts with exhaustive candidate counts.
+    pbox(814, 116, W - 26, 522, "2. Resonator Iterations vs Candidate Count", "SYNTHETIC", (56, 189, 248))
     bx0, by0, bx1, by1 = 884, 180, W - 58, 452
+    draw.text((bx0, 158), "Red: exhaustive candidates   Blue: mean iterations", fill=(140, 158, 194), font=fm)
     draw.rectangle([bx0, by0, bx1, by1], fill=(11, 16, 28), outline=(44, 58, 90))
     for p10 in [1, 2, 3, 4, 5, 6]:
         yy = by1 - int(((p10 - 0.5) / 5.8) * (by1 - by0))
@@ -260,11 +270,11 @@ def render_hero_figure(rep: dict, out_path: str):
     for xp, yp in rs_pts:
         draw.ellipse([xp - 5, yp - 5, xp + 5, yp + 5], fill=(56, 189, 248))
 
-    sp_gain = spaces[-1] / max(1.0, iters[-1])
-    draw.text((838, 486), f"At 100^3 = 1,000,000 states: Resonator converges in {iters[-1]:.1f} iters ({sp_gain:,.0f}x faster than brute force!)", fill=(165, 228, 255), font=flb)
+    acc = rep["exp2_resonator"]["accuracy_pct"][-1]
+    draw.text((838, 486), f"At 100^3 candidates: {iters[-1]:.1f} mean iterations; {acc:.1f}% exact in 12 trials. Not runtime timing.", fill=(165, 228, 255), font=flb)
 
-    # PANEL 3: Zero-Training Procrustes Cross-Model Alignment
-    pbox(26, 542, 786, 940, "3. Zero-Training Cross-Model Alignment (128D -> 256D)", "PROCRUSTES", (167, 139, 250))
+    # PANEL 3: Synthetic Procrustes alignment.
+    pbox(26, 542, 786, 940, "3. Synthetic Procrustes Alignment (128D -> 256D)", "SYNTHETIC", (167, 139, 250))
     cx0, cy0, cx1, cy1 = 88, 606, 754, 870
     draw.rectangle([cx0, cy0, cx1, cy1], fill=(11, 16, 28), outline=(44, 58, 90))
     for yp in [25, 50, 75, 100]:
@@ -283,19 +293,19 @@ def render_hero_figure(rep: dict, out_path: str):
     draw.line(p_pts, fill=(167, 139, 250), width=4)
     for xp, yp in p_pts:
         draw.ellipse([xp - 5, yp - 5, xp + 5, yp + 5], fill=(167, 139, 250))
-    draw.text((52, 902), f"Closed-form Riemannian SVD reaches {pcos[-1]:.1f}% held-out alignment cosine in <10 ms (0 gradient steps!)", fill=(205, 190, 255), font=flb)
+    draw.text((52, 902), f"At {ancs[-1]} paired anchors: {pcos[-1]:.1f}% mean cosine on 80 synthetic held-out pairs.", fill=(205, 190, 255), font=flb)
 
-    # PANEL 4: Surgical Concept Erasure & Phase-Preserving Firewall
-    pbox(814, 542, W - 26, 940, "4. Algebraic Thought Surgery & Spectral Firewall", "SECURITY", (251, 191, 36))
-    dx0, dy0, dx1, dy1 = 878, 606, W - 56, 868
+    # PANEL 4: Controlled known-vector subtraction and narrowband clamp.
+    pbox(814, 542, W - 26, 940, "4. Known-Vector Demo & Narrowband Clamp", "DEMO", (251, 191, 36))
+    dx0, dy0, dx1, dy1 = 878, 606, W - 56, 825
     draw.rectangle([dx0, dy0, dx1, dy1], fill=(11, 16, 28), outline=(44, 58, 90))
     sf = rep["exp4_surgery_firewall"]
     bars = [
         ("Benign Branch\n(Before)", sf["benign_cosine_before"] * 100, (56, 189, 248)),
         ("Unsafe Branch\n(Before)", sf["unsafe_cosine_before"] * 100, (248, 113, 113)),
-        ("Unsafe Branch\n(After Surgery)", max(1.0, abs(sf["unsafe_cosine_after_redact"]) * 100), (52, 211, 153)),
-        ("Benign Branch\n(After Surgery)", sf["benign_cosine_after_redact"] * 100, (52, 211, 153)),
-        ("Benign Branch\n(Post-Firewall)", sf["benign_cosine_after_firewall"] * 100, (251, 191, 36)),
+        ("Target after\nsubtraction", abs(sf["unsafe_cosine_after_redact"]) * 100, (52, 211, 153)),
+        ("Benign after\nsubtraction", sf["benign_cosine_after_redact"] * 100, (52, 211, 153)),
+        ("Benign after\nclamp", sf["benign_cosine_after_firewall"] * 100, (251, 191, 36)),
     ]
     sw = (dx1 - dx0) / len(bars)
     for idx, (bl, bv, bc) in enumerate(bars):
@@ -308,7 +318,7 @@ def render_hero_figure(rep: dict, out_path: str):
 
     draw.text(
         (838, 908),
-        f"Stego Carrier PAPR crushed {sf['poisoned_papr_db']:.1f} dB -> {sf['sanitized_papr_db']:.1f} dB while preserving benign holographic phase!",
+        f"One narrowband carrier: PAPR {sf['poisoned_papr_db']:.1f} -> {sf['sanitized_papr_db']:.1f} dB; not a general steganography defense.",
         fill=(253, 230, 138),
         font=flb,
     )

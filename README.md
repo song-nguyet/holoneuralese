@@ -1,4 +1,4 @@
-# HoloNeuralese — Vector exchange between AI models
+# HoloNeuralese — Structured vector-symbolic communication experiments
 
 > 📖 **[HoloNeuralese Explained — full scientific explainer (EN/VI) / Giải thích khoa học đầy đủ song ngữ Anh–Việt](https://song-nguyet.github.io/holoneuralese/explained.html)**
 
@@ -10,7 +10,7 @@
   <a href="https://song-nguyet.github.io/holoneuralese/"><img src="https://img.shields.io/badge/Live%20Studio-GitHub%20Pages-34d399" alt="Live Studio" /></a>
   <a href="https://github.com/song-nguyet/holoneuralese/releases/latest"><img src="https://img.shields.io/github/v/release/song-nguyet/holoneuralese?label=Release&color=10b981" alt="Latest release" /></a>
   <img src="https://img.shields.io/badge/MCP%20Server-8%20Tools%20%2B%20SQLite%20Memory-38bdf8" alt="MCP Server" />
-  <img src="https://img.shields.io/badge/Rust%20FFT-298%20%C2%B5s-fbbf24" alt="Rust Accelerator" />
+  <img src="https://img.shields.io/badge/Rust%20FFT-zero--dependency-fbbf24" alt="Zero-dependency Rust FFT" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-a78bfa" alt="MIT License" /></a>
 </p>
 
@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <b>Give AI Agents Compositional Telepathy — Without Losing Human Oversight.</b><br/>
+  <b>A structured vector-symbolic communication experiment for multi-agent systems.</b><br/>
   <a href="https://song-nguyet.github.io/holoneuralese/"><b>Launch the in-browser vector demo</b></a> •
   <a href="#giải-thích-chi-tiết-bằng-tiếng-việt"><b>🇻🇳 Đọc Bản Giải Thích Tiếng Việt Đầy Đủ</b></a>
 </p>
@@ -28,23 +28,23 @@
 > Sibling repos: [`neuralese-stego-sspj`](https://github.com/song-nguyet/neuralese-stego-sspj) · [`axiom-latentshark`](https://github.com/song-nguyet/axiom-latentshark) · [`sheaf-neuralese`](https://github.com/song-nguyet/sheaf-neuralese) · [`neuralese-sdk`](https://github.com/song-nguyet/neuralese-sdk) · [`neuralese-pocket-lab`](https://github.com/song-nguyet/neuralese-pocket-lab) · [`universal-cognitive-bus`](https://github.com/song-nguyet/universal-cognitive-bus) · [`jko-neuralese`](https://github.com/song-nguyet/jko-neuralese) — full 13-repo table at the hub.
 > **Reproducible experiments:** [HoloNeuralese Science Lab](https://github.com/song-nguyet/holoneuralese-science) — capacity, quantization, role-algebra ablations, adversarial probes, scripts and raw results.
 > **Scientific legitimacy audit (EN/VI):** [claims, evidence, limitations, and repair plan](docs/scientific_legitimacy_audit.md).
-> **📋 Evidence status (Baseline 2026):** claim IDs, seeds, artifacts and limits live in the [claims ledger](https://github.com/song-nguyet/song-nguyet.github.io/blob/main/CLAIMS.md); rerun instructions in [REPRO.md](https://github.com/song-nguyet/song-nguyet.github.io/blob/main/REPRO.md). **External independent reproductions: 0** (2026-12-16). This repository is empirical measurement for **C09** — anchor fits, not held-out generalization.
+> **Evidence scope:** 0 independent external reproductions recorded. Results include algebraic tests, owner-run synthetic benchmarks, and a bounded MiniLM→BGE sentence-embedding study. They do not demonstrate general latent-state communication between arbitrary LLMs or a safety guarantee. See the [bilingual scientific audit](docs/scientific_legitimacy_audit.md) and [raw experiments](https://github.com/song-nguyet/holoneuralese-science).
 
 ---
 
-## What's New in `v2.0.0` — Universal Heterogeneous Unitary Torus Bus & Compiled Paper PDF
+## Historical `v2.0.0` release notes — heterogeneous torus bus & compiled paper
 
 1. **Universal Heterogeneous Unitary Torus Bus (`src/holoneuralese/heterogeneous_torus_bus.py`):**
-   - Connects heterogeneous LLM dimensions (`Qwen2.5`, `SmolLM2`, `Llama-3`) onto a shared Unitary Fourier Torus via SVD Stiefel Semi-Isometries with Byzantine-resilient Riemannian Weiszfeld consensus (`12/12` tests OK).
+   - Implements dimension adapters and a phase-torus outlier heuristic. The code does not establish interoperability between those named LLMs or a general Byzantine-resilience guarantee; see the audit below.
 2. **Compiled Conference LaTeX Paper PDF (`HoloNeuralese_Paper_v2.0.pdf`) & Python Wheel/SDist** attached automatically via Tectonic CI + `CITATION.cff`.
    - Download the paper and packages from the [v2.0.0 release](https://github.com/song-nguyet/holoneuralese/releases/tag/v2.0.0).
 
 ---
 
-## v1.0.0 Release Notes — Byzantine-Resilient Riemannian Swarm Consensus & Shared-Key `ntp1-keyed://`
+## Historical v1.0.0 subsystem — torus outlier heuristic & shared-key transport
 
-1. **Byzantine-Resilient Geodesic Swarm Consensus on $\mathbb{T}^{(d-2)/2}$ (`src/holoneuralese/swarm_consensus.py`):**
-   - Projects incoming multi-agent capsules onto the exact Unitary Fourier Torus (instantly neutralizing $100\times$ norm-amplification hijacks), applies Multi-Krum / MAD intrinsic geodesic fencing on $\mathbb{T}^M$ (`100%` poisoned agent isolation up to $f < K/2$), and solves the **Riemannian Weiszfeld Geometric Median** via iterative $\operatorname{Log}_\mu / \operatorname{Exp}_\mu$ maps on $U(1)^M$ (`> 0.985` true consensus cosine vs. `< 0.25` naive Euclidean average, `< 1e-13` self-inverse unitarity error).
+1. **Geodesic swarm outlier heuristic on $\mathbb{T}^{(d-2)/2}$ (`src/holoneuralese/swarm_consensus.py`):**
+   - Projects vectors onto the unitary torus, then uses a Krum-inspired distance/MAD filter and Weiszfeld-style update. Selected synthetic tests cover particular norm and phase attacks. This is not a general Byzantine-tolerance theorem or guarantee.
 2. **Shared-Key Authenticated Unitary Phase Masking (`SharedKeyUnitaryCipher`, `ntp1-keyed://v1...`; legacy aliases `ZeroTrustUnitaryCipher` and `ntp1-zk://`):**
    - Derives a per-nonce pseudorandom unitary mask $K_{\text{sec}} \in \mathcal{U}(d)$ via `SHAKE-256` from a pre-shared symmetric secret, applies circular phase masking $c = K_{\text{sec}} \circledast \psi$, and authenticates the payload with a 128-bit truncated `HMAC-SHA256` tag. This is **symmetric authenticated keyed transport** with exact authorized unmasking (`< 1e-13` in $O(d \log d)$); it is **not** a zero-knowledge proof, asymmetric key exchange, or forward-secret AEAD. Security assumes a high-entropy pre-shared secret and unique nonces—reusing a nonce reveals relative plaintexts (`c1 ⊛ c2† = ψ1 ⊛ ψ2†`).
 
@@ -52,42 +52,39 @@
 
 ## 1. What Problem Does HoloNeuralese Solve? (English)
 
-Today's multi-agent AI workflows face an architectural dilemma:
-- **Discrete Text Chat (`JSON / Markdown CoT`):** Human-readable and model-agnostic, **but** suffers from severe token bloat (~17 bits/token) and forces premature greedy commitment to a single hypothesis.
-- **Raw Continuous Neuralese (`COCONUT / LatentMAS / KV-Cache`):** High-bandwidth superposition, **but** acts as an unreadable black box, breaks across heterogeneous model families, cannot have individual sub-thoughts edited without full re-inference, and is vulnerable to covert steganography.
+One research question for multi-agent systems is whether a structured vector representation can help with selected batch-routing or state-transfer tasks. Text is readable and broadly interoperable; latent-vector interfaces depend on model and deployment compatibility. This repository measures a narrower role-value encoding and compares it with text on a limited downstream task.
 
-**HoloNeuralese** introduces a third paradigm—**Structured Unitary Holographic Neuralese**—encoding multi-branch continuous reasoning on the **Unitary Fourier Torus** ($\mathbb{T}^{d/2}$):
+**HoloNeuralese** is an experimental structured vector-symbolic representation that encodes multiple role-value branches on a unitary Fourier manifold. The code demonstrates algebraic binding/unbinding and measures retrieval under specified codebooks; it does not establish general-purpose exchange of model thoughts.
 
 $$\psi = \sum_{k=1}^{K} \alpha_k \, \big(R_k \circledast V_k\big), \qquad u \circledast v = \mathcal{F}^{-1}\!\big(\mathcal{F}(u) \odot \mathcal{F}(v)\big), \qquad \big|\mathcal{F}(R_k)_\omega\big| \equiv 1 \;\;\forall \omega$$
 
 ### Five Core Scientific & Engineering Pillars
 
-1. **Exact Noiseless Unitary Inversion (`< 1e-14` Self-Error):**
+1. **Unitary self-inversion (float64 roundtrip error `< 1e-14`):**
    Classic Gaussian Holographic Reduced Representations (Plate 1995) suffer from self-inversion noise because $|\mathcal{F}(r)_\omega| \ne 1$. By constraining role vectors strictly to unit Fourier magnitudes with conjugate symmetry (DC and Nyquist $\in \{-1, +1\}$), circular convolution becomes an **exact orthogonal isometry**:
    $$R_k^\dagger \circledast (R_k \circledast V_k) = \mathcal{F}^{-1}\!\big(\overline{\mathcal{F}(R_k)} \odot \mathcal{F}(R_k) \odot \mathcal{F}(V_k)\big) \equiv V_k$$
-   A single `1024-D` capsule (`ntp1://...`) holds **$K = 48$ simultaneous reasoning branches at `96.53%` Top-1 retrieval accuracy**.
+   A synthetic `d=1024`, 256-candidate benchmark reports `96.53%` Top-1 at `K=48`; accuracy changes with load, codebook, precision, and candidate distribution. The factorial sweep and downstream tests are below.
 2. **Structured Branch Inspection & Redaction:**
    A monitor can unbind a role in $O(d \log d)$ time and subtract a known unsafe branch. The `0.000` unsafe cosine / `0.999` benign cosine result is a controlled known-vector demonstration; blind subtraction can damage benign branches. The stronger blind result uses reconstruction from an authoritative codebook (see Stage 3 measurements below).
-3. **Hierarchical ISTA Resonator Factorization (`5,594x` Speedup):**
-   When an agent transmits a 3-way composed thought $\psi = \text{Actor} \circledast \text{Action} \circledast \text{Target}$ over $100 \times 100 \times 100 = 1{,}000{,}000$ combinatorial possibilities, our sub-codebook **ISTA Soft-Thresholding Fourier Resonator** recovers the exact triple in **`178.8` iterations on average** instead of $10^6$ brute-force checks.
-4. **Zero-Training Cross-Model Telepathy (`< 10 ms`):**
-   Given $M$ shared public anchor concepts embedded by Model A ($d_A$) and Model B ($d_B$), closed-form **Riemannian Orthogonal Procrustes SVD** ($W^* = UV^\top$ from $A_{\text{pad}}^\top B_{\text{pad}} = U \Sigma V^\top$) aligns heterogeneous spaces isometrically with **0 gradient steps** (`92.8%–100.0%` held-out cosine on synthetic anchors; **real embeddings**: MiniLM→BGE-small 384d Top-1 94.0% at 1,500 anchors/2,000 words, asymmetric 384↔768 only 65–76% — anchors ≳3–4× dimension required, issue #3).
-5. **Phase-Preserving Spectral Firewall + Ready-to-Use MCP Server + Native Rust FFT (`298 µs`):**
-   Winsorizes anomalous **narrowband** Fourier carrier spikes (`PAPR` reduced from `27.1 dB` $\to$ `8.2 dB`) while keeping complex phases intact (`99.0%` benign survival). **Limit (measured 2026-12-27, issue #3): spread-spectrum steganography bypasses this firewall** — 32 embedded bits recover at 99.8–100% after sanitization with 0–2% detection at every tested amplitude, because spread-spectrum energy is statistically indistinguishable from a legitimate capsule (spectral flatness/PAPR/kurtosis overlap completely). Narrowband-carrier defense only, not a general steganography defense. Ships with a JSON-RPC 2.0 `stdio` **MCP Server** (`holoneuralese-mcp`) and a zero-dependency **Rust Radix-2 FFT Accelerator** (`3,349` 2048-D bind+unbind ops/sec).
+3. **3-way resonator (synthetic benchmark):** The earlier `100³` benchmark reported `178.8` iterations against one million exhaustive candidates. This is a candidate-count/iteration comparison, not a measured wall-clock speedup. In a separate `d=512`, 20-item study with triple interference, exact-target recovery was `82.5%`; the result depends on codebook and load.
+4. **Anchor-based sentence-embedding alignment (no gradient training):**
+   Given paired anchors, orthogonal Procrustes fits a map with zero gradient steps. On the documented STS-B sentence study, MiniLM-L6-v2→bge-small-en-v1.5 reached `94.0%` Top-1 with 400 anchors on held-out sentences. This demonstrates retrieval in that benchmark, not arbitrary LLM hidden-state exchange.
+5. **Narrowband spectral mitigation + MCP server + Rust FFT:**
+   Winsorizes anomalous **narrowband** Fourier carrier spikes (`PAPR` reduced from `27.1 dB` $\to$ `8.2 dB`) while keeping complex phases intact (`99.0%` benign survival). In the tested spread-spectrum probes, 32 embedded bits remained recoverable at 99.8–100% after sanitization and measured detection was 0–2%; the tested feature distributions overlapped. This is a narrowband mitigation, not a general steganography defense. The repo also includes a JSON-RPC 2.0 `stdio` MCP server and a zero-dependency Rust Radix-2 FFT. The earlier `298.56 µs` result is hardware-specific; Stage 4 measured `355–375 µs` on another VM, slower than NumPy there.
 
 ---
 
 ## 2. Empirical Summary (`assets/benchmark_metrics.json`)
 
-| Capability / Benchmark | Metric | Verified Result |
+| Capability / Benchmark | Metric | Observed result |
 | :--- | :--- | :---: |
 | **Unitary Self-Inversion Precision** ($d=1024$) | $\max_i |(R^\dagger \circledast (R \circledast x))_i - x_i|$ | **`< 1.0e-14`** (`cos = 1.000000000000`) |
-| **Dense Superposition Capacity** ($d=1024, |V|=256$) | Top-1 Retrieval at $K=32$ / $K=48$ branches | **`99.69%` / `96.53%`** |
-| **3-Way Resonator Factorization** ($100^3 = 10^6$ states) | Avg. Iterations / Speedup vs. Brute Force | **`178.8 iters` (`5,594x` faster)** |
-| **Cross-Model Procrustes Alignment** ($128\text{D} \to 256\text{D}$) | Held-out Cosine Similarity ($0$ training steps) | **`92.75%` (noisy) / `100.0%` (noiseless)** |
-| **Surgical Unsafe Concept Erasure** | Unsafe Branch Cosine $\to$ Benign Branch Cosine | **`0.689 → 0.000`** (Benign: **`0.999`**) |
-| **Phase-Preserving Spectral Firewall** | Stego PAPR Suppression / Post-Firewall Benign Cosine | **`27.1 dB → 8.2 dB` / `98.97%`** |
-| **Native Rust Radix-2 FFT Core** ($d=2048$) | `bind + unbind` Roundtrip Latency | **`298.56 µs` (`3,349 ops/sec`)** |
+| **Synthetic superposition retrieval** ($d=1024, |V|=256$) | Top-1 at $K=32$ / $K=48$ in the legacy benchmark | **`99.69%` / `96.53%`; condition-specific** |
+| **3-Way Resonator (earlier synthetic benchmark)** | Iterations / exhaustive candidate count | **`178.8` iterations; not a wall-clock speedup claim** |
+| **Sentence embedding alignment** (MiniLM→BGE-small) | Held-out Top-1, 400 paired anchors | **`94.0%` in the documented STS-B setup** |
+| **Known-vector branch subtraction (controlled demo)** | Unsafe / benign branch cosine | **`0.689 → 0.000` / `0.999`; not an intent detector** |
+| **Narrowband spectral mitigation** | Carrier PAPR / benign cosine | **`27.1 dB → 8.2 dB` / `98.97%`; spread-spectrum bypasses it** |
+| **Native Rust Radix-2 FFT Core** ($d=2048$) | Roundtrip timing varies by host | **Earlier: `298.56 µs`; Stage-4 VM: `355–375 µs` vs NumPy `146 µs`** |
 
 ---
 
@@ -120,47 +117,51 @@ cd rust && cargo test --release && cargo run --release
 }
 ```
 Exposes **8 live MCP tools (`v0.2.0`)**:
-- `holo_compose_capsule`, `holo_query_branch`, `holo_surgical_redact` *(now supporting `semantic_rff=true` fuzzy Bochner Random Fourier Feature semantics & paraphrase-resilient thought redaction!)*
+- `holo_compose_capsule`, `holo_query_branch`, `holo_surgical_redact` *(supports an experimental semantic-RFF option; redaction quality depends on codebook and target distribution and is not a safety guarantee)*
 - `holo_firewall_audit`, `holo_resonator_demo`
-- **Persistent Zero-Token Episodic Memory Bus (`SQLite WAL`):** `holo_memory_commit`, `holo_memory_recall`, and `holo_memory_merge` — share compressed reasoning states across sessions without bloating the LLM context window!
-- **Zero-Overhead Rust C-ABI FFI (`native_accel.py`):** Python `fast_bind` / `fast_unbind` automatically loads compiled `libholoneuralese_rs` via `ctypes`.
+- **Persistent SQLite episodic memory bus:** `holo_memory_commit`, `holo_memory_recall`, and `holo_memory_merge` — store and retrieve compressed records across sessions; semantic usefulness depends on the stored representation and recall query.
+- **Optional Rust C-ABI FFI (`native_accel.py`):** Python `fast_bind` / `fast_unbind` can load a compiled `libholoneuralese_rs` via `ctypes`; performance depends on the host and may be slower than NumPy.
 
 ---
 
 ## Security Limit: bare capsules have no branch integrity (measured 2026-12-27, issue #3)
 
-Anyone who knows a role vector can flip that branch to an arbitrary value
-with alpha ~= 1.0 (one branch-weight unit). Integrity requires the
-shared-key cipher layer (`ntp1-keyed://`); never trust a bare capsule from
-an untrusted sender. Pinned by `tests/test_branch_integrity_limit.py`.
+A bare `ntp1://` capsule uses CRC32 for accidental-corruption detection; it has
+no sender authentication. Anyone who knows a role vector can edit a branch.
+For integrity, verify the shared-key HMAC envelope (`seal_capsule()` or the
+keyed transport) before semantic decoding. The keyed construction is custom
+symmetric authentication, not standard AEAD; for confidentiality and replay
+protection across untrusted networks, wrap transport in a standard AEAD and
+manage unique nonces. Never trust a bare capsule from an untrusted sender. Pinned by `tests/test_branch_integrity_limit.py`.
 
 **Stage-1 fix (roadmap issue #8, `integrity.py`):** `seal_capsule()` adds
 HMAC-SHA256 tags (16 B capsule + 16 B/branch + 16 B nonce; 544 B at K=32,
 seal/verify ~0.68 ms) — the alpha ~= 1.0 flip and any psi edit fail
 `verify_capsule()`, and per-branch tags bind each role to its exact sealed
-value. Against spread-spectrum steganography, detection is infeasible, so
-`reconstruct_from_decoded()` projects psi onto the valid branch subspace at
-the receiving boundary: measured bit recovery 0–6.7% (firewall alone:
+value. In the tested spread-spectrum setup, measured detection was low and
+sanitization alone preserved most payload bits. `reconstruct_from_decoded()`
+projects psi onto the valid branch subspace at the receiving boundary:
+measured bit recovery 0–6.7% (spectral sanitization alone:
 99.5–100%) with Top-1 retrieval preserved (99.4–100%). Coordinate
 quantization alone (int8/int4) does **not** erase the payload. Numbers:
 `benchmarks/stage1_integrity.py`, gate pinned by `tests/test_stage1_integrity.py`.
 
 ## Giải Thích Chi Tiết Bằng Tiếng Việt
 
-### 1. Ý tưởng Đột phá của HoloNeuralese
-Trong các hệ thống đa tác tử (Multi-Agent AI), nếu các Agent nói chuyện bằng văn bản/JSON thì cực kỳ tốn token và chậm; nhưng nếu truyền thẳng vector ẩn thô (**Neuralese**) thì con người hoàn toàn không đọc được, không sửa được ý nghĩ lỗi bên trong, và hai mô hình khác hãng không thể nói chuyện với nhau.
+### 1. HoloNeuralese là gì
+Đây là một thử nghiệm biểu diễn vector-symbolic cho các hệ đa tác tử. Văn bản có thể đọc và dùng giữa nhiều hệ thống; vector ẩn phụ thuộc giao diện và model cụ thể. Repo đo một cách mã hóa các nhánh role-value và một số tác vụ retrieval, chưa chứng minh thay thế văn bản hay trao đổi hidden-state giữa các model bất kỳ.
 
-**HoloNeuralese** biến mỗi vector suy nghĩ liên tục thành một **Bản ghi Toàn ảnh Pha Đơn nguyên Fourier (`ntp1://...`)**:
-1. **Nghịch đảo Đơn nguyên Tuyệt đối (`unitary_hrr.py`):** Mỗi vai trò ngữ nghĩa (`goal`, `hypothesis_1`, `risk_flag`...) được sinh trên mặt xuyến Fourier có biên độ tần số bằng đúng $1$. Nhờ đó phép trói buộc $R \circledast V$ bảo toàn chuẩn Euclid 100% và giải trói $R^\dagger \circledast (R \circledast V) = V$ không hề sinh nhiễu tự thân (sai số `< 1e-14`), cho phép gói **48 nhánh suy nghĩ song song vào duy nhất 1 vector `1024` chiều**.
-2. **Phẫu thuật Cắt bỏ Ý nghĩ Nguy hiểm (`surgical_redact`):** Khi phát hiện trong gói tin vector có chứa nhánh ý định xấu (ví dụ `bypass_sandbox` hay `exfiltrate_env_keys`), hệ thống trừ đại số trực tiếp thành phần $R_{\text{risk}} \circledast V_{\text{unsafe}}$ ngay trên không gian số thực — xóa nhánh độc hại về **`0.000`** mà không cần dịch sang chữ, thậm chí làm giảm nhiễu giao thoa giúp các nhánh suy nghĩ hợp pháp còn lại rõ nét lên **`0.999`**.
-3. **Mạng Cộng hưởng Phân rã Tổ hợp `ISTA Resonator`:** Giải bài toán tìm tổ hợp 3 nhân tố `Chủ thể ⊛ Hành động ⊛ Mục tiêu` giữa **1.000.000 khả năng ($100^3$)** chỉ bằng trung bình `178.8` bước lặp ma trận trong miền tần số RFFT (nhanh gấp **`5.594 lần`** dò vét cạn).
-4. **Thần giao cách cảm Xuyên Mô hình Không cần Huấn luyện (`procrustes_bridge.py`):** Chỉ cần nhúng một bộ từ neo chung qua 2 mô hình có số chiều khác nhau ($128\text{D}$ và $256\text{D}$), nghiệm đóng trực giao **Procrustes SVD** tìm ngay ma trận xoay bảo toàn góc chỉ trong `< 10 ms` với **0 bước train**.
-5. **Tường lửa phổ có giới hạn & MCP Server (`stego_firewall.py`, `mcp_server.py`):** Giảm sóng mang giấu tin narrowband (PAPR `27.1 dB` xuống `8.2 dB`, cosine mẫu lành `98.97%`); không chặn được spread-spectrum. Đây là biện pháp narrowband, không phải tường lửa steganography tổng quát. Đi kèm `holoneuralese-mcp` để cắm ngay vào **Claude Code, OpenCode, Cursor, Gemini CLI** và lõi tăng tốc **Rust Radix-2 FFT** (`298 µs`/vòng).
+**HoloNeuralese** là một biểu diễn vector-symbolic thử nghiệm cho các nhánh role-value có cấu trúc. Phép toán cốt lõi có tính đẳng cự dưới điều kiện phổ nêu trên; khả năng truy xuất chồng chập phụ thuộc tải, codebook, lượng tử hóa và bộ giải.
+1. **Nghịch đảo đơn nguyên (`unitary_hrr.py`):** Với role có mọi hệ số Fourier độ lớn bằng $1$, bind bảo toàn chuẩn và unbind khôi phục giá trị đơn lẻ đến sai số dấu phẩy động. Benchmark tổng hợp cũ tại d=1024, vocab=256 ghi nhận Top-1 `99.69%` ở K=32 và `96.53%` ở K=48; đây là kết quả theo điều kiện benchmark, không phải dung lượng đảm bảo cho vector suy nghĩ nói chung.
+2. **Redaction nhánh có điều kiện (`surgical_redact`):** Phép trừ đại số có thể xóa một vector nguy hiểm đã biết trong thử nghiệm kiểm soát. Nhận diện ý định xấu không tự động được giải quyết; phép trừ mù có thể làm hỏng nhánh lành. Phương án tái dựng cần codebook có thẩm quyền và chưa phải bảo đảm an toàn.
+3. **Resonator 3 nhân tố:** Benchmark cũ với $100^3$ tổ hợp báo trung bình `178.8` vòng lặp, không phải tăng tốc wall-clock. Một thử nghiệm riêng tại d=512, codebook 20 phần tử, có triple nhiễu, tìm đúng triple đích trong `82.5%` lượt.
+4. **Căn chỉnh embedding câu bằng anchor (`procrustes_bridge.py`):** Procrustes fit từ các cặp anchor, không dùng gradient. Trên STS-B với MiniLM-L6-v2→bge-small-en-v1.5, Top-1 held-out đạt `94.0%` ở 400 anchors; đây không chứng minh trao đổi hidden-state tổng quát giữa LLM.
+5. **Giảm carrier narrowband & MCP Server (`stego_firewall.py`, `mcp_server.py`):** Giảm sóng mang hẹp trong một số phép đo (PAPR `27.1 dB` xuống `8.2 dB`, cosine mẫu lành `98.97%`); các probe spread-spectrum đã thử vẫn khôi phục payload. Đây không phải bộ chặn steganography tổng quát. MCP server có thể cấu hình với các client hỗ trợ MCP; lõi Rust Radix-2 FFT không phụ thuộc thư viện ngoài. Số đo latency phụ thuộc máy; Stage 4 ghi nhận Rust chậm hơn NumPy trên VM đã đo.
 
 ### 2. Sơ đồ Thư mục Mã nguồn
 - `src/holoneuralese/unitary_hrr.py` — Đại số toàn ảnh Fourier đơn nguyên, phẫu thuật vector & mạng cộng hưởng ISTA Resonator.
 - `src/holoneuralese/procrustes_bridge.py` — Cầu nối trực giao Procrustes SVD giữa các không gian ẩn khác chiều.
-- `src/holoneuralese/stego_firewall.py` — Tường lửa kiểm định độ phẳng phổ Wiener & cắt đỉnh giữ pha PAPR.
+- `src/holoneuralese/stego_firewall.py` — Bộ phát hiện và giảm carrier narrowband theo đặc trưng phổ/PAPR; không phải bộ chặn steganography tổng quát.
 - `src/holoneuralese/capsule.py` — Bộ mã hóa nén `zlib + fp16 + CRC32` sang chuẩn URI `ntp1://...`.
 - `src/holoneuralese/mcp_server.py` — Máy chủ giao thức MCP JSON-RPC 2.0 chuẩn `stdio` cho các AI Agent.
 - `rust/src/lib.rs` — Nhân tăng tốc Cooley–Tukey Radix-2 FFT viết bằng Rust thuần 0 thư viện ngoài.
@@ -487,23 +488,10 @@ items/codebook, 1,667 calls per cell). At threshold 0.5, null confidence was
 composite confidence/exact recovery was 80.4–82.7%. The scale fix works, but
 the current threshold still has nonzero false positives and misses about
 17–20% of these small-d true composites. Scores are clamped to [-1,1] against
-floating-point overshoot. This small-d calibration does not transfer
-automatically to larger codebooks/dimensions. Script/results:
-`benchmarks/resonator_confidence_10k.py` and
-`benchmarks/resonator_confidence_10k_results.jsonl`.
-
-## Resonator confidence long run (2026-12-31)
-
-One billion full API calls is beyond this environment: a 1,000-call pilot took
-6.7 s at d=64, implying about 77 days for one billion calls before analysis.
-We ran **10,002 real API calls** instead: 5,001 random non-composites and
-5,001 exact composites over scales `1e-4`, `1`, and `1e4` (d=64, six
-items/codebook, 1,667 calls per cell). At threshold 0.5, null confidence was
-2/1,667 (0.12%) at the first two scales and 0/1,667 at the third; true
-composite confidence/exact recovery was 80.4–82.7%. The scale fix works, but
-the current threshold still has nonzero false positives and misses about
-17–20% of these small-d true composites. Scores are clamped to [-1,1] against
-floating-point overshoot. This small-d calibration does not transfer
-automatically to larger codebooks/dimensions. Script/results:
+floating-point overshoot. `similarity` is normalized reconstruction cosine;
+`confident` only means it meets `confidence_threshold` (default 0.5), not that
+the triple has a calibrated probability of being correct. The checked API
+returns the threshold and this semantics tag explicitly. This small-d
+calibration does not transfer automatically to larger codebooks/dimensions. Script/results:
 `benchmarks/resonator_confidence_10k.py` and
 `benchmarks/resonator_confidence_10k_results.jsonl`.

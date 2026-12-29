@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="theme-color" content="#0d1426" />
-<meta name="description" content="HoloNeuralese explained bilingually (EN/VI): unitary holographic vectors, exact inversion, surgical redaction, resonator factorization, Procrustes cross-model transfer, Byzantine consensus, shared-key cipher — with measured numbers and known weaknesses." />
+<meta name="description" content="Bilingual explanation of HoloNeuralese: unitary role-value binding, bounded retrieval and embedding-alignment experiments, implementation details, and evidence limits." />
 <title>HoloNeuralese Explained — Giải thích HoloNeuralese (EN/VI)</title>
 <style>
   :root{--bg:#050811;--panel:#0d1426;--panel2:#141e38;--border:#25365e;--text:#eef4ff;--muted:#8fa5d4;--emerald:#34d399;--cyan:#38bdf8;--amber:#fbbf24;--coral:#f87171;--violet:#a78bfa}
@@ -36,7 +36,7 @@
 <body>
 <div class="hero">
   <h1>HoloNeuralese, Explained — Giải thích HoloNeuralese</h1>
-  <p><b>EN:</b> How AI agents can exchange structured thought-vectors instead of text — the mathematics, the physics analogies, the measured numbers, and the known weaknesses, stated plainly. &nbsp; <b>VI:</b> Cách các agent AI trao đổi vector tư duy có cấu trúc thay vì văn bản — toán học, liên hệ vật lý, số đo thật và điểm yếu đã biết, nói thẳng.</p>
+  <p><b>EN:</b> What this repository implements and what its measurements support: role-value vector binding, bounded retrieval experiments, and known limitations. &nbsp; <b>VI:</b> Repo này triển khai gì và các phép đo hỗ trợ điều gì: bind vector role-value, thí nghiệm truy xuất có giới hạn và các điểm yếu đã biết.</p>
   <p style="margin-top:8px">Repo: <a href="https://github.com/song-nguyet/holoneuralese">github.com/song-nguyet/holoneuralese</a> · DOI: <a href="https://doi.org/10.5281/zenodo.25467742">10.5281/zenodo.25467742</a> · Measurements: <a href="https://github.com/song-nguyet/holoneuralese/issues/3">issue #3</a> · <a href="./">← Home / Trang chủ</a></p>
 </div>
 
@@ -50,7 +50,7 @@
     <li>Surgical redaction / Xóa phẫu thuật</li>
     <li>Resonator factorization / Phân tích resonator</li>
     <li>Cross-model transfer (Procrustes) / Truyền chéo họ model</li>
-    <li>Byzantine swarm consensus / Đồng thuận kháng Byzantine</li>
+    <li>Phase-torus outlier heuristic / Heuristic lọc ngoại lệ trên torus pha</li>
     <li>Shared-key cipher &amp; nonce leakage / Cipher khóa chung và rò rỉ nonce</li>
     <li>Byte budget / Ngân sách byte</li>
     <li>Honest weaknesses / Điểm yếu trung thực</li>
@@ -60,11 +60,11 @@
 
 <section><h2>1. The problem / Bài toán</h2><div class="cols">
 <div><div class="lang">ENGLISH</div>
-<div class="plain"><b>In plain words:</b> two AIs talking in text is like two chefs exchanging full written recipes when they only need to pass a taste. Text is readable but slow and forces one single interpretation. Passing raw internal vectors is fast but a black box nobody can inspect or edit.</div>
-<p>Text (JSON / chain-of-thought) carries roughly 17 bits per token and forces greedy commitment to one hypothesis. Raw latent vectors (COCONUT, LatentMAS, KV-cache sharing) carry superposed hypotheses at high bandwidth, but they break across model families, cannot have one sub-thought edited without re-running inference, and form an uncontrolled covert channel. HoloNeuralese proposes a third path: <b>vectors with algebraic structure</b> — each sub-thought is bound to a role, superposed into one capsule, and unbound exactly.</p></div>
+<div class="plain"><b>In plain words:</b> HoloNeuralese is a research prototype for storing several role-value pairs in one vector and querying them with algebraic operations. Text remains more readable; compatibility and bandwidth depend on the task, model interface, and encoding.</div>
+<p>This repository does not establish that arbitrary models can exchange hidden states or that capsules outperform text in general. Its evidence covers algebraic identities, synthetic retrieval, and a bounded sentence-embedding routing study. Treat any broader multi-agent use as a hypothesis to test.</p></div>
 <div class="vi"><div class="lang">TIẾNG VIỆT</div>
-<div class="plain"><b>Nói dễ hiểu:</b> hai AI nói chuyện bằng văn bản giống hai đầu bếp trao nhau cả công thức viết tay khi chỉ cần truyền một vị nếm. Văn bản đọc được nhưng chậm và ép chọn một cách hiểu duy nhất. Truyền vector nội bộ thô thì nhanh nhưng là hộp đen, không ai kiểm tra hay sửa được.</div>
-<p>Văn bản (JSON / chain-of-thought) mang khoảng 17 bit mỗi token và buộc cam kết sớm vào một giả thuyết. Vector latent thô (COCONUT, LatentMAS, chia sẻ KV-cache) mang nhiều giả thuyết chồng chập với băng thông cao, nhưng vỡ khi khác họ model, không sửa được một ý con mà không chạy lại suy luận, và tạo kênh giấu tin không kiểm soát. HoloNeuralese đề xuất đường thứ ba: <b>vector có cấu trúc đại số</b> — mỗi ý con buộc vào một vai, cộng chồng thành một capsule, và tháo ra chính xác.</p></div>
+<div class="plain"><b>Nói dễ hiểu:</b> HoloNeuralese là nguyên mẫu nghiên cứu để lưu nhiều cặp vai trò-giá-trị trong một vector và truy vấn chúng bằng phép toán đại số. Văn bản dễ đọc hơn; khả năng tương thích và băng thông phụ thuộc nhiệm vụ, giao diện model và cách mã hóa.</div>
+<p>Repo chưa chứng minh model bất kỳ có thể trao đổi hidden-state hay capsule tốt hơn văn bản nói chung. Bằng chứng hiện gồm đồng nhất thức đại số, retrieval tổng hợp và một nghiên cứu routing embedding câu có giới hạn. Mọi ứng dụng đa tác tử rộng hơn vẫn là giả thuyết cần thử nghiệm.</p></div>
 </div></section>
 
 <section><h2>2. Binding by circular convolution / Buộc bằng chập vòng</h2><div class="cols">
@@ -97,111 +97,103 @@
 <div><div class="lang">ENGLISH</div>
 <div class="plain"><b>In plain words:</b> a capsule is one vector holding many labeled ideas at once, like one chord holding many notes. Each extra note makes the others slightly harder to hear. The interference grows with the square root of the number of notes divided by the size of the room.</div>
 <div class="formula">ψ = Σ<sub>k=1..K</sub> α<sub>k</sub> (R<sub>k</sub> ⊛ V<sub>k</sub>)</div>
-<p>Unbinding branch k returns V<sub>k</sub> plus interference from the other K−1 branches, with variance ≈ K/d. Measured independently on 2026-12-27 (codebook 200, 20 trials per point):</p>
-<table><tr><th>d</th><th>K=32</th><th>K=48</th><th>K=64</th><th>K=96</th></tr>
-<tr><td>512</td><td>0.894</td><td>0.712</td><td>0.539</td><td>0.342</td></tr>
-<tr><td>1024</td><td>0.998</td><td>0.951</td><td>0.879</td><td>0.680</td></tr>
-<tr><td>2048</td><td>1.000</td><td>0.999</td><td>0.998</td><td>0.964</td></tr></table>
-<p>Rule of thumb: Top-1 ≥ 95% while <b>K ≲ d/21</b>. Degradation is graceful, following √(K/d) — no cliff. A Gaussian HRR baseline loses by ~4 points at d=512 and ties at d=1024: at large d the unitary advantage is exact inversion and redaction, not raw capacity.</p></div>
+<p>Unbinding branch k returns V<sub>k</sub> plus interference from the other K−1 branches. Capacity is an empirical property of the codebook, candidate set, load, precision, decoder, and noise. One legacy synthetic benchmark (d=1024, 256 candidates) reported Top-1 99.69% at K=32 and 96.53% at K=48. A later run with a 512-item codebook and 10 trials measured 92.3% at d=1024, K=48; d=4096, K=128 measured 99.3%. These are separate conditions, so there is no universal K≈d/21 capacity rule.</p>
+<p>Exact unitary inversion is a property of each bound branch under the stated spectral constraints. It does not guarantee low interference or downstream semantic accuracy in a superposition.</p></div>
 <div class="vi"><div class="lang">TIẾNG VIỆT</div>
 <div class="plain"><b>Nói dễ hiểu:</b> capsule là một vector chứa nhiều ý có nhãn cùng lúc, như một hợp âm chứa nhiều nốt. Thêm mỗi nốt làm các nốt còn lại khó nghe hơn một chút. Nhiễu giao thoa tăng theo căn bậc hai của số nốt chia cho độ lớn căn phòng.</div>
 <div class="formula">ψ = Σ<sub>k=1..K</sub> α<sub>k</sub> (R<sub>k</sub> ⊛ V<sub>k</sub>)</div>
-<p>Tháo nhánh k cho lại V<sub>k</sub> cộng nhiễu từ K−1 nhánh còn lại, phương sai ≈ K/d. Đo độc lập ngày 27/12/2026 (codebook 200, 20 lần thử mỗi điểm):</p>
-<table><tr><th>d</th><th>K=32</th><th>K=48</th><th>K=64</th><th>K=96</th></tr>
-<tr><td>512</td><td>0,894</td><td>0,712</td><td>0,539</td><td>0,342</td></tr>
-<tr><td>1024</td><td>0,998</td><td>0,951</td><td>0,879</td><td>0,680</td></tr>
-<tr><td>2048</td><td>1,000</td><td>0,999</td><td>0,998</td><td>0,964</td></tr></table>
-<p>Quy luật: Top-1 ≥ 95% khi <b>K ≲ d/21</b>. Suy giảm êm theo √(K/d), không vách đá. Baseline Gaussian thua ~4 điểm ở d=512 và hòa ở d=1024: ở chiều lớn, lợi thế unitary là đảo ngược chính xác và xóa phẫu thuật, không phải dung lượng thô.</p></div>
+<p>Tháo nhánh k cho lại V<sub>k</sub> cộng nhiễu giao thoa từ K−1 nhánh còn lại. Dung lượng phụ thuộc codebook, tập ứng viên, tải, lượng tử hóa, bộ giải và nhiễu. Một benchmark tổng hợp cũ (d=1024, 256 ứng viên) ghi nhận Top-1 99,69% ở K=32 và 96,53% ở K=48. Một lần đo sau với codebook 512 phần tử và 10 lượt ghi nhận 92,3% tại d=1024, K=48; d=4096, K=128 ghi nhận 99,3%. Đây là các điều kiện riêng, không tạo thành quy luật dung lượng K≈d/21 dùng chung.</p>
+<p>Đảo ngược unitary chính xác là tính chất của từng nhánh khi thỏa ràng buộc phổ. Nó không bảo đảm nhiễu chồng chập thấp hay độ chính xác ngữ nghĩa ở tác vụ downstream.</p></div>
 </div></section>
 
 <section><h2>5. Surgical redaction / Xóa phẫu thuật</h2><div class="cols">
 <div><div class="lang">ENGLISH</div>
-<div class="plain"><b>In plain words:</b> because each idea is a separate term in a sum, a monitor can subtract one dangerous idea algebraically — like removing one instrument from a recording when you know its exact waveform — without decoding anything into words.</div>
+<div class="plain"><b>In plain words:</b> if the target role and value vector are already known, the corresponding bound term can be subtracted algebraically. The operation does not discover whether a value is dangerous.</div>
 <div class="formula">ψ ← ψ − ⟨R<sub>risk</sub>† ⊛ ψ, V<sub>unsafe</sub>⟩ · (R<sub>risk</sub> ⊛ V<sub>unsafe</sub>)</div>
-<p>Measured: the target branch cosine goes 0.2435 → <b>0.0000</b>, benign branches unchanged. This is oversight at the vector layer. Honest caveat: it assumes the monitor already knows the unsafe concept vector.</p></div>
+<p>In one controlled known-vector demonstration, target cosine fell from 0.689 to <b>0.000</b> and benign cosine was 0.999. Blind subtraction can damage benign branches because unbinding contains cross-talk. Reconstruction-excluding can reduce collateral damage in a tested setup, but it requires an authoritative codebook. This is not an intent detector or a safety guarantee.</p></div>
 <div class="vi"><div class="lang">TIẾNG VIỆT</div>
-<div class="plain"><b>Nói dễ hiểu:</b> vì mỗi ý là một số hạng riêng trong tổng, bộ giám sát trừ được một ý nguy hiểm bằng đại số — như gỡ một nhạc cụ khỏi bản thu khi biết chính xác dạng sóng của nó — mà không giải mã gì ra chữ.</div>
+<div class="plain"><b>Nói dễ hiểu:</b> nếu đã biết role và vector giá trị đích, ta có thể trừ số hạng đã bind tương ứng. Phép toán này không tự phát hiện giá trị nào nguy hiểm.</div>
 <div class="formula">ψ ← ψ − ⟨R<sub>risk</sub>† ⊛ ψ, V<sub>unsafe</sub>⟩ · (R<sub>risk</sub> ⊛ V<sub>unsafe</sub>)</div>
-<p>Đo được: cosine nhánh đích 0,2435 → <b>0,0000</b>, nhánh lành giữ nguyên. Đây là giám sát ở tầng vector. Lưu ý trung thực: nó giả định bộ giám sát đã biết trước vector khái niệm xấu.</p></div>
+<p>Trong một demo kiểm soát với vector đích đã biết, cosine nhánh đích giảm từ 0,689 xuống <b>0,000</b>, còn cosine nhánh lành là 0,999. Trừ mù có thể làm hỏng nhánh lành do nhiễu chéo khi unbind. Tái dựng loại trừ giảm tác động phụ trong một thiết lập đã thử nhưng cần codebook có thẩm quyền. Đây không phải bộ nhận diện ý định hay bảo đảm an toàn.</p></div>
 </div></section>
 
 <section><h2>6. Resonator factorization / Phân tích resonator</h2><div class="cols">
 <div><div class="lang">ENGLISH</div>
-<div class="plain"><b>In plain words:</b> given a chord made of Actor × Action × Target, find the three notes. Brute force tries every combination (a million for 100×100×100). A resonator network instead hums guesses back and forth, each guess cleaning the others, until they lock onto the true triple — like three tuners adjusting each other.</div>
-<p>The ISTA soft-thresholding Fourier resonator recovers the exact triple in ~179 iterations on average at d=1024, M=100 (independent re-measurement: 239 under a fresh-codebook protocol; 93–100% success up to M=200, i.e. 8 million states). Failure is silent — callers must check the returned similarity; a <code>confident</code> flag (similarity ≥ 0.5) was added for this.</p></div>
+<div class="plain"><b>In plain words:</b> given a vector formed from three bound codebook items, the resonator iteratively updates candidate factors. Exhaustive enumeration has M³ candidates, but comparing that count with iteration count does not establish a runtime speedup.</div>
+<p>A historical synthetic benchmark reported 178.8 iterations against 1,000,000 exhaustive candidates. In a separate d=512 study with 20-item factor codebooks and triple interference, exact-target recovery was 82.5%. The current <code>confident</code> field is a threshold on normalized reconstruction cosine, not a calibrated probability; it can accept a wrong real triple or miss the intended target. See the experiments and their conditions in the repository audit.</p></div>
 <div class="vi"><div class="lang">TIẾNG VIỆT</div>
-<div class="plain"><b>Nói dễ hiểu:</b> cho một hợp âm gồm Actor × Action × Target, tìm ba nốt đó. Brute-force thử mọi tổ hợp (một triệu với 100×100×100). Mạng resonator thay vào đó ngân nga các phỏng đoán qua lại, mỗi phỏng đoán làm sạch các phỏng đoán còn lại, tới khi khóa đúng bộ ba — như ba người chỉnh dây chỉnh lẫn nhau.</div>
-<p>Resonator Fourier ISTA soft-thresholding khôi phục đúng bộ ba trong ~179 vòng lặp trung bình ở d=1024, M=100 (đo lại độc lập: 239 theo giao thức codebook tươi; thành công 93–100% tới M=200, tức 8 triệu trạng thái). Thất bại thì sai lặng lẽ — người gọi phải kiểm tra similarity trả về; cờ <code>confident</code> (similarity ≥ 0,5) đã được thêm vì lý do này.</p></div>
+<div class="plain"><b>Nói dễ hiểu:</b> khi vector được tạo từ ba phần tử trong codebook đã biết, resonator cập nhật dần các ứng viên nhân tố. Dò toàn bộ có M³ tổ hợp, nhưng so số tổ hợp với số vòng lặp không chứng minh tăng tốc thời gian chạy.</div>
+<p>Một benchmark tổng hợp lịch sử báo 178,8 vòng lặp so với 1.000.000 tổ hợp vét cạn. Trong nghiên cứu riêng d=512, codebook 20 phần tử và có triple gây nhiễu, tỷ lệ tìm đúng chính xác triple đích là 82,5%. Trường <code>confident</code> hiện là ngưỡng trên cosine tái dựng đã chuẩn hóa, không phải xác suất đã hiệu chuẩn; nó có thể nhận nhầm một triple có thật khác hoặc bỏ lỡ triple đích.</p></div>
 </div></section>
 
 <section><h2>7. Cross-model transfer (Procrustes) / Truyền chéo họ model</h2><div class="cols">
 <div><div class="lang">ENGLISH</div>
 <div class="plain"><b>In plain words:</b> two models draw different maps of meaning. Anchor concepts are landmarks both maps share ("dog", "king", "river"). Procrustes finds the rotation that best overlays one map onto the other using only the landmarks — no training, just geometry.</div>
 <div class="formula">W* = U Vᵀ, &nbsp; where U Σ Vᵀ = SVD(AᵀB)</div>
-<p>Synthetic anchors give held-out cosine 92.8–100%, but real embeddings are stricter. Measured 2026-12-27 with real models (all-MiniLM-L6-v2 → bge-small-en-v1.5, both 384d, 2,000 real words):</p>
+<p>Synthetic anchors and sentence embeddings are separate experiments. The table below is word-level retrieval with all-MiniLM-L6-v2 → bge-small-en-v1.5 (both 384d, 2,000 words, measured 2026-12-27):</p>
 <table><tr><th>anchors</th><th>Top-1</th><th>Top-5</th><th>cosine</th></tr>
 <tr><td>200</td><td>0.643</td><td>0.911</td><td>0.539</td></tr>
 <tr><td>500</td><td>0.878</td><td>0.982</td><td>0.616</td></tr>
 <tr><td>1000</td><td>0.926</td><td>0.992</td><td>0.654</td></tr>
 <tr><td>1500</td><td>0.940</td><td>0.995</td><td>0.670</td></tr></table>
-<p>Practical rule: anchors ≳ 3–4× dimension for &gt;90% exact transfer. Asymmetric 384↔768 transfer is harder: 65–76% Top-1 at 1,500 anchors. Sentence-level transfer reached Top-1 100% at 100–200 anchors on template sentences — easier than free text, so treat that number as an upper bound.</p></div>
+<p>In this word-level setup, Top-1 reaches 94.0% at 1,500 anchors. A separate STS-B sentence study reported 94.0% Top-1 at 400 paired anchors. These are task-specific retrieval results, not a general anchor-to-dimension rule or evidence of arbitrary LLM hidden-state exchange. Asymmetric 384↔768 transfer had different results (see the experiment table and report).</p></div>
 <div class="vi"><div class="lang">TIẾNG VIỆT</div>
 <div class="plain"><b>Nói dễ hiểu:</b> hai model vẽ hai bản đồ ý nghĩa khác nhau. Khái niệm neo là mốc cả hai bản đồ cùng có ("chó", "vua", "sông"). Procrustes tìm phép xoay chồng một bản đồ lên bản đồ kia khớp nhất chỉ bằng các mốc — không huấn luyện, chỉ hình học.</div>
 <div class="formula">W* = U Vᵀ, &nbsp; trong đó U Σ Vᵀ = SVD(AᵀB)</div>
-<p>Neo tổng hợp cho cosine held-out 92,8–100%, nhưng embedding thật khắt khe hơn. Đo 27/12/2026 bằng model thật (all-MiniLM-L6-v2 → bge-small-en-v1.5, cùng 384 chiều, 2.000 từ thật):</p>
+<p>Neo tổng hợp và embedding câu là hai thí nghiệm khác nhau. Bảng dưới là retrieval cấp từ với all-MiniLM-L6-v2 → bge-small-en-v1.5 (đều 384 chiều, 2.000 từ, đo 27/12/2026):</p>
 <table><tr><th>neo</th><th>Top-1</th><th>Top-5</th><th>cosine</th></tr>
 <tr><td>200</td><td>0,643</td><td>0,911</td><td>0,539</td></tr>
 <tr><td>500</td><td>0,878</td><td>0,982</td><td>0,616</td></tr>
 <tr><td>1000</td><td>0,926</td><td>0,992</td><td>0,654</td></tr>
 <tr><td>1500</td><td>0,940</td><td>0,995</td><td>0,670</td></tr></table>
-<p>Quy luật thực tế: neo ≳ 3–4× chiều cho truyền chính xác &gt;90%. Bất đối xứng 384↔768 khó hơn: Top-1 65–76% ở 1.500 neo. Truyền cấp câu đạt Top-1 100% ở 100–200 neo trên câu template — dễ hơn văn bản tự do, nên coi số đó là cận trên.</p></div>
+<p>Trong thiết lập từ này, Top-1 đạt 94,0% ở 1.500 neo. Một nghiên cứu STS-B cấp câu riêng báo 94,0% Top-1 ở 400 cặp neo. Đây là kết quả retrieval theo tác vụ cụ thể, không phải quy luật chung giữa số neo và số chiều hay bằng chứng trao đổi hidden-state giữa LLM bất kỳ. Kết quả 384↔768 bất đối xứng khác biệt và được trình bày riêng trong báo cáo thí nghiệm.</p></div>
 </div></section>
 
-<section><h2>8. Byzantine swarm consensus / Đồng thuận kháng Byzantine</h2><div class="cols">
+<section><h2>8. Phase-torus outlier heuristic / Heuristic lọc ngoại lệ trên torus pha</h2><div class="cols">
 <div><div class="lang">ENGLISH</div>
-<div class="plain"><b>In plain words:</b> "Byzantine" means some participants may lie arbitrarily — the classic problem of generals who must agree while some messengers are traitors. A geodesic is the shortest path on a curved surface: on Earth it is a great-circle arc, not a straight tunnel. Here the surface is the torus of phases, so distance must be measured along the curve.</div>
-<p>Mechanism: project every capsule onto the unitary torus (this neutralizes ×100 norm-hijack attacks, because norm is forced to 1), fence outliers by geodesic Multi-Krum/MAD, then take the Riemannian geometric median (Weiszfeld iteration with Log/Exp maps on U(1)<sup>M</sup>). Measured: <b>100% poisoned-agent isolation throughout f &lt; K/2</b>, breaking sharply at f ≥ K/2 — exactly the Byzantine threshold theory requires. A naive Euclidean mean dies from a single norm-hijack agent (cosine ≈ 0). Consensus cosine measured 0.88–0.97 at noise 0.05, below the &gt;0.985 claim, which holds at lower noise.</p></div>
+<div class="plain"><b>In plain words:</b> the implementation maps vectors to phase coordinates, scores outliers using a Krum-inspired distance/MAD heuristic, and applies a Weiszfeld-style update. “Byzantine tolerance” normally means a formal guarantee against arbitrary malicious participants.</div>
+<p>The repository has selected synthetic norm and phase perturbation tests. Projection bounds vector norm, but does not detect arbitrary malicious content. There is no theorem or general guarantee for collusion, adaptive attacks, or the full range of Byzantine behavior. Treat this module as an experimental outlier heuristic.</p></div>
 <div class="vi"><div class="lang">TIẾNG VIỆT</div>
-<div class="plain"><b>Nói dễ hiểu:</b> "Byzantine" nghĩa là một số bên tham gia có thể nói dối tùy ý — bài toán cổ điển các tướng phải thống nhất trong khi vài sứ giả là kẻ phản bội. Geodesic là đường ngắn nhất trên mặt cong: trên Trái Đất là cung vòng tròn lớn, không phải đường hầm thẳng. Ở đây mặt cong là torus pha, nên khoảng cách phải đo dọc theo đường cong.</div>
-<p>Cơ chế: chiếu mọi capsule lên torus unitary (triệt tiêu tấn công norm-hijack ×100 vì norm bị ép về 1), rào ngoại lệ bằng Multi-Krum/MAD geodesic, rồi lấy trung vị hình học Riemannian (lặp Weiszfeld với ánh xạ Log/Exp trên U(1)<sup>M</sup>). Đo được: <b>cách ly 100% agent độc trong toàn vùng f &lt; K/2</b>, vỡ sắc nét tại f ≥ K/2 — đúng ngưỡng lý thuyết Byzantine đòi hỏi. Trung bình Euclid naive chết ngay từ một agent norm-hijack (cosine ≈ 0). Cosine đồng thuận đo 0,88–0,97 ở nhiễu 0,05, thấp hơn claim &gt;0,985 vốn đúng ở nhiễu thấp hơn.</p></div>
+<div class="plain"><b>Nói dễ hiểu:</b> mã nguồn ánh xạ vector sang tọa độ pha, chấm ngoại lệ bằng heuristic khoảng cách kiểu Krum/MAD và áp dụng bước cập nhật kiểu Weiszfeld. “Chống Byzantine” thường hàm ý có bảo đảm hình thức trước tác nhân độc hại tùy ý.</div>
+<p>Repo có một số phép thử tổng hợp với nhiễu chuẩn và pha. Chiếu vector giới hạn chuẩn vector nhưng không phát hiện nội dung độc hại tùy ý. Chưa có định lý hay bảo đảm tổng quát cho thông đồng, tấn công thích nghi hoặc toàn bộ kiểu hành vi Byzantine. Hãy xem module này là heuristic lọc ngoại lệ thử nghiệm.</p></div>
 </div></section>
 
 <section><h2>9. Shared-key cipher &amp; nonce leakage / Cipher khóa chung và rò rỉ nonce</h2><div class="cols">
 <div><div class="lang">ENGLISH</div>
 <div class="plain"><b>In plain words:</b> the cipher scrambles the capsule with a one-time mask derived from a shared secret and a nonce (a number used once). Reusing a nonce is like reusing a one-time pad: subtracting two ciphertexts cancels the mask and exposes the relation between the two plaintexts.</div>
 <div class="formula">c = K<sub>sec</sub> ⊛ ψ, &nbsp; K<sub>sec</sub> from SHAKE-256(secret, nonce), &nbsp; tag = HMAC-SHA256 truncated to 128 bit</div>
-<p>This is symmetric authenticated keyed transport — explicitly <b>not</b> a zero-knowledge proof, not asymmetric key exchange, not forward-secret AEAD. Measured: round-trip cosine 1.000000; wrong secret rejected by HMAC; nonce reuse leaks the relative plaintext with cosine 1.000000. The nonce warning is real and severe.</p></div>
+<p>This is a custom symmetric shared-key construction with HMAC authentication. It is explicitly <b>not</b> zero-knowledge, asymmetric key exchange, or standard AEAD. The HMAC authenticates when verified before decoding; it does not provide general confidentiality or replay protection. Nonce reuse was shown to reveal a relation between payloads in a controlled probe. Use a standard AEAD protocol for untrusted-network confidentiality and replay handling.</p></div>
 <div class="vi"><div class="lang">TIẾNG VIỆT</div>
 <div class="plain"><b>Nói dễ hiểu:</b> cipher xáo trộn capsule bằng mặt nạ dùng một lần suy từ bí mật chung và nonce (số chỉ dùng một lần). Tái dùng nonce giống tái dùng one-time pad: trừ hai bản mã thì mặt nạ triệt tiêu và lộ quan hệ giữa hai bản rõ.</div>
 <div class="formula">c = K<sub>sec</sub> ⊛ ψ, &nbsp; K<sub>sec</sub> từ SHAKE-256(bí mật, nonce), &nbsp; tag = HMAC-SHA256 cắt 128 bit</div>
-<p>Đây là truyền dẫn khóa chung có xác thực đối xứng — ghi rõ <b>không phải</b> zero-knowledge proof, không trao đổi khóa bất đối xứng, không AEAD forward-secret. Đo được: round-trip cosine 1,000000; sai bí mật bị HMAC từ chối; tái dùng nonce rò rỉ bản rõ tương đối với cosine 1,000000. Cảnh báo nonce là thật và nghiêm trọng.</p></div>
+<p>Đây là cấu trúc khóa chung đối xứng tùy biến có xác thực HMAC. Nó <b>không phải</b> zero-knowledge, trao đổi khóa bất đối xứng hay AEAD chuẩn. HMAC xác thực khi được kiểm tra trước khi giải mã; nó không tự cung cấp bí mật tổng quát hay chống phát lại. Probe kiểm soát cho thấy tái dùng nonce làm lộ quan hệ giữa các payload. Hãy dùng giao thức AEAD chuẩn cho mạng không tin cậy và xử lý replay.</p></div>
 </div></section>
 
 <section><h2>10. Byte budget / Ngân sách byte</h2><div class="cols">
 <div><div class="lang">ENGLISH</div>
 <div class="plain"><b>In plain words:</b> how many bytes does one capsule cost on the wire? Quantization is rounding each number to fewer bits, like describing a color with 16 shades instead of millions — surprisingly, retrieval barely notices.</div>
-<p>Measured: int8/int4 quantization costs no retrieval accuracy; 1-bit sign still gives 95.3%; dropping 50% of coordinates gives 88.4%. A d=1024, K=32 capsule at int4 is <b>512 bytes</b> at ~99.7% Top-1, versus ~780 bytes of equivalent JSON. Honestly: the capsule only beats JSON at int4 with large K; the URI text form (2,699 characters for 2 branches) loses badly.</p></div>
+<p>In the documented synthetic setup, int8/int4 quantization changed retrieval little at some tested loads; 1-bit sign reached 95.3% and dropping 50% of coordinates reached 88.4%. A d=1024, K=32 int4 payload is <b>512 bytes</b> in that comparison, versus about 780 bytes for the selected JSON baseline. These figures depend on the benchmark and baseline. The text URI form (2,699 characters for 2 branches) is much larger.</p></div>
 <div class="vi"><div class="lang">TIẾNG VIỆT</div>
 <div class="plain"><b>Nói dễ hiểu:</b> một capsule tốn bao nhiêu byte trên đường truyền? Lượng tử hóa là làm tròn mỗi số xuống ít bit hơn, như mô tả màu bằng 16 sắc thay vì hàng triệu — ngạc nhiên là truy xuất hầu như không nhận ra.</div>
-<p>Đo được: lượng tử int8/int4 không mất độ chính xác truy xuất; dấu 1-bit còn 95,3%; bỏ 50% tọa độ còn 88,4%. Capsule d=1024, K=32 dạng int4 là <b>512 byte</b> ở ~99,7% Top-1, so với ~780 byte JSON tương đương. Trung thực: capsule chỉ thắng JSON ở int4 với K lớn; dạng URI văn bản (2.699 ký tự cho 2 nhánh) thua xa.</p></div>
+<p>Trong thiết lập tổng hợp được ghi lại, lượng tử int8/int4 ít làm đổi retrieval ở một số tải đã thử; dấu 1-bit đạt 95,3% và bỏ 50% tọa độ đạt 88,4%. Payload int4 d=1024, K=32 là <b>512 byte</b> trong phép so sánh đó, so với khoảng 780 byte của baseline JSON được chọn. Các số phụ thuộc benchmark và baseline. URI văn bản (2.699 ký tự cho 2 nhánh) lớn hơn nhiều.</p></div>
 </div></section>
 
 <section><h2>11. Honest weaknesses / Điểm yếu trung thực</h2><div class="cols">
 <div><div class="lang">ENGLISH</div>
-<div class="warn"><b>Spread-spectrum steganography defeats the firewall.</b> The spectral firewall stops narrowband carrier spikes (PAPR 27.1 → 8.2 dB), but hidden data spread thinly across all frequencies passes completely: 32 bits recovered at 99.8–100% after the firewall, detection rate 0–2%. Statistical detection was attempted and shown impossible: the distributions overlap fully. The claim has been narrowed accordingly.</div>
-<div class="warn"><b>A bare capsule has no integrity.</b> Anyone who knows a role vector can flip that branch to an arbitrary value with weight α≈1.0. The shared-key cipher layer is mandatory, not optional.</div>
-<p><b>Unproven:</b> downstream benefit (no experiment yet shows agents solving tasks better with capsules than text); Rust FFT 298.56 µs (code exists, not re-measured on a machine with cargo); free-text sentence transfer; scale beyond d=1024/K=48 versus real LLM latents.</p></div>
+<div class="warn"><b>The spectral detector is narrowband-specific.</b> In tested spread-spectrum probes, 32 bits remained recoverable at 99.8–100% after spectral sanitization and measured detection was 0–2%. That is evidence about those probes, not proof that detection is impossible in general.</div>
+<div class="warn"><b>A bare capsule has no sender authentication.</b> CRC32 detects accidental corruption, not malicious edits. Verify the shared-key HMAC envelope before semantic decoding; the custom construction is not standard AEAD, so use standard AEAD for network confidentiality and replay protection.</div>
+<p><b>Still unproven:</b> improved solutions by real AI agents versus text; general free-text and cross-model hidden-state transfer; broad performance across tasks, languages, model families, and hardware. The equal-byte AG News experiment is partial: capsule routing wins at larger batches, while exact sentence identification loses to JSON at every tested batch size.</p></div>
 <div class="vi"><div class="lang">TIẾNG VIỆT</div>
-<div class="warn"><b>Giấu tin spread-spectrum xuyên thủng firewall.</b> Firewall phổ chặn được gai sóng mang tần số hẹp (PAPR 27,1 → 8,2 dB), nhưng dữ liệu giấu trải mỏng khắp mọi tần số qua trọn vẹn: 32 bit khôi phục 99,8–100% sau firewall, tỉ lệ phát hiện 0–2%. Phát hiện thống kê đã được thử và chứng minh bất khả thi: hai phân phối chồng lấp hoàn toàn. Claim đã được thu hẹp tương ứng.</div>
-<div class="warn"><b>Capsule trần không có toàn vẹn.</b> Ai biết vector vai đều lật được nhánh đó sang giá trị tùy chọn với trọng số α≈1,0. Lớp cipher khóa chung là bắt buộc, không phải tùy chọn.</div>
-<p><b>Chưa chứng minh:</b> lợi ích downstream (chưa thí nghiệm nào cho thấy agent giải quyết nhiệm vụ bằng capsule tốt hơn văn bản); Rust FFT 298,56 µs (có mã, chưa đo lại trên máy có cargo); truyền câu văn bản tự do; quy mô vượt d=1024/K=48 so với latent LLM thật.</p></div>
+<div class="warn"><b>Bộ phát hiện phổ chỉ xử lý narrowband.</b> Trong các probe spread-spectrum đã thử, 32 bit vẫn khôi phục được 99,8–100% sau lọc phổ và tỷ lệ phát hiện đo được là 0–2%. Đây là kết quả của những probe đó, không chứng minh việc phát hiện là bất khả thi nói chung.</div>
+<div class="warn"><b>Capsule trần không xác thực người gửi.</b> CRC32 phát hiện lỗi ngẫu nhiên, không phát hiện sửa đổi ác ý. Hãy kiểm tra HMAC khóa chung trước khi giải mã ngữ nghĩa; cấu trúc tùy biến này không phải AEAD chuẩn, vì vậy dùng AEAD chuẩn cho bí mật mạng và chống replay.</div>
+<p><b>Chưa chứng minh:</b> agent AI thật giải nhiệm vụ tốt hơn văn bản; truyền câu tự do hay hidden-state xuyên model tổng quát; hiệu năng rộng trên tác vụ, ngôn ngữ, họ model và phần cứng. Thí nghiệm AG News cùng ngân sách byte chỉ cho kết quả một phần: capsule routing thắng ở batch lớn, nhưng nhận dạng chính xác câu thua JSON ở mọi kích thước batch đã thử.</p></div>
 </div></section>
 
 <section><h2>12. Verdict / Phán quyết</h2><div class="cols">
 <div><div class="lang">ENGLISH</div>
-<p>Re-running the benchmark script from a fresh clone reproduces every headline number digit-for-digit — capacity 99.69%/96.53%, resonator 178.8 iterations, firewall PAPR 27.099→8.23 dB, inversion &lt;10⁻¹⁴. There are no orphan numbers: every claim has code that generates it. The core algebra, capacity law, redaction, Byzantine threshold, and quantization robustness stand under independent measurement. The weaknesses are in claim scope — firewall, bandwidth, cross-model — not fabrication. This is not a mathematical breakthrough; it is a consistent, verifiable engineering architecture: unitary HRR + Procrustes + Riemannian median + HMAC, with unusual claim discipline for a personal repo.</p></div>
+<p>HoloNeuralese has real code and a valid, narrow algebraic property: a unit-modulus Fourier role makes circular binding an isometry and permits exact single-branch unbinding up to floating-point error. Owner-run synthetic results show retrieval and robustness under selected conditions; one sentence-embedding study shows useful held-out retrieval in that setup. Separate experiments also document failure modes. There are zero recorded independent external reproductions. The work is best described as a research prototype with a structured vector representation, not a validated general-purpose agent communication or safety system.</p></div>
 <div class="vi"><div class="lang">TIẾNG VIỆT</div>
-<p>Chạy lại script benchmark từ clone tươi tái lập mọi số headline khớp từng chữ số — capacity 99,69%/96,53%, resonator 178,8 vòng, firewall PAPR 27,099→8,23 dB, đảo ngược &lt;10⁻¹⁴. Không có con số mồ côi: mỗi claim đều có mã sinh ra nó. Đại số cốt lõi, quy luật dung lượng, xóa phẫu thuật, ngưỡng Byzantine và độ bền lượng tử đứng vững dưới đo độc lập. Điểm yếu nằm ở phạm vi claim — firewall, băng thông, cross-model — không phải bịa đặt. Đây không phải đột phá toán học; là kiến trúc kỹ thuật nhất quán, kiểm chứng được: HRR unitary + Procrustes + trung vị Riemannian + HMAC, với kỷ luật claim hiếm thấy ở repo cá nhân.</p></div>
+<p>HoloNeuralese có mã thật và một tính chất đại số hẹp hợp lệ: role Fourier có mô-đun 1 khiến bind vòng là đẳng cự và cho phép unbind một nhánh chính xác đến sai số dấu phẩy động. Các phép đo tổng hợp do chủ repo chạy cho thấy retrieval và độ bền trong một số điều kiện; một nghiên cứu embedding câu cho thấy retrieval held-out hữu ích trong thiết lập đó. Các thí nghiệm khác cũng ghi lại chế độ thất bại. Hiện có 0 lượt tái lập độc lập bên ngoài được ghi nhận. Nên mô tả đây là nguyên mẫu nghiên cứu biểu diễn vector có cấu trúc, chưa phải hệ giao tiếp đa tác tử hay an toàn tổng quát đã được xác thực.</p></div>
 </div></section>
 
 <footer>HoloNeuralese · @song-nguyet · Measurements 2026-12-27, issue #3 · <a href="./">Home / Trang chủ</a></footer>

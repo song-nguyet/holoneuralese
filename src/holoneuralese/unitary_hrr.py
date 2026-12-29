@@ -314,14 +314,18 @@ def resonator_factorize_3way_checked(
     confidence_threshold: float = 0.5,
     **kwargs,
 ) -> dict:
-    """Resonator factorization with an explicit confidence flag.
+    """Resonator factorization with a reconstruction-similarity gate.
 
-    The bare resonator fails silently: on failure it still returns indices
-    whose reconstruction similarity is low. Callers should check
-    ``confident`` (similarity >= threshold) before trusting the triple.
-    Measured 2026-12-27 (issue #3): successes reconstruct at sim ~1.0,
-    failures well below 0.5.
+    ``similarity`` is a normalized reconstruction cosine, not a calibrated
+    probability that the triple is semantically correct. ``confident`` means
+    only that this cosine meets ``confidence_threshold``. Thresholds must be
+    calibrated on held-out data for the intended codebook and task.
     """
+    if (isinstance(confidence_threshold, bool)
+            or not isinstance(confidence_threshold, (int, float, np.integer, np.floating))
+            or not np.isfinite(confidence_threshold)
+            or not 0.0 <= float(confidence_threshold) <= 1.0):
+        raise ValueError("confidence_threshold must be finite and in [0, 1]")
     indices, steps, sim = resonator_factorize_3way(
         composite_psi, codebook_a, codebook_b, codebook_c, **kwargs
     )
@@ -329,5 +333,7 @@ def resonator_factorize_3way_checked(
         "indices": indices,
         "steps": steps,
         "similarity": sim,
-        "confident": bool(sim >= confidence_threshold),
+        "confidence_threshold": float(confidence_threshold),
+        "confidence_semantics": "normalized_reconstruction_cosine_threshold_not_probability",
+        "confident": bool(sim >= float(confidence_threshold)),
     }

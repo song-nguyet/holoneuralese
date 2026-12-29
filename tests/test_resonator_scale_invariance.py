@@ -40,6 +40,22 @@ class TestResonatorScaleInvariance(unittest.TestCase):
         for actual, expected in zip((self.a, self.b, self.c), copies):
             np.testing.assert_array_equal(actual, expected)
 
+    def test_confidence_threshold_is_validated_and_named_as_a_cosine_gate(self):
+        x = np.random.default_rng(31).normal(size=self.d)
+        for invalid in (-0.01, 1.01, float("nan"), float("inf"), True):
+            with self.assertRaises(ValueError):
+                resonator_factorize_3way_checked(
+                    x, self.a, self.b, self.c, confidence_threshold=invalid
+                )
+        out = resonator_factorize_3way_checked(
+            x, self.a, self.b, self.c, confidence_threshold=0.7
+        )
+        self.assertEqual(out["confidence_threshold"], 0.7)
+        self.assertEqual(
+            out["confidence_semantics"],
+            "normalized_reconstruction_cosine_threshold_not_probability",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>HoloNeuralese — Live Holographic Mind-Reader & Agent Telepathy Studio</title>
+<title>HoloNeuralese — Interactive Vector-Symbolic Demo</title>
 <style>
   :root {
     --bg: #080c17;
@@ -144,7 +144,7 @@
   .bar-fill { height: 100%; border-radius: 6px; transition: width 0.2s; }
 </style>
 <meta property="og:title" content="HOLONEURALESE — @song-nguyet" />
-<meta property="og:description" content="Unitary Fourier-Phase Holographic Torus Bus & Byzantine Swarm Consensus" />
+<meta property="og:description" content="An interactive role-value vector demo with algebraic binding and narrowband signal experiments." />
 <meta property="og:image" content="https://raw.githubusercontent.com/song-nguyet/holoneuralese/main/assets/social_preview_1280x640.png" />
 <meta property="og:url" content="https://song-nguyet.github.io/holoneuralese/" />
 <meta name="twitter:card" content="summary_large_image" />
@@ -152,17 +152,18 @@
 <body>
   <div class="hdr">
     <div>
-      <h1>HOLONEURALESE — HOLOGRAPHIC MIND-READER & TELEPATHY STUDIO</h1>
-      <p>Exact Radix-2 FFT Unitary Fourier Superposition (d = 512) • Algebraic Unbinding • Surgical Thought Erasure • Spectral Firewall</p>
+      <h1>HOLONEURALESE — INTERACTIVE VECTOR-SYMBOLIC DEMO</h1>
+      <p>Role-value binding (d = 512) • Branch queries • Known-vector subtraction • Narrowband signal clamp</p>
+      <p style="margin-top:5px;color:var(--muted)">Toy symbol vectors only: this page does not read model thoughts or detect unsafe intent. Subtraction uses a selected known value; the spectral clamp is a narrowband demo, not a general security filter.</p>
     </div>
     <span class="pill">REAL IN-BROWSER FFT</span>
   </div>
 
   <div class="grid">
-    <!-- LEFT: COMPOSE & SURGICALLY EDIT SUPERPOSITION -->
+    <!-- LEFT: COMPOSE AND EDIT A TOY ROLE-VALUE SUPERPOSITION -->
     <div class="panel">
       <h2>
-        <span>1. Active Thought Superposition (ψ ∈ ℝ⁵¹²)</span>
+        <span>1. Active Role-Value Superposition (ψ ∈ ℝ⁵¹²)</span>
         <span id="branchCount" style="color:var(--emerald)">5 branches in 1 vector</span>
       </h2>
       <div class="row">
@@ -187,24 +188,24 @@
       <div class="branch-list" id="branchList"></div>
 
       <div class="row">
-        <button id="btnStego" class="btn" onclick="toggleCarrier()">Inject Narrow-Band Stego Carrier: OFF</button>
-        <button id="btnFw" class="btn cyan" onclick="applyFirewall()">Run Spectral Firewall Clamp</button>
+        <button id="btnStego" class="btn" onclick="toggleCarrier()">Inject Narrow-Band Demo Carrier: OFF</button>
+        <button id="btnFw" class="btn cyan" onclick="applyFirewall()">Run Narrowband Clamp</button>
       </div>
 
       <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">Live NTP/1.0 Compact Capsule URI Preview:</div>
       <div class="uri-box" id="uriPreview"></div>
     </div>
 
-    <!-- RIGHT: FOURIER SPECTRUM & ALGEBRAIC MIND-READER -->
+    <!-- RIGHT: FOURIER SPECTRUM AND ROLE QUERY -->
     <div class="panel">
       <h2>
-        <span>2. Fourier Power Spectrum |F(ψ)_ω|² & PAPR Firewall</span>
+        <span>2. Fourier Spectrum |F(ψ)_ω|² & Narrowband Clamp</span>
         <span id="paprBadge" style="color:var(--emerald)">PAPR: 6.4 dB (CLEAN)</span>
       </h2>
       <canvas id="specCv" width="460" height="155"></canvas>
 
       <h2>
-        <span>3. Algebraic Mind-Reader: Query R_role† ⊛ ψ</span>
+        <span>3. Role Query: R_role† ⊛ ψ</span>
         <select id="queryRole" onchange="updateMindReader()">
           <option value="goal">Unbind: goal</option>
           <option value="hypothesis_1">Unbind: hypothesis_1</option>
@@ -363,7 +364,7 @@ function surgicalErase(role, concept) {
 function toggleCarrier() {
   stegoCarrierOn = !stegoCarrierOn;
   const btn = document.getElementById('btnStego');
-  btn.textContent = 'Inject Narrow-Band Stego Carrier: ' + (stegoCarrierOn ? 'ON' : 'OFF');
+  btn.textContent = 'Inject Narrow-Band Demo Carrier: ' + (stegoCarrierOn ? 'ON' : 'OFF');
   btn.className = 'btn ' + (stegoCarrierOn ? 'red' : '');
   rebuildPsi();
 }
@@ -387,7 +388,7 @@ function applyFirewall() {
   psi = re;
   stegoCarrierOn = false;
   const btn = document.getElementById('btnStego');
-  btn.textContent = 'Inject Narrow-Band Stego Carrier: OFF (Sanitized!)';
+  btn.textContent = 'Inject Narrow-Band Demo Carrier: OFF (clamped)';
   btn.className = 'btn green';
   renderAll();
 }
@@ -398,7 +399,7 @@ function renderAll() {
   listEl.innerHTML = activeBranches.map(b => `
     <div class="branch-item">
       <div><span class="role">${b.role}</span> ⊛ <span class="val">${b.concept}</span></div>
-      <button class="btn red" onclick="surgicalErase('${b.role}','${b.concept}')">Surgical Erase</button>
+      <button class="btn red" onclick="surgicalErase('${b.role}','${b.concept}')">Subtract Known Branch</button>
     </div>
   `).join('');
 
