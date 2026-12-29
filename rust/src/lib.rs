@@ -73,6 +73,59 @@ pub fn fft_radix2(buf: &mut [Complex], inverse: bool) {
     }
 }
 
+/// Real-input forward FFT via a half-size complex FFT (N/2 complex bins, Hermitian-packed).
+/// Returns the N/2 + 1 non-redundant bins of a real length-N signal.
+pub fn rfft_real(x: &[f64]) -> Vec<Complex> {
+    let n = x.len();
+    assert!(n >= 4 && n.is_power_of_two(), "N must be a power of two >= 4");
+    let m = n / 2;
+    let mut z: Vec<Complex> = (0..m)
+        .map(|i| Complex::new(x[2 * i], x[2 * i + 1]))
+        .collect();
+    fft_radix2(&mut z, false);
+    let mut out = vec![Complex::new(0.0, 0.0); m + 1];
+    for k in 0..=m {
+        let i1 = k % m;
+        let i2 = (m - (k % m)) % m;
+        let z1 = z[i1];
+        let z2 = z[i2].conj();
+        let e = Complex::new(0.5 * (z1.re + z2.re), 0.5 * (z1.im + z2.im));
+        let d = Complex::new(z1.re - z2.re, z1.im - z2.im);
+        let o = Complex::new(0.5 * d.im, -0.5 * d.re);
+        let ang = -2.0 * PI * (k as f64) / (n as f64);
+        let w = Complex::new(ang.cos(), ang.sin());
+        let wo = w.mul(o);
+        out[k] = Complex::new(e.re + wo.re, e.im + wo.im);
+    }
+    out
+}
+
+/// Inverse real FFT from N/2 + 1 Hermitian half-spectrum bins back to N real samples.
+/// Includes the 1/N normalisation, matching the forward real FFT convention.
+pub fn irfft_real(spec: &[Complex], n: usize) -> Vec<f64> {
+    assert!(n >= 4 && n.is_power_of_two(), "N must be a power of two >= 4");
+    let m = n / 2;
+    assert_eq!(spec.len(), m + 1, "half-spectrum must have N/2+1 bins");
+    let mut z = vec![Complex::new(0.0, 0.0); m];
+    for k in 0..m {
+        let xk = spec[k];
+        let xmk = spec[m - k].conj();
+        let e = Complex::new(0.5 * (xk.re + xmk.re), 0.5 * (xk.im + xmk.im));
+        let d = Complex::new(0.5 * (xk.re - xmk.re), 0.5 * (xk.im - xmk.im));
+        let ang = 2.0 * PI * (k as f64) / (n as f64);
+        let wc = Complex::new(ang.cos(), ang.sin());
+        let o = wc.mul(d);
+        z[k] = Complex::new(e.re - o.im, e.im + o.re);
+    }
+    fft_radix2(&mut z, true);
+    let mut out = vec![0.0; n];
+    for i in 0..m {
+        out[2 * i] = z[i].re;
+        out[2 * i + 1] = z[i].im;
+    }
+    out
+}
+
 /// Deterministically synthesizes a real-valued Unitary Fourier-Phase vector (`|F(u)_k| == 1`, `||u||_2 == 1`).
 pub fn unitary_vector(dim: usize, mut seed: u64) -> Vec<f64> {
     assert!(dim.is_power_of_two() && dim >= 4);
@@ -81,51 +134,40 @@ pub fn unitary_vector(dim: usize, mut seed: u64) -> Vec<f64> {
         ((seed >> 11) as f64) / ((1u64 << 53) as f64)
     };
 
-    let mut spec = vec![Complex::new(0.0, 0.0); dim];
+    // Build the half-spectrum directly and use the real inverse FFT.
+    let half = dim / 2;
+    let mut spec = vec![Complex::new(0.0, 0.0); half + 1];
     spec[0] = Complex::new(if next_u() < 0.5 { 1.0 } else { -1.0 }, 0.0);
-    spec[dim / 2] = Complex::new(if next_u() < 0.5 { 1.0 } else { -1.0 }, 0.0);
-    for k in 1..(dim / 2) {
+    spec[half] = Complex::new(if next_u() < 0.5 { 1.0 } else { -1.0 }, 0.0);
+    for k in 1..half {
         let theta = (next_u() * 2.0 - 1.0) * PI;
-        let c = Complex::new(theta.cos(), theta.sin());
-        spec[k] = c;
-        spec[dim - k] = c.conj();
+        spec[k] = Complex::new(theta.cos(), theta.sin());
     }
-    fft_radix2(&mut spec, true);
-    spec.into_iter().map(|c| c.re).collect()
+    irfft_real(&spec, dim)
 }
 
-/// Circular convolution binding `u (*) v` in O(d log d).
+/// Circular convolution binding `u (*) v` in O(d log d) using real FFTs.
 pub fn bind(u: &[f64], v: &[f64]) -> Vec<f64> {
     let n = u.len();
     assert!(n >= 4 && n.is_power_of_two());
     assert_eq!(n, v.len());
     assert!(u.iter().all(|x| x.is_finite()) && v.iter().all(|x| x.is_finite()));
-    let mut fu: Vec<Complex> = u.iter().map(|&x| Complex::new(x, 0.0)).collect();
-    let mut fv: Vec<Complex> = v.iter().map(|&x| Complex::new(x, 0.0)).collect();
-    fft_radix2(&mut fu, false);
-    fft_radix2(&mut fv, false);
-    for i in 0..n {
-        fu[i] = fu[i].mul(fv[i]);
-    }
-    fft_radix2(&mut fu, true);
-    fu.into_iter().map(|c| c.re).collect()
+    let fu = rfft_real(u);
+    let fv = rfft_real(v);
+    let prod: Vec<Complex> = fu.iter().zip(fv.iter()).map(|(&a, &b)| a.mul(b)).collect();
+    irfft_real(&prod, n)
 }
 
-/// Exact unitary unbinding `role^dagger (*) composite` in O(d log d).
+/// Exact unitary unbinding `role^dagger (*) composite` in O(d log d) using real FFTs.
 pub fn unbind(role: &[f64], composite: &[f64]) -> Vec<f64> {
     let n = role.len();
     assert!(n >= 4 && n.is_power_of_two());
     assert_eq!(n, composite.len());
     assert!(role.iter().all(|x| x.is_finite()) && composite.iter().all(|x| x.is_finite()));
-    let mut fr: Vec<Complex> = role.iter().map(|&x| Complex::new(x, 0.0)).collect();
-    let mut fc: Vec<Complex> = composite.iter().map(|&x| Complex::new(x, 0.0)).collect();
-    fft_radix2(&mut fr, false);
-    fft_radix2(&mut fc, false);
-    for i in 0..n {
-        fc[i] = fr[i].conj().mul(fc[i]);
-    }
-    fft_radix2(&mut fc, true);
-    fc.into_iter().map(|c| c.re).collect()
+    let fr = rfft_real(role);
+    let fc = rfft_real(composite);
+    let prod: Vec<Complex> = fr.iter().zip(fc.iter()).map(|(&a, &b)| a.conj().mul(b)).collect();
+    irfft_real(&prod, n)
 }
 
 pub fn cosine(a: &[f64], b: &[f64]) -> f64 {
@@ -202,5 +244,47 @@ mod tests {
         let psi: Vec<f64> = b1.iter().zip(bind(&r2, &v2).iter()).map(|(x, y)| x + y).collect();
         let q1 = unbind(&r1, &psi);
         assert!(cosine(&q1, &v1) > 0.68);
+    }
+
+    #[test]
+    fn test_real_fft_roundtrip_and_naive_dft_bins() {
+        for &n in &[4usize, 8, 16, 64, 1024] {
+            let x: Vec<f64> = (0..n)
+                .map(|i| ((i as f64) * 0.37).sin() + 0.05 * (i as f64) - 3.0)
+                .collect();
+            let spec = rfft_real(&x);
+            assert_eq!(spec.len(), n / 2 + 1);
+            let y = irfft_real(&spec, n);
+            let max_err = y.iter().zip(x.iter()).map(|(a, b)| (a - b).abs()).fold(0.0_f64, f64::max);
+            assert!(max_err < 1e-9, "rfft/irfft roundtrip error {max_err} at n={n}");
+            for &k in &[0usize, 1, n / 4, n / 2] {
+                let mut re = 0.0_f64;
+                let mut im = 0.0_f64;
+                for (j, &xj) in x.iter().enumerate() {
+                    let ang = -2.0 * PI * ((k * j) as f64) / (n as f64);
+                    re += xj * ang.cos();
+                    im += xj * ang.sin();
+                }
+                assert!((spec[k].re - re).abs() < 1e-9 && (spec[k].im - im).abs() < 1e-9,
+                    "bin {k} mismatch at n={n}: {:?} vs ({re},{im})", spec[k]);
+            }
+        }
+    }
+
+    #[test]
+    fn test_bind_is_commutative_and_norm_preserving() {
+        let dim = 256;
+        let r = unitary_vector(dim, 7);
+        let v = unitary_vector(dim, 11);
+        let b1 = bind(&r, &v);
+        let b2 = bind(&v, &r);
+        let comm_err = b1.iter().zip(b2.iter()).map(|(a, b)| (a - b).abs()).fold(0.0_f64, f64::max);
+        assert!(comm_err < 1e-12);
+        let nv = v.iter().map(|x| x * x).sum::<f64>().sqrt();
+        let nb = b1.iter().map(|x| x * x).sum::<f64>().sqrt();
+        assert!((nv - nb).abs() < 1e-12);
+        let rec = unbind(&r, &b1);
+        let err = rec.iter().zip(v.iter()).map(|(a, b)| (a - b).abs()).fold(0.0_f64, f64::max);
+        assert!(err < 1e-12);
     }
 }

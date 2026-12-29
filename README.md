@@ -326,6 +326,15 @@ NumPy on the same VM does the same roundtrip in **146 µs/op** (pocketfft,
 multithreaded), i.e. the Rust core is currently *slower* than NumPy here;
 its value is zero-dependency embedding, not speed on this machine.
 
+**Update 2027-02-05 — real-input FFT in Rust.** The Rust crate now implements
+`rfft_real` / `irfft_real` via the half-size complex FFT (Hermitian
+half-spectrum) and uses it for `bind`, `unbind`, and `unitary_vector`.
+`cargo run --release --bin holo-bench` at d=2048 now measures **236–240 µs/op**
+for bind+unbind over 3 runs (was 355–375), self-inverse cosine 1.000000000000,
+with roundtrip error < 1e-13 and direct-DFT bin checks in cargo tests. NumPy
+remains faster on this VM (~146 µs/op); Python FFI outputs agree with NumPy to
+< 2e-15. Zero-dependency value unchanged.
+
 **4c. Procrustes fit time** (d=1024, real MiniLM/BGE anchors projected):
 full SVD 1.2–1.9 s on this VM (not ~30 s as feared); randomized SVD
 rank 256 fits in **0.51–0.60 s** with Top-1 within 0.4 points of full
