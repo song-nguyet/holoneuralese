@@ -93,6 +93,31 @@ class TestReviewRegressions(unittest.TestCase):
                 "EpisodicMemoryStore left SQLite connections open",
             )
 
+    def test_release_metadata_and_readme_are_consistent(self):
+        initialize = handle_jsonrpc_request(
+            {"jsonrpc": "2.0", "id": 20, "method": "initialize"}
+        )
+        self.assertEqual(holoneuralese.__version__, "2.1.0")
+        self.assertEqual(
+            initialize["result"]["serverInfo"]["version"],
+            holoneuralese.__version__,
+        )
+
+        cli = (ROOT / "src" / "holoneuralese" / "cli.py").read_text(encoding="utf-8")
+        cargo = (ROOT / "rust" / "Cargo.toml").read_text(encoding="utf-8")
+        cargo_lock = (ROOT / "rust" / "Cargo.lock").read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("HOLONEURALESE v2.1.0", cli)
+        self.assertIn('version = "2.1.0"', cargo)
+        self.assertIn(
+            'name = "holoneuralese-rs"\nversion = "2.1.0"', cargo_lock
+        )
+        self.assertIn(
+            "Run all 79 mathematical & MCP JSON-RPC unit tests", readme
+        )
+        self.assertIn("Exposes **9 live MCP tools (`v2.1.0`)**", readme)
+        self.assertIn("MCP%20Server-9%20Tools", readme)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,7 +9,7 @@
   <a href="https://github.com/song-nguyet/holoneuralese/actions"><img src="https://img.shields.io/github/actions/workflow/status/song-nguyet/holoneuralese/ci.yml?branch=main&label=Python%20%2B%20Rust%20CI" alt="CI Status" /></a>
   <a href="https://song-nguyet.github.io/holoneuralese/"><img src="https://img.shields.io/badge/Live%20Studio-GitHub%20Pages-34d399" alt="Live Studio" /></a>
   <a href="https://github.com/song-nguyet/holoneuralese/releases/latest"><img src="https://img.shields.io/github/v/release/song-nguyet/holoneuralese?label=Release&color=10b981" alt="Latest release" /></a>
-  <img src="https://img.shields.io/badge/MCP%20Server-8%20Tools%20%2B%20SQLite%20Memory-38bdf8" alt="MCP Server" />
+  <img src="https://img.shields.io/badge/MCP%20Server-9%20Tools%20%2B%20SQLite%20Memory-38bdf8" alt="MCP Server" />
   <img src="https://img.shields.io/badge/Rust%20FFT-zero--dependency-fbbf24" alt="Zero-dependency Rust FFT" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-a78bfa" alt="MIT License" /></a>
 </p>
@@ -105,7 +105,7 @@ pip install -e ".[viz]"
 # Run full interactive terminal demo
 holoneuralese demo
 
-# Run all 22 mathematical & MCP JSON-RPC unit tests
+# Run all 79 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -123,7 +123,7 @@ cd rust && cargo test --release && cargo run --release
   }
 }
 ```
-Exposes **9 live MCP tools (`v0.2.0`)**:
+Exposes **9 live MCP tools (`v2.1.0`)**:
 - `holo_compose_capsule`, `holo_query_branch`, `holo_surgical_redact` *(supports an experimental semantic-RFF option; redaction quality depends on codebook and target distribution and is not a safety guarantee)*
 - `holo_firewall_audit`, `holo_decode_all` (joint residual decoding of every role), `holo_resonator_demo`
 - **Persistent SQLite episodic memory bus:** `holo_memory_commit`, `holo_memory_recall`, and `holo_memory_merge` — store and retrieve compressed records across sessions; semantic usefulness depends on the stored representation and recall query.
