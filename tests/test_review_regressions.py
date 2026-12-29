@@ -1,7 +1,11 @@
 import unittest
+from pathlib import Path
 
 import holoneuralese
 from holoneuralese.mcp_server import handle_jsonrpc_request
+
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestReviewRegressions(unittest.TestCase):
@@ -29,6 +33,19 @@ class TestReviewRegressions(unittest.TestCase):
         self.assertEqual(
             response["result"]["serverInfo"]["version"], holoneuralese.__version__
         )
+
+    def test_pypi_workflow_uses_pinned_trusted_publishing(self):
+        workflow = (
+            ROOT / ".github" / "workflows" / "publish-pypi.yml"
+        ).read_text(encoding="utf-8")
+        self.assertIn("contents: read", workflow)
+        self.assertIn("id-token: write", workflow)
+        self.assertIn("if: github.event_name == 'release'", workflow)
+        self.assertIn(
+            "pypa/gh-action-pypi-publish@81e9d935c883d0b210363ab89cf05f3894778450",
+            workflow,
+        )
+        self.assertIn("packages-dir: dist/", workflow)
 
 
 if __name__ == "__main__":
