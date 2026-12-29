@@ -1,7 +1,14 @@
+import gc
+import os
+import tempfile
 import unittest
+import warnings
 from pathlib import Path
 
+import numpy as np
+
 import holoneuralese
+from holoneuralese import EpisodicMemoryStore, fast_bind, fast_unbind
 from holoneuralese.mcp_server import handle_jsonrpc_request
 
 
@@ -46,6 +53,45 @@ class TestReviewRegressions(unittest.TestCase):
             workflow,
         )
         self.assertIn("packages-dir: dist/", workflow)
+
+    def test_native_accelerators_reject_invalid_vector_inputs(self):
+        with self.assertRaises(ValueError):
+            fast_bind(np.ones(8), np.ones(4))
+        with self.assertRaises(ValueError):
+            fast_unbind(np.ones(8), np.ones(4))
+        with self.assertRaises(ValueError):
+            fast_bind(np.ones((2, 4)), np.ones((2, 4)))
+        with self.assertRaises(ValueError):
+            fast_unbind(np.ones((2, 4)), np.ones((2, 4)))
+
+    def test_episodic_memory_closes_connections_without_resource_warning(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            db_file = os.path.join(tmp_dir, "memory.sqlite")
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always", ResourceWarning)
+                store = EpisodicMemoryStore(db_path=db_file, dim=128)
+                episode_ids = []
+                for index in range(8):
+                    episode = store.commit_episode(
+                        f"session-{index}",
+                        "topic",
+                        [{"role": "root_cause", "concept": "database cleanup"}],
+                    )
+                    episode_ids.append(episode["episode_id"])
+                    store.recall_semantic("database cleanup", top_k=1)
+                store.merge_episodes(episode_ids[:2])
+                store.close()
+                del store
+                gc.collect()
+
+            self.assertFalse(
+                [
+                    warning
+                    for warning in caught
+                    if "unclosed database" in str(warning.message)
+                ],
+                "EpisodicMemoryStore left SQLite connections open",
+            )
 
 
 if __name__ == "__main__":
