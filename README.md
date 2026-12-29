@@ -123,9 +123,9 @@ cd rust && cargo test --release && cargo run --release
   }
 }
 ```
-Exposes **8 live MCP tools (`v0.2.0`)**:
+Exposes **9 live MCP tools (`v0.2.0`)**:
 - `holo_compose_capsule`, `holo_query_branch`, `holo_surgical_redact` *(supports an experimental semantic-RFF option; redaction quality depends on codebook and target distribution and is not a safety guarantee)*
-- `holo_firewall_audit`, `holo_resonator_demo`
+- `holo_firewall_audit`, `holo_decode_all` (joint residual decoding of every role), `holo_resonator_demo`
 - **Persistent SQLite episodic memory bus:** `holo_memory_commit`, `holo_memory_recall`, and `holo_memory_merge` — store and retrieve compressed records across sessions; semantic usefulness depends on the stored representation and recall query.
 - **Optional Rust C-ABI FFI (`native_accel.py`):** Python `fast_bind` / `fast_unbind` can load a compiled `libholoneuralese_rs` via `ctypes`; performance depends on the host and may be slower than NumPy.
 
@@ -529,3 +529,36 @@ returns the threshold and this semantics tag explicitly. This small-d
 calibration does not transfer automatically to larger codebooks/dimensions. Script/results:
 `benchmarks/resonator_confidence_10k.py` and
 `benchmarks/resonator_confidence_10k_results.jsonl`.
+
+## Joint residual decoding for full capsules (2026-12-29)
+
+Single-role `decode_against_codebook` unbinds one role and ranks it; at higher
+load the other `K-1` branches are interference and Top-1 drops (0.81 at
+d=1024, K=64, M=256; 0.61 at K=96). `HolographicThoughtCapsule.
+decode_all_residual(roles, names, codebook)` decodes all manifest roles jointly:
+it orders roles by initial confidence, decodes each against the running
+residual, subtracts the re-bound chosen branch (`R_role (*) cb[j]`), and
+continues; it then reports each role's cosine against its extraction with all
+*other* decoded branches cancelled. `decode_all_residual_checked(...,
+min_cosine=...)` adds a per-role |cosine| gate and is exposed as the
+`holo_decode_all` MCP tool (9 tools total).
+
+Measured on seeded unit-unitary codebooks and fp16 `ntp1://` round-trips
+(`benchmarks/joint_residual_decode.py`, 5 trials/cell):
+
+| d | K | M | single Top-1 | joint Top-1 | single ms | joint ms |
+|---|---|---|---|---|---|---|
+| 1024 | 32 | 256 | 0.975 | 1.000 | 10 | 37 |
+| 1024 | 48 | 256 | 0.908 | 1.000 | 15 | 49 |
+| 1024 | 64 | 256 | 0.809 | 1.000 | 19 | 62 |
+| 1024 | 96 | 256 | 0.610 | 0.998 | 29 | 91 |
+| 4096 | 128 | 512 | 0.966 | 1.000 | 380 | 1006 |
+| 4096 | 192 | 512 | 0.864 | 1.000 | 566 | 1514 |
+
+The joint decoder costs roughly 3-6x one single-role decode at these loads
+(K×M×F work instead of one FFT + M×d matmul). It assumes the decoded values
+live in the supplied codebook and that roles are distinct (duplicates raise);
+when a branch's value is absent, subtraction removes the nearest codebook
+entry instead. Negative weights are supported (ranking uses |cosine|; the
+reported cosine keeps the sign). Results:
+`benchmarks/joint_residual_decode_results.jsonl`.

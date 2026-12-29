@@ -1,0 +1,6 @@
+{"dim": 1024, "k": 32, "m": 256, "trials": 5, "branches": 160, "single_top1": 0.975, "joint_top1": 1.0, "single_ms_per_capsule": 10.05, "joint_ms_per_capsule": 37.06}
+{"dim": 1024, "k": 48, "m": 256, "trials": 5, "branches": 240, "single_top1": 0.9083, "joint_top1": 1.0, "single_ms_per_capsule": 14.58, "joint_ms_per_capsule": 48.51}
+{"dim": 1024, "k": 64, "m": 256, "trials": 5, "branches": 320, "single_top1": 0.8094, "joint_top1": 1.0, "single_ms_per_capsule": 19.47, "joint_ms_per_capsule": 61.68}
+{"dim": 1024, "k": 96, "m": 256, "trials": 5, "branches": 480, "single_top1": 0.6104, "joint_top1": 0.9979, "single_ms_per_capsule": 29.23, "joint_ms_per_capsule": 90.93}
+{"dim": 4096, "k": 128, "m": 512, "trials": 5, "branches": 640, "single_top1": 0.9656, "joint_top1": 1.0, "single_ms_per_capsule": 379.68, "joint_ms_per_capsule": 1006.41}
+{"dim": 4096, "k": 192, "m": 512, "trials": 5, "branches": 960, "single_top1": 0.8635, "joint_top1": 1.0, "single_ms_per_capsule": 566.41, "joint_ms_per_capsule": 1514.32}

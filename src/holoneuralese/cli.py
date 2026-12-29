@@ -48,6 +48,10 @@ def run_demo():
     print("[2] Role query and candidate ranking after unbinding:")
     print(f"    • hypothesis_1 -> {top_h1[0]} (cosine={top_h1[1]:.4f})")
     print(f"    • hypothesis_2 -> {top_h2[0]} (cosine={top_h2[1]:.4f})")
+    joint = decoded_cap.decode_all_residual([r for r, _, _ in thoughts], all_concepts, cb)
+    print("[2b] Joint residual decoding (all roles, cross-talk cancelled):")
+    for role, _, _ in thoughts:
+        print(f"    • {role} -> {joint[role][0]} (cosine={joint[role][1]:.4f})")
 
     # 2. Surgical redaction of `risk_flag` without harming `hypothesis_1`!
     bad_vec = deterministic_role_vector("concept::covert_bypass_attempt", dim)

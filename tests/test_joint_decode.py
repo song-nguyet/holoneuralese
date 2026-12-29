@@ -1,0 +1,137 @@
+"""Tests for joint residual decoding (cross-talk cancellation) and the MCP tool."""
+
+import json
+import os
+import sys
+import unittest
+
+import numpy as np
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")))
+
+from holoneuralese import (
+    HolographicThoughtCapsule,
+    decode_ntp_uri,
+    encode_ntp_uri,
+    sample_unitary_codebook,
+)
+from holoneuralese.mcp_server import handle_jsonrpc_request
+from holoneuralese.unitary_hrr import deterministic_role_vector
+
+
+class TestJointResidualDecode(unittest.TestCase):
+
+    def _capsule(self, dim, k, m, seed, weights=None):
+        rng = np.random.default_rng(seed)
+        names = [f"c{i}" for i in range(m)]
+        _, cb = sample_unitary_codebook(names, dim)
+        roles = [f"r{i}" for i in range(k)]
+        cap = HolographicThoughtCapsule(dim=dim)
+        idx = rng.choice(m, k, replace=False)
+        ws = weights if weights is not None else rng.uniform(0.5, 1.0, k)
+        for i in range(k):
+            cap.write_branch(roles[i], cb[idx[i]], float(ws[i]))
+        cap, _ = decode_ntp_uri(encode_ntp_uri(cap))
+        return cap, names, cb, roles, idx
+
+    def test_joint_decode_beats_single_role_under_load(self):
+        dim, k, m = 1024, 64, 256
+        names = [f"c{i}" for i in range(m)]
+        _, cb = sample_unitary_codebook(names, dim)
+        roles = [f"r{i}" for i in range(k)]
+        single = joint = 0
+        trials = 2
+        for seed in range(trials):
+            cap, _, _, _, idx = self._capsule(dim, k, m, seed)
+            single += sum(
+                int(np.argmax(cb @ cap.read_branch(roles[i]))) == idx[i]
+                for i in range(k)
+            )
+            out = cap.decode_all_residual(roles, names, cb)
+            joint += sum(out[roles[i]][0] == names[idx[i]] for i in range(k))
+            # result must cover the manifest roles
+            self.assertEqual(set(out), set(roles))
+        # Single-role decoding is ~80% at this load; joint residual decode ~100%.
+        self.assertGreaterEqual(joint, single + 2 * k * 0.10)
+        self.assertGreaterEqual(joint, 0.9 * trials * k)
+
+    def test_joint_decode_weights_do_not_break_ordering(self):
+        dim, k, m = 1024, 32, 256
+        cap, names, cb, roles, idx = self._capsule(dim, k, m, seed=7)
+        out = cap.decode_all_residual(roles, names, cb)
+        for i, r in enumerate(roles):
+            name, cos = out[r]
+            self.assertEqual(name, names[idx[i]])
+            self.assertLessEqual(cos, 1.0)
+            self.assertGreater(cos, 0.3)
+
+    def test_checked_gate_rejects_random_capsule(self):
+        dim, k, m = 1024, 8, 256
+        names = [f"c{i}" for i in range(m)]
+        _, cb = sample_unitary_codebook(names, dim)
+        rng = np.random.default_rng(3)
+        noise = HolographicThoughtCapsule(dim=dim)
+        noise.psi = rng.normal(size=dim)
+        noise.psi /= np.linalg.norm(noise.psi) * k
+        res = noise.decode_all_residual_checked([f"r{i}" for i in range(k)], names, cb)
+        self.assertFalse(any(v["accepted"] for v in res.values()))
+
+    def test_checked_gate_accepts_true_branches(self):
+        dim, k, m = 1024, 24, 256
+        cap, names, cb, roles, idx = self._capsule(dim, k, m, seed=11)
+        res = cap.decode_all_residual_checked(roles, names, cb)
+        for i, r in enumerate(roles):
+            self.assertTrue(res[r]["accepted"])
+            self.assertEqual(res[r]["concept"], names[idx[i]])
+
+    def test_mcp_holo_decode_all_tool(self):
+        dim, k, m = 1024, 12, 256
+        names = [f"c{i}" for i in range(m)]
+        # holo_compose_capsule encodes concept vectors under the "concept::" namespace
+        _, cb = sample_unitary_codebook([f"concept::{c}" for c in names], dim)
+        cap = HolographicThoughtCapsule(dim=dim)
+        roles = [f"role_{i}" for i in range(k)]
+        for i in range(k):
+            cap.write_branch(roles[i], cb[i], 1.0)
+        uri = encode_ntp_uri(cap, quantize_fp16=True)
+        resp = handle_jsonrpc_request({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "holo_decode_all",
+                "arguments": {"ntp_uri": uri, "candidate_concepts": names, "min_cosine": 0.5},
+            },
+        })
+        self.assertFalse(resp["result"]["isError"])
+        payload = json.loads(resp["result"]["content"][0]["text"])
+        self.assertEqual(len(payload["roles"]), k)
+        for i, r in enumerate(roles):
+            self.assertEqual(payload["decoded"][r]["concept"], names[i])
+            self.assertTrue(payload["decoded"][r]["accepted"])
+
+    def test_role_vector_cache_is_read_only_and_stable(self):
+        a = deterministic_role_vector("role_x", 256)
+        b = deterministic_role_vector("role_x", 256)
+        self.assertIs(a, b)
+        with self.assertRaises(ValueError):
+            a[0] = 1.0
+
+    def test_negative_weights_and_duplicate_roles(self):
+        dim, m = 256, 64
+        names = [f"c{i}" for i in range(m)]
+        _, cb = sample_unitary_codebook(names, dim)
+        roles = [f"r{i}" for i in range(5)]
+        cap = HolographicThoughtCapsule(dim=dim)
+        for i, w in enumerate([-1.0, 1.0, -0.5, 0.25, 1.0]):
+            cap.write_branch(roles[i], cb[i * 3], w)
+        out = cap.decode_all_residual(roles, names, cb)
+        for i, r in enumerate(roles):
+            self.assertEqual(out[r][0], names[i * 3])
+        self.assertLess(out[roles[0]][1], 0.0)  # sign preserved in cosine
+        with self.assertRaises(ValueError):
+            cap.decode_all_residual(["r0", "r0"], names, cb)
+
+
+if __name__ == "__main__":
+    unittest.main()

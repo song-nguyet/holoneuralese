@@ -77,6 +77,20 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
         },
     },
     {
+        "name": "holo_decode_all",
+        "description": "Decode all roles of an NTP capsule jointly against one codebook using residual cross-talk cancellation. Each role's cosine is measured after cancelling the other decoded branches; accuracy still depends on load, weights and codebook.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "ntp_uri": {"type": "string"},
+                "roles": {"type": "array", "items": {"type": "string"}},
+                "candidate_concepts": {"type": "array", "items": {"type": "string"}},
+                "min_cosine": {"type": "number", "default": 0.5},
+            },
+            "required": ["ntp_uri", "candidate_concepts"],
+        },
+    },
+    {
         "name": "holo_firewall_audit",
         "description": "Measure selected spectral features and optionally clamp narrowband carriers in an NTP capsule. This does not detect or remove general spread-spectrum payloads.",
         "inputSchema": {
@@ -161,7 +175,7 @@ for _tool in TOOLS_SCHEMA:
     _tool["inputSchema"]["additionalProperties"] = False
     if "dim" in _props:
         _props["dim"].update({"minimum": 4, "maximum": 65536, "multipleOf": 2})
-    for _key in ("branches", "actors", "actions", "targets", "candidate_concepts", "episode_ids"):
+    for _key in ("branches", "actors", "actions", "targets", "candidate_concepts", "roles", "episode_ids"):
         if _key in _props:
             _props[_key].update({"minItems": 1, "maxItems": 1024})
             _items = _props[_key].get("items", {})
@@ -176,6 +190,8 @@ for _tool in TOOLS_SCHEMA:
                     _items["properties"]["weight"].update({"minimum": -1e6, "maximum": 1e6})
     if "top_k" in _props:
         _props["top_k"].update({"minimum": 1, "maximum": 100})
+    if "min_cosine" in _props:
+        _props["min_cosine"].update({"minimum": -1.0, "maximum": 1.0})
     if "true_triple_indices" in _props:
         _props["true_triple_indices"].update({"minItems": 3, "maxItems": 3})
 
@@ -202,6 +218,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         "holo_query_branch": {"ntp_uri", "role", "candidate_concepts", "semantic_rff"},
         "holo_surgical_redact": {"ntp_uri", "role", "specific_concept", "semantic_rff"},
         "holo_firewall_audit": {"ntp_uri", "sanitize"},
+        "holo_decode_all": {"ntp_uri", "roles", "candidate_concepts", "min_cosine"},
         "holo_resonator_demo": {"actors", "actions", "targets", "true_triple_indices", "dim"},
         "holo_memory_commit": {"session_id", "topic", "branches"},
         "holo_memory_recall": {"query_text", "role_to_unbind", "candidate_concepts", "top_k"},
@@ -246,6 +263,10 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
     elif name == "holo_firewall_audit":
         text("ntp_uri", True)
         if "sanitize" in args and type(args["sanitize"]) is not bool: raise ValueError("invalid flag")
+    elif name == "holo_decode_all":
+        text("ntp_uri", True); arr("candidate_concepts", strings=True)
+        if "roles" in args: arr("roles", strings=True)
+        if "min_cosine" in args and (isinstance(args["min_cosine"], bool) or not isinstance(args["min_cosine"], (int, float)) or not np.isfinite(float(args["min_cosine"])) or not -1.0 <= float(args["min_cosine"]) <= 1.0): raise ValueError("invalid min_cosine")
     elif name == "holo_resonator_demo":
         arr("actors", strings=True); arr("actions", strings=True); arr("targets", strings=True); arr("true_triple_indices", ints=True, min_len=3, max_len=3)
         if any(i < 0 or i >= len(args["actors"]) for i in [args["true_triple_indices"][0]]) or any(i < 0 or i >= len(args["actions"]) for i in [args["true_triple_indices"][1]]) or any(i < 0 or i >= len(args["targets"]) for i in [args["true_triple_indices"][2]]): raise ValueError("index out of range")
@@ -321,6 +342,21 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             "redacted_ntp_uri": encode_ntp_uri(cap, quantize_fp16=True),
             "removed_energy_fraction": round(removed_frac, 4),
             "remaining_roles": cap.manifest_roles,
+        }
+
+    if name == "holo_decode_all":
+        cap, _ = decode_ntp_uri(args["ntp_uri"])
+        cands = list(args["candidate_concepts"])
+        roles = list(args.get("roles") or cap.manifest_roles)
+        _, cb = sample_unitary_codebook([f"concept::{c}" for c in cands], cap.dim, cap.namespace_seed)
+        checked = cap.decode_all_residual_checked(
+            roles, cands, cb, min_cosine=float(args.get("min_cosine", 0.5))
+        )
+        return {
+            "dim": cap.dim,
+            "roles": roles,
+            "decoded": checked,
+            "accepted_roles": [r for r in roles if checked[r]["accepted"]],
         }
 
     if name == "holo_firewall_audit":

@@ -13,6 +13,7 @@ from .unitary_hrr import (
     invert,
     cosine_similarity,
     HolographicThoughtCapsule,
+    decode_capsule_joint,
     resonator_factorize_3way,
 )
 from .semantic_rff import BochnerUnitaryEncoder, lightweight_text_embedding
@@ -61,6 +62,7 @@ __all__ = [
     "invert",
     "cosine_similarity",
     "HolographicThoughtCapsule",
+    "decode_capsule_joint",
     "resonator_factorize_3way",
     "BochnerUnitaryEncoder",
     "lightweight_text_embedding",

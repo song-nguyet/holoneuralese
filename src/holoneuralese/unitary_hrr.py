@@ -12,6 +12,7 @@ Consequently:
      has ZERO self-noise (error < 1e-15 in float64)!
 """
 
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 import hashlib
@@ -51,9 +52,28 @@ def sample_unitary_vector(dim: int, seed: Optional[int] = None, rng: Optional[np
     return vec
 
 
+_ROLE_VECTOR_CACHE: "OrderedDict[Tuple[str, int, int], np.ndarray]" = OrderedDict()
+_ROLE_VECTOR_CACHE_MAX = 4096
+
+
 def deterministic_role_vector(role_name: str, dim: int, namespace_seed: int = 2026) -> np.ndarray:
-    """Deterministically derives a unitary Fourier role vector from a string identifier."""
-    return sample_unitary_vector(dim, seed=_seed_from_name(role_name, namespace_seed))
+    """Deterministically derives a unitary Fourier role vector from a string identifier.
+
+    Results are memoised in a bounded LRU cache because bind/unbind and the
+    codebook decoders derive the same role vectors on every call.  Callers must
+    treat the returned array as read-only.
+    """
+    key = (role_name, dim, namespace_seed)
+    hit = _ROLE_VECTOR_CACHE.get(key)
+    if hit is not None:
+        _ROLE_VECTOR_CACHE.move_to_end(key)
+        return hit
+    vec = sample_unitary_vector(dim, seed=_seed_from_name(role_name, namespace_seed))
+    vec.setflags(write=False)
+    _ROLE_VECTOR_CACHE[key] = vec
+    if len(_ROLE_VECTOR_CACHE) > _ROLE_VECTOR_CACHE_MAX:
+        _ROLE_VECTOR_CACHE.popitem(last=False)
+    return vec
 
 
 def sample_unitary_codebook(names: List[str], dim: int, namespace_seed: int = 2026) -> Tuple[List[str], np.ndarray]:
@@ -152,6 +172,112 @@ class HolographicThoughtCapsule:
         order = np.argsort(sims)[::-1]
         return [(names[int(i)], float(sims[int(i)])) for i in order]
 
+    def decode_all_residual(
+        self,
+        roles: List[str],
+        names: List[str],
+        codebook: np.ndarray,
+    ) -> Dict[str, Tuple[str, float]]:
+        """Jointly decode several manifest roles with iterative cross-talk cancellation.
+
+        Plain unbinding of one role sees the other ``K - 1`` bound
+        ``alpha_j * (R_j (*) V_j)`` branches as noise.  When those other
+        branches sit on the same codebook, their decoded values can be
+        re-bound and subtracted before the next role is read.  Decoding the
+        roles in descending order of top-1 margin (the most confident branch
+        is the least polluted) recovers far more of a full capsule than
+        independent single-role decoding.
+
+        Returns ``{role: (concept_name, cosine)}``.  The cosine is measured
+        against that role's extraction from ``psi`` with all *other* decoded
+        branches cancelled, so it reflects cross-talk removal rather than the
+        raw unbind similarity.  The result is still a heuristic and depends on
+        load, weights and codebook structure (see the README capacity notes).
+        """
+        ranked = self.decode_all_residual_ranked(roles, names, codebook)
+        return {r: (ranked[r][0][0], ranked[r][0][1]) for r in ranked}
+
+    def decode_all_residual_ranked(
+        self,
+        roles: List[str],
+        names: List[str],
+        codebook: np.ndarray,
+    ) -> Dict[str, List[Tuple[str, float]]]:
+        """Joint residual-decoding with the full ranked candidate list per role.
+
+        See ``decode_all_residual`` for the algorithm.  ``decode_all_residual``
+        returns only each role's winner; this variant returns every candidate's
+        cosine measured against the role's *other-branches-cancelled* extraction
+        (sortable, greedy elimination of earlier picks is preserved).  The
+        extraction is not stored for each candidate, so residual cosines are
+        computed once per role and scaled by candidate alignment.
+        """
+        if not roles:
+            return {}
+        if len(set(roles)) != len(roles):
+            raise ValueError("roles must not contain duplicates")
+        cb = np.asarray(codebook, dtype=np.float64)
+        if cb.ndim != 2 or cb.shape[1] != self.dim or cb.shape[0] != len(names):
+            raise ValueError("codebook must be [len(names), dim]")
+        cb_norms = np.linalg.norm(cb, axis=1)
+        if np.any(cb_norms <= 1e-12) or not np.all(np.isfinite(cb)):
+            raise ValueError("codebook rows must be finite and nonzero")
+        role_vecs = [deterministic_role_vector(r, self.dim, self.namespace_seed) for r in roles]
+        f_roles = np.fft.rfft(np.vstack(role_vecs), axis=1)  # [K, F]
+        f_cb = np.fft.rfft(cb, axis=1)  # [M, F]
+        f_psi = np.fft.rfft(self.psi)
+
+        # Parseval-weighted candidate scoring in the frequency domain:
+        #   score(role i, candidate j) = <conj(R_i) (*) psi, cb_j> / ||cb_j||
+        #   = (1/d) * Re( sum_k w_k conj(F(R_i)_k) F(psi)_k conj(F(cb_j)_k) ) / ||cb_j||
+        # where w_k = 2 for interior rfft bins and 1 for DC/Nyquist.  Scoring a
+        # role costs one complex matvec instead of an irfft + real matmul.
+        w = np.full(f_psi.shape[0], 2.0)
+        w[0] = 1.0
+        w[-1] = 1.0
+        f_cb_conj_w = np.conj(f_cb) * w[None, :]  # [M, F]
+        inv_norms = 1.0 / (cb_norms + 1e-15)
+
+        # First pass: order roles by their best |score| against the unmodified
+        # psi.  Absolute value handles negatively-weighted branches (a negative
+        # weight is the same unit concept with inverted sign, not a different
+        # codebook entry).
+        start_spec = np.conj(f_roles) * f_psi[None, :]  # [K, F]
+        start_scores = np.abs(np.real(start_spec @ f_cb_conj_w.T) / self.dim) * inv_norms[None, :]
+        order = np.argsort(-np.max(start_scores, axis=1))
+
+        # Sequential pass: decode, subtract the re-bound branch, continue.
+        residual_hat = f_psi.copy()
+        picks: Dict[int, int] = {}
+        amps: Dict[int, float] = {}
+        for idx in order:
+            idx = int(idx)
+            spec = np.conj(f_roles[idx]) * residual_hat
+            s = np.real(f_cb_conj_w @ spec) / self.dim * inv_norms
+            j = int(np.argmax(np.abs(s)))
+            amp = float(s[j]) / cb_norms[j]
+            picks[idx] = j
+            amps[idx] = amp
+            residual_hat -= f_roles[idx] * (amp * f_cb[j])
+
+        # Score each candidate against the branch extracted from psi with all
+        # *other* decoded branches cancelled (own branch kept).  Cosines are
+        # measured in the time domain so the normalisation mirrors
+        # decode_against_codebook; ranking uses |cosine| so negative weights
+        # still rank their concept first (the reported value keeps the sign).
+        ranked_out: Dict[str, List[Tuple[str, float]]] = {}
+        for idx in range(len(roles)):
+            j = picks[idx]
+            own = f_roles[idx] * (amps[idx] * f_cb[j])
+            u = np.fft.irfft(np.conj(f_roles[idx]) * (residual_hat + own), n=self.dim)
+            nrm = float(np.linalg.norm(u)) + 1e-15
+            s = np.clip((cb @ u) / (cb_norms * nrm), -1.0, 1.0)
+            order_c = np.argsort(-np.abs(s))
+            ranked_out[roles[idx]] = [
+                (names[int(k)], float(s[int(k)])) for k in order_c
+            ]
+        return ranked_out
+
     def surgical_redact(
         self,
         role: str,
@@ -183,6 +309,52 @@ class HolographicThoughtCapsule:
         self.psi = self.psi - component
         removed_e = float(np.dot(component, component))
         return removed_e / e_before
+
+    def decode_all_residual_checked(
+        self,
+        roles: List[str],
+        names: List[str],
+        codebook: np.ndarray,
+        min_cosine: float = 0.5,
+    ) -> Dict[str, dict]:
+        """``decode_all_residual`` with a per-role cosine gate.
+
+        ``accepted`` is True only when the decoded concept's residual-adjusted
+        cosine is at least ``min_cosine``.  The gate is a heuristic similarity
+        threshold (not a calibrated probability); tune ``min_cosine`` on held-out
+        data for your codebook and load.
+        """
+        ranked = self.decode_all_residual_ranked(roles, names, codebook)
+        out: Dict[str, dict] = {}
+        for role, items in ranked.items():
+            name, cos = items[0] if items else (None, 0.0)
+            out[role] = {
+                "concept": name,
+                "cosine": float(cos),
+                "accepted": bool(abs(cos) >= float(min_cosine)),
+                "runner_up": items[1][0] if len(items) > 1 else None,
+                "runner_up_cosine": float(items[1][1]) if len(items) > 1 else None,
+            }
+        return out
+
+
+def decode_capsule_joint(
+    capsule: HolographicThoughtCapsule,
+    names: List[str],
+    codebook: np.ndarray,
+    roles: Optional[List[str]] = None,
+    min_cosine: Optional[float] = None,
+):
+    """Convenience wrapper around ``HolographicThoughtCapsule.decode_all_residual``.
+
+    When ``min_cosine`` is None returns ``{role: (name, cosine)}``; otherwise
+    returns the gated ``{role: {concept, cosine, accepted, runner_up,
+    runner_up_cosine}}`` mapping from ``decode_all_residual_checked``.
+    """
+    roles = list(roles) if roles is not None else list(capsule.manifest_roles)
+    if min_cosine is None:
+        return capsule.decode_all_residual(roles, names, codebook)
+    return capsule.decode_all_residual_checked(roles, names, codebook, min_cosine=min_cosine)
 
 
 def _project_unitary_phase(v: np.ndarray) -> np.ndarray:
