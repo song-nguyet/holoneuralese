@@ -33,8 +33,8 @@ def sample_unitary_vector(dim: int, seed: Optional[int] = None, rng: Optional[np
     RFFT by sqrt(dim) — even cleaner: store raw unitary convolvers `|RFFT(u)_k| = 1` (which have
     exact L2 norm `1.0` because sum_{k=0}^{d-1} |U_k|^2 = d and Parseval `(1/d) * d = 1.0`!).
     """
-    if dim % 2 != 0 or dim < 4:
-        raise ValueError(f"Dimension must be an even integer >= 4, got {dim}")
+    if type(dim) is not int or dim % 2 != 0 or dim < 4 or dim > 65536:
+        raise ValueError(f"Dimension must be an even integer in [4, 65536], got {dim}")
     gen = rng if rng is not None else np.random.default_rng(seed)
 
     n_freq = dim // 2 + 1
@@ -62,22 +62,37 @@ def sample_unitary_codebook(names: List[str], dim: int, namespace_seed: int = 20
     return list(names), mat
 
 
+def _validate_vector(value: np.ndarray, *, name: str, dim: Optional[int] = None) -> np.ndarray:
+    arr = np.asarray(value, dtype=np.float64)
+    if arr.ndim != 1:
+        raise ValueError(f"{name} must be a one-dimensional vector")
+    if dim is not None and arr.shape != (dim,):
+        raise ValueError(f"{name} must have shape ({dim},), got {arr.shape}")
+    if arr.size < 4 or arr.size % 2:
+        raise ValueError(f"{name} dimension must be even and >= 4")
+    if not np.all(np.isfinite(arr)):
+        raise ValueError(f"{name} must contain only finite values")
+    return arr
+
+
 def bind(u: np.ndarray, v: np.ndarray) -> np.ndarray:
     """Exact circular convolution u (*) v in O(d log d) via RFFT."""
-    d = u.shape[-1]
-    return np.fft.irfft(np.fft.rfft(u, n=d) * np.fft.rfft(v, n=d), n=d)
+    u_arr = _validate_vector(u, name="u")
+    v_arr = _validate_vector(v, name="v", dim=u_arr.size)
+    return np.fft.irfft(np.fft.rfft(u_arr) * np.fft.rfft(v_arr), n=u_arr.size)
 
 
 def invert(u: np.ndarray) -> np.ndarray:
     """Exact unitary inverse u^dagger under circular convolution (time-reversal modulo d)."""
-    d = u.shape[-1]
-    return np.fft.irfft(np.conj(np.fft.rfft(u, n=d)), n=d)
+    u_arr = _validate_vector(u, name="u")
+    return np.fft.irfft(np.conj(np.fft.rfft(u_arr)), n=u_arr.size)
 
 
 def unbind(role: np.ndarray, composite: np.ndarray) -> np.ndarray:
     """Exact algebraic unbinding: role^dagger (*) composite."""
-    d = role.shape[-1]
-    return np.fft.irfft(np.conj(np.fft.rfft(role, n=d)) * np.fft.rfft(composite, n=d), n=d)
+    role_arr = _validate_vector(role, name="role")
+    composite_arr = _validate_vector(composite, name="composite", dim=role_arr.size)
+    return np.fft.irfft(np.conj(np.fft.rfft(role_arr)) * np.fft.rfft(composite_arr), n=role_arr.size)
 
 
 def cosine_similarity(a: np.ndarray, b: np.ndarray) -> float:
@@ -102,6 +117,10 @@ class HolographicThoughtCapsule:
     manifest_roles: List[str] = field(default_factory=list)
 
     def __post_init__(self):
+        if type(self.dim) is not int or self.dim < 4 or self.dim % 2:
+            raise ValueError("dim must be an even integer >= 4")
+        if type(self.namespace_seed) is not int or not 0 <= self.namespace_seed < 2**64:
+            raise ValueError("namespace_seed must be an unsigned 64-bit integer")
         self.psi = np.zeros(self.dim, dtype=np.float64)
 
     def write_branch(self, role: str, thought_vec: np.ndarray, weight: float = 1.0) -> None:
@@ -109,6 +128,8 @@ class HolographicThoughtCapsule:
         v = np.asarray(thought_vec, dtype=np.float64)
         if v.shape != (self.dim,):
             raise ValueError(f"Expected vector of shape ({self.dim},), got {v.shape}")
+        if not np.all(np.isfinite(v)) or not np.isfinite(weight):
+            raise ValueError("thought_vec and weight must be finite")
         v_norm = np.linalg.norm(v)
         if v_norm > 1e-12:
             v = v / v_norm
@@ -191,7 +212,28 @@ def resonator_factorize_3way(
     soft-thresholding shrinkage in exact Parseval RFFT domain, factorizing 100^3 = 1,000,000
     combinatorial states in ~60-90 iterations (>10,000x speedup over brute force)!
     """
-    d = composite_psi.shape[-1]
+    composite_psi = np.asarray(composite_psi, dtype=np.float64)
+    codebook_a = np.array(codebook_a, dtype=np.float64, copy=True)
+    codebook_b = np.array(codebook_b, dtype=np.float64, copy=True)
+    codebook_c = np.array(codebook_c, dtype=np.float64, copy=True)
+    if composite_psi.ndim != 1 or composite_psi.size < 4 or composite_psi.size % 2:
+        raise ValueError("composite_psi must be a real 1-D even vector with dimension >= 4")
+    d = composite_psi.size
+    if not np.all(np.isfinite(composite_psi)):
+        raise ValueError("composite_psi must contain only finite values")
+    composite_norm = float(np.linalg.norm(composite_psi))
+    if composite_norm <= 1e-15:
+        raise ValueError("composite_psi must be nonzero")
+    composite_psi = composite_psi / composite_norm
+    for label, codebook in (("A", codebook_a), ("B", codebook_b), ("C", codebook_c)):
+        if codebook.ndim != 2 or codebook.shape[0] == 0 or codebook.shape[1] != d:
+            raise ValueError(f"codebook_{label.lower()} must be a nonempty [n, {d}] matrix")
+        if not np.all(np.isfinite(codebook)):
+            raise ValueError(f"codebook_{label.lower()} must contain only finite values")
+        norms = np.linalg.norm(codebook, axis=1, keepdims=True)
+        if np.any(norms <= 1e-15):
+            raise ValueError(f"codebook_{label.lower()} rows must be nonzero")
+        codebook /= norms
     mb, mc = len(codebook_b), len(codebook_c)
     f_psi = np.fft.rfft(composite_psi, n=d)
     fca = np.fft.rfft(codebook_a, n=d)

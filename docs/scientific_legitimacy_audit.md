@@ -94,6 +94,12 @@ kết quả do nhóm chủ repo chạy cho đến khi bên ngoài tái lập.
    as confident in these 240 trials, but it can select a real lower-weight
    distractor instead of the intended target. This is a limit, not validation
    of general compositional reasoning.
+9. Ten boundary probes found scale-dependent false confidence: unnormalized
+   random vectors were “confident” 100/100 times with scores >1, while
+   unit-norm versions were 0/100. The resonator now normalizes input and
+   codebook rows; scale-invariance tests pass and random false confidence is
+   0/100 at both scales in the rerun. This fixes a concrete bug, not broader
+   confidence calibration on real tasks.
 
 All of these are owner-run synthetic experiments. The JSONL artifacts,
 seeds and scripts are in Science Lab; the channel helper and tests are in
@@ -181,6 +187,23 @@ cắt theo residual tăng cosine held-out khi số anchor lớn hơn số chiề
 điểm nên trimming không cải thiện. Top‑1 bão hòa ở nhiều ô, vì vậy cosine
 hữu ích hơn để nhìn ra suy giảm. Đây là hướng ước lượng bền vững cần kiểm tra
 thêm, chưa phải xác nhận trên cặp mô hình thật.
+
+**Ten boundary probes and repaired confidence scale / Mười phép thử biên và
+sửa scale confidence:** The 4,000-trial battery found that a non-composite
+random input at norm ≈√d was marked confident 100/100 times with score >1;
+the same direction at unit norm was 0/100. The factorizer now normalizes the
+composite and codebook rows. After the fix, both scales gave 0/100 false
+confidence and the score was scale-invariant; regression tests cover this.
+Other probes found 35% Top‑1 when one branch had half the amplitude of 15
+interferers, 64% with a 0.99-cosine near-duplicate candidate, and a 48/52
+target/decoy split for equal-weight same-role collisions. / Bộ 4.000 lượt
+phát hiện đầu vào ngẫu nhiên không phải composite, norm xấp xỉ √d, bị báo
+confident 100/100 lần với score >1; cùng hướng ở norm 1 thì 0/100. Factorizer
+đã chuẩn hóa composite và các hàng codebook. Sau sửa, cả hai scale đều 0/100
+false-confidence và score bất biến theo scale; đã có regression test. Các
+probe khác ghi nhận Top‑1 35% khi một nhánh chỉ có nửa biên độ so với 15 nhánh
+nhiễu, 64% với ứng viên gần trùng cosine 0,99, và tỷ lệ target/decoy 48/52
+khi hai giá trị cùng role cùng trọng số.
 
 **Resonator follow-up / Thử nghiệm bổ sung resonator:** At d=512 and 20-item
 factor codebooks, exact target recovery was 87.5% for a single triple and

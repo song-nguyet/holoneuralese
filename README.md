@@ -451,3 +451,27 @@ target recovery was 82.5%. This is limited synthetic evidence; it rejects a
 blanket exact-factorization claim at larger codebooks or multi-triple load.
 Artifacts: `benchmarks/resonator_compositional_interference.py` and
 `benchmarks/resonator_compositional_interference_results.jsonl`.
+
+## Ten boundary experiments + resonator confidence fix (2026-12-31)
+
+`benchmarks/ten_boundary_experiments.py` runs 40 controlled cells / 4,000
+trials across branch weight, candidate-set size, near-duplicate symbols,
+namespace mismatch, same-role collision, signed overlap, missing branches,
+floating-point summation order, branch load, and resonator confidence under
+random inputs. Selected results: target retrieval fell to 35% when one branch
+had half the amplitude of the other 15; near-duplicate cosine 0.99 reduced
+Top‑1 to 64%; equal-weight same-role collisions split target/decoy about
+48/52; and load sweep Top‑1 fell from 99.2% at K=16 to 35.0% at K=64. Wrong
+namespace did not retrieve the target, and summation-order relative error was
+about `3e-16`.
+
+**A real bug was found and fixed:** before normalization, a random non-composite
+vector with norm around `sqrt(d)` was marked confident in 100/100 trials and
+reported “similarity” >1. The same random direction at unit norm was never
+confident. `resonator_factorize_3way()` now normalizes the input and each
+codebook row, making the score scale-invariant and cosine-bounded; regression
+tests cover `1e-8…1e8` scale changes, random input, and no mutation. After the
+fix, both unit-norm and `sqrt(d)` random vectors had 0/100 false-confidence
+calls for codebooks of size 10 and 20. This fixes a measurable confidence
+calibration flaw; it does not prove the confidence threshold is calibrated on
+real data. Data: `benchmarks/ten_boundary_experiments_results.jsonl`.
