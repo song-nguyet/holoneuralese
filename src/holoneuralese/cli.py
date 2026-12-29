@@ -154,10 +154,16 @@ def compose_command(branches, dim=1024, bits=None, out=None, out_format="uri"):
                 fh.write(raw)
         else:
             raise ValueError(f"unsupported out_format {out_format!r}")
+    if bits is None:
+        quantization = "f16"
+    elif bits == "g4":
+        quantization = "g4"
+    else:
+        quantization = f"i{bits}"
     return {
         "uri": uri,
         "dim": dim,
-        "quantization": f"i{bits}" if bits is not None else "f16",
+        "quantization": quantization,
         "roles": list(cap.manifest_roles),
         "uri_chars": len(uri),
         "binary_bytes": len(raw),
@@ -260,7 +266,7 @@ def main(argv=None):
     p_comp.add_argument("--branch", action="append", default=[],
                         help="role=concept (repeatable)")
     p_comp.add_argument("--dim", type=int, default=1024)
-    p_comp.add_argument("--bits", type=int, choices=(4, 8), default=None)
+    p_comp.add_argument("--bits", type=str, choices=("4", "8", "g4"), default=None)
     p_comp.add_argument("--out", type=str, default=None, help="Write URI or binary to this path")
     p_comp.add_argument("--out-format", choices=("uri", "binary"), default="uri")
 
@@ -308,8 +314,11 @@ def main(argv=None):
             }, indent=2))
         elif args.cmd == "compose":
             branches = _parse_branch_specs(args.branch)
+            bits = args.bits
+            if bits in ("4", "8"):
+                bits = int(bits)
             result = compose_command(
-                branches, dim=args.dim, bits=args.bits,
+                branches, dim=args.dim, bits=bits,
                 out=args.out, out_format=args.out_format,
             )
             print(json.dumps(result, indent=2))

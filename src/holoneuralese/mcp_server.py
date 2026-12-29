@@ -47,9 +47,8 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                 "dim": {"type": "integer", "default": 1024},
                 "semantic_rff": {"type": "boolean", "default": False},
                 "bits": {
-                    "type": "integer",
-                    "enum": [4, 8],
-                    "description": "Optional compact symmetric per-vector quantization (4 or 8 bits) instead of float16.",
+                    "enum": [4, 8, "g4"],
+                    "description": "Optional compact per-vector quantization: uniform 4/8-bit or \"g4\" Gaussian Lloyd-Max 4-bit instead of float16.",
                 },
             },
             "required": ["branches"],
@@ -340,7 +339,10 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         branches();
         if "dim" in args and not _valid_dim(args["dim"]): raise ValueError("invalid dim")
         if "semantic_rff" in args and type(args["semantic_rff"]) is not bool: raise ValueError("invalid flag")
-        if "bits" in args and (type(args["bits"]) is not int or args["bits"] not in (4, 8)): raise ValueError("invalid bits")
+        if "bits" in args and not (
+            args["bits"] == "g4"
+            or (type(args["bits"]) is int and args["bits"] in (4, 8))
+        ): raise ValueError("invalid bits")
     elif name == "holo_query_branch":
         text("ntp_uri", True); text("role", True); arr("candidate_concepts", strings=True)
         if "semantic_rff" in args and type(args["semantic_rff"]) is not bool: raise ValueError("invalid flag")
@@ -415,12 +417,18 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             cap.write_branch(item["role"], c_vec, float(item.get("weight", 1.0)))
         bits = args.get("bits")
         uri = encode_ntp_uri(cap, quantize_fp16=True, bits=bits)
+        if bits is None:
+            quantization = "f16"
+        elif bits == "g4":
+            quantization = "g4"
+        else:
+            quantization = f"i{bits}"
         return {
             "ntp_uri": uri,
             "byte_length": len(uri),
             "dim": dim,
             "semantic_rff": sem,
-            "quantization": f"i{bits}" if bits is not None else "f16",
+            "quantization": quantization,
             "superimposed_branches": len(args["branches"]),
             "roles": cap.manifest_roles,
         }

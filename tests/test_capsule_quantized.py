@@ -107,6 +107,22 @@ class TestQuantizedCapsule(unittest.TestCase):
             "branches": [{"role": "a", "concept": "b"}], "bits": 5,
         })
         self.assertIn("error", bad)
+        # g4 Lloyd-Max precision is exposed and decodes correctly
+        g4 = call("holo_compose_capsule", {
+            "branches": [{"role": "goal", "concept": "ship_ft"},
+                         {"role": "risk", "concept": "timeout_bug"}],
+            "bits": "g4", "dim": 256,
+        }, 2)
+        self.assertFalse(g4["result"]["isError"])
+        g4p = json.loads(g4["result"]["content"][0]["text"])
+        self.assertEqual(g4p["quantization"], "g4")
+        dec2 = call("holo_decode_all", {
+            "ntp_uri": g4p["ntp_uri"],
+            "candidate_concepts": ["ship_ft", "timeout_bug", "other"],
+        }, 3)
+        out2 = json.loads(dec2["result"]["content"][0]["text"])["decoded"]
+        self.assertEqual(out2["goal"]["concept"], "ship_ft")
+        self.assertEqual(out2["risk"]["concept"], "timeout_bug")
 
     def test_g4_lloyd_max_is_more_accurate_than_i4(self):
         cap, _, _, _ = self._cap(d=1024, k=24, m=256)

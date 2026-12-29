@@ -665,7 +665,8 @@ cosine is a reconstruction similarity, not a probability. Results:
 quantization with the scale stored in `meta["sc"]`; `decode_ntp_uri()` handles
 `i4`/`i8` automatically (CRC32 still checks accidental corruption only — this
 is not authentication). Nibbles are two's-complement and low-nibble-first.
-`holo_compose_capsule` MCP tool accepts `bits: 4|8`. Measured with
+`holo_compose_capsule` MCP tool and CLI `compose --bits` accept `4`, `8`, or
+`"g4"` (Lloyd-Max Gaussian 4-bit; see the g4 section below). Measured with
 unit-unitary codebooks (d=1024, M=256, 5 trials/cell, joint Top-1 after
 round-trip):
 

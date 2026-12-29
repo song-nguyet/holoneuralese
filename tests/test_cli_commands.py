@@ -67,6 +67,17 @@ class TestCliCommands(unittest.TestCase):
         self.assertEqual(out2["refine_passes"], 8)
         self.assertEqual(out2["restarts"], 1)
 
+        g4 = self._run([
+            "compose", "--branch", "a=alpha", "--branch", "b=beta",
+            "--dim", "128", "--bits", "g4",
+        ])
+        self.assertEqual(g4["quantization"], "g4")
+        decg = self._run([
+            "decode-all", "--uri", g4["uri"], "--concepts", "alpha,beta,gamma",
+        ])
+        self.assertEqual(decg["decoded"]["a"]["concept"], "alpha")
+        self.assertEqual(decg["decoded"]["b"]["concept"], "beta")
+
     def test_compose_binary_file_and_inspect(self):
         path = os.path.join(self.tmp, f"cli_bin_{os.getpid()}.ntp")
         self.files.append(path)
