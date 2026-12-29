@@ -79,6 +79,8 @@ class TestMemoryExportImport(unittest.TestCase):
             json.dumps({"session_id": "s", "topic": "t", "ntp_uri": "ntp1://bad", "roles": {"r": "c"}}),
             json.dumps({"session_id": "s", "topic": "t", "ntp_uri": e1["ntp_uri"], "roles": []}),
             json.dumps({"session_id": "s", "topic": "t", "ntp_uri": e1["ntp_uri"], "roles": {"r": "c"}, "created_at": "bad"}),
+            # roles key set does not match the capsule manifest
+            json.dumps({"session_id": "s", "topic": "t", "ntp_uri": e1["ntp_uri"], "roles": {"other_role": "c"}}),
             "[]",
         ]
         with open(self.jsonl, "w", encoding="utf-8") as fh:

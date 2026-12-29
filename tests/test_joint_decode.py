@@ -165,10 +165,21 @@ class TestJointResidualDecode(unittest.TestCase):
         payload = json.loads(resp["result"]["content"][0]["text"])
         self.assertEqual(payload["refine_passes"], 8)
         self.assertEqual(payload["restarts"], 1)
+        self.assertEqual(payload["energy_tolerance"], 0.99)
+        self.assertGreater(payload["explained_energy_fraction"], 0.99)
+        self.assertTrue(payload["globally_consistent"])
         self.assertEqual(len(payload["roles"]), k)
         for i, r in enumerate(roles):
             self.assertEqual(payload["decoded"][r]["concept"], names[i])
             self.assertTrue(payload["decoded"][r]["accepted"])
+        # invalid energy_tolerance is rejected as invalid params
+        bad = handle_jsonrpc_request({
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": {"name": "holo_decode_all", "arguments": {
+                "ntp_uri": uri, "candidate_concepts": names, "energy_tolerance": 0,
+            }},
+        })
+        self.assertIn("error", bad)
 
     def test_role_vector_cache_is_read_only_and_stable(self):
         a = deterministic_role_vector("role_x", 256)

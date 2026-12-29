@@ -538,6 +538,8 @@ class EpisodicMemoryStore:
                     cap, _ = decode_ntp_uri(uri)
                     if cap.dim != self.dim:
                         raise ValueError
+                    if set(roles) != set(cap.manifest_roles):
+                        raise ValueError
                     summary = f"{topic} " + " ".join(roles.values())
                     topic_vec = self.encoder.encode_text(summary).astype(np.float16).tobytes()
                 except (ValueError, TypeError, KeyError, json.JSONDecodeError,

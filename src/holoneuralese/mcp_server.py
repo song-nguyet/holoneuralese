@@ -113,6 +113,13 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                     "maximum": 1_000_000,
                     "description": "Optional receiver-side MAD winsorization threshold (e.g. 4.0) applied to psi before decoding; helps sparse impulses/bursts, not diffuse noise.",
                 },
+                "energy_tolerance": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1,
+                    "default": 0.99,
+                    "description": "Threshold on explained_energy_fraction for globally_consistent; heuristic, not a calibrated probability.",
+                },
             },
             "required": ["ntp_uri", "candidate_concepts"],
         },
@@ -245,7 +252,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         "holo_query_branch": {"ntp_uri", "role", "candidate_concepts", "semantic_rff"},
         "holo_surgical_redact": {"ntp_uri", "role", "specific_concept", "semantic_rff"},
         "holo_firewall_audit": {"ntp_uri", "sanitize"},
-        "holo_decode_all": {"ntp_uri", "roles", "candidate_concepts", "min_cosine", "refine_passes", "restarts", "winsorize_sigma"},
+        "holo_decode_all": {"ntp_uri", "roles", "candidate_concepts", "min_cosine", "refine_passes", "restarts", "winsorize_sigma", "energy_tolerance"},
         "holo_resonator_demo": {"actors", "actions", "targets", "true_triple_indices", "dim"},
         "holo_memory_commit": {"session_id", "topic", "branches"},
         "holo_memory_recall": {"query_text", "role_to_unbind", "candidate_concepts", "top_k"},
@@ -298,6 +305,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         if "refine_passes" in args and (type(args["refine_passes"]) is not int or not 0 <= args["refine_passes"] <= 256): raise ValueError("invalid refine_passes")
         if "restarts" in args and (type(args["restarts"]) is not int or not 0 <= args["restarts"] <= 64): raise ValueError("invalid restarts")
         if "winsorize_sigma" in args and (isinstance(args["winsorize_sigma"], bool) or not isinstance(args["winsorize_sigma"], (int, float)) or not np.isfinite(float(args["winsorize_sigma"])) or not 0.0 < float(args["winsorize_sigma"]) <= 1e6): raise ValueError("invalid winsorize_sigma")
+        if "energy_tolerance" in args and (isinstance(args["energy_tolerance"], bool) or not isinstance(args["energy_tolerance"], (int, float)) or not np.isfinite(float(args["energy_tolerance"])) or not 0.0 < float(args["energy_tolerance"]) <= 1.0): raise ValueError("invalid energy_tolerance")
     elif name == "holo_resonator_demo":
         arr("actors", strings=True); arr("actions", strings=True); arr("targets", strings=True); arr("true_triple_indices", ints=True, min_len=3, max_len=3)
         if any(i < 0 or i >= len(args["actors"]) for i in [args["true_triple_indices"][0]]) or any(i < 0 or i >= len(args["actions"]) for i in [args["true_triple_indices"][1]]) or any(i < 0 or i >= len(args["targets"]) for i in [args["true_triple_indices"][2]]): raise ValueError("index out of range")
@@ -406,12 +414,21 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             refine_passes=int(args.get("refine_passes", 0)),
             restarts=int(args.get("restarts", 0)),
         )
+        tol = float(args.get("energy_tolerance", 0.99))
+        energy = 0.0
+        if roles and all(checked[r]["concept"] is not None for r in roles):
+            energy = cap.explained_energy_fraction(
+                roles, cands, cb, [checked[r]["concept"] for r in roles]
+            )
         return {
             "dim": cap.dim,
             "roles": roles,
             "refine_passes": int(args.get("refine_passes", 0)),
             "restarts": int(args.get("restarts", 0)),
             "winsorize_sigma": float(args["winsorize_sigma"]) if "winsorize_sigma" in args else None,
+            "energy_tolerance": tol,
+            "explained_energy_fraction": round(float(energy), 6),
+            "globally_consistent": bool(energy >= tol),
             "decoded": checked,
             "accepted_roles": [r for r in roles if checked[r]["accepted"]],
         }

@@ -788,7 +788,11 @@ solutions in this seeded synthetic set, while the per-role cosine gate also
 rejected every imperfect/noise role here (cosine median ~0.14-0.21 vs 1.00
 for converged solutions). The 0.99 tolerance is a heuristic, not a calibrated
 probability, and was not tested on real embeddings or noisy channels.
-Results: `benchmarks/global_energy_confidence_results.jsonl`.
+`holo_decode_all` MCP returns `explained_energy_fraction` and
+`globally_consistent` and accepts an optional `energy_tolerance` (validated
+in (0, 1], default 0.99). `EpisodicMemoryStore.import_jsonl` additionally
+rejects records whose role map does not match the capsule manifest. Results:
+`benchmarks/global_energy_confidence_results.jsonl`.
 
 ## Space-link receiver: MAD winsorization + joint residual decode (2026-12-30)
 
