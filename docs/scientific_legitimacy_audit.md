@@ -88,6 +88,12 @@ kết quả do nhóm chủ repo chạy cho đến khi bên ngoài tái lập.
    short-burst gains with bootstrap CIs, no AWGN gain, and only 64.34% Top‑1
    for K=48 under 64-sample bursts. The filter helps, but recovery is still
    not reliable for that high-load case.
+8. The resonator recovers the exact target in 87.5% of 40 single-triple trials
+   at 20-item factor codebooks, falling to 82.5% with 1 or 3 half-weight
+   distractor triples. Its confidence flag did not mark a nonexistent triple
+   as confident in these 240 trials, but it can select a real lower-weight
+   distractor instead of the intended target. This is a limit, not validation
+   of general compositional reasoning.
 
 All of these are owner-run synthetic experiments. The JSONL artifacts,
 seeds and scripts are in Science Lab; the channel helper and tests are in
@@ -175,6 +181,17 @@ cắt theo residual tăng cosine held-out khi số anchor lớn hơn số chiề
 điểm nên trimming không cải thiện. Top‑1 bão hòa ở nhiều ô, vì vậy cosine
 hữu ích hơn để nhìn ra suy giảm. Đây là hướng ước lượng bền vững cần kiểm tra
 thêm, chưa phải xác nhận trên cặp mô hình thật.
+
+**Resonator follow-up / Thử nghiệm bổ sung resonator:** At d=512 and 20-item
+factor codebooks, exact target recovery was 87.5% for a single triple and
+82.5% with one or three half-weight distractors (40 trials/cell). The
+confidence gate did not accept a nonexistent triple in this small synthetic
+sample, but it sometimes returned a real distractor rather than the intended
+full-weight target. / Với d=512, codebook 20 phần tử cho mỗi nhân tố, tìm đúng
+triple đích đạt 87,5% khi đứng riêng và 82,5% khi có một hoặc ba triple nhiễu
+nửa trọng số (40 lượt/ô). Cổng confidence không chấp nhận triple không tồn
+tại trong mẫu synthetic nhỏ này, nhưng đôi lúc trả về triple nhiễu có thật
+thay vì triple đích đủ trọng số.
 
 **Additional receiver limit / Giới hạn bổ sung của bộ lọc:** A follow-up
 54-cell study shows the 4σ winsorizer is effective for short strong bursts but

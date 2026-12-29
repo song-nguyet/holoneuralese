@@ -435,3 +435,19 @@ full-rank fit, and its result matches ordinary Procrustes. This is evidence
 for a robust-estimation hypothesis, not a real-model or adversarial guarantee;
 the Top‑1 metric saturates and cosine reveals the damage. Results:
 `benchmarks/alignment_anchor_poisoning_results.jsonl`.
+
+## Resonator compositional-interference test (2026-12-31)
+
+`benchmarks/resonator_compositional_interference.py` tested whether the
+3-way factorizer returns an actually transmitted triple when a capsule is a
+superposition of one full-weight target and 1 or 3 half-weight distractor
+triples (d=512, 40 trials/cell). For 10-item factor codebooks, exact-target
+recovery was 100% with no distractor, 95.0% with one, and 92.5% with three;
+for 20-item codebooks it was 87.5%, 82.5%, and 82.5%. The checked API's
+confidence gate produced no confident nonexistent triple in these 240 trials,
+but “confident” does not mean the highest-weight target: with 20-item
+codebooks and distractors, any-real-triple recovery was 90–92.5% while exact
+target recovery was 82.5%. This is limited synthetic evidence; it rejects a
+blanket exact-factorization claim at larger codebooks or multi-triple load.
+Artifacts: `benchmarks/resonator_compositional_interference.py` and
+`benchmarks/resonator_compositional_interference_results.jsonl`.
