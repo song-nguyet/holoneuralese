@@ -80,6 +80,10 @@ kết quả do nhóm chủ repo chạy cho đến khi bên ngoài tái lập.
 5. Same-role valid-codeword injection can override an unauthenticated capsule.
    Authenticate before decode; do not infer that the experiment defeats the
    keyed MAC.
+6. The receiver winsorizer's operating envelope is narrower than the first
+   probe suggests: at K=48, a 64-coordinate burst at 12× capsule coordinate
+   RMS improves only 15.1%→63.1% with 4σ clipping (residual relative vector
+   error remains >1). This is a measured counterexample to “burst-safe.”
 
 All of these are owner-run synthetic experiments. The JSONL artifacts,
 seeds and scripts are in Science Lab; the channel helper and tests are in
@@ -153,3 +157,14 @@ nghiệm hẹp hợp lệ; chưa phải khoa học đã được tái lập đ�
 sản phẩm rộng chưa có bằng chứng. Hướng đúng là thu hẹp claim, giữ nguyên kết
 quả âm, bắt buộc xác thực đúng chỗ, rồi tái lập trên tác vụ thực và phần cứng
 bên ngoài.
+
+**Additional receiver limit / Giới hạn bổ sung của bộ lọc:** A follow-up
+54-cell study shows the 4σ winsorizer is effective for short strong bursts but
+not long ones at high load: at K=48, 64 coordinates × 12× coordinate RMS gives
+15.1% raw Top‑1 and 63.1% after clipping, with residual relative vector error
+still above 1.0. The helper must remain opt-in and its docs must not imply
+general burst protection. / Thí nghiệm 54 ô cho thấy lọc 4σ xử lý tốt burst
+mạnh ngắn nhưng không đủ cho burst dài khi tải cao: K=48, 64 tọa độ × 12 lần
+RMS mỗi tọa độ chỉ tăng Top‑1 từ 15,1% lên 63,1%, sai số vector dư vẫn >1,0.
+Hàm phải tiếp tục là tùy chọn; tài liệu không được mô tả nó như biện pháp
+chống burst tổng quát.
