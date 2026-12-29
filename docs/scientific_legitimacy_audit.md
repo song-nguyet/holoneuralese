@@ -84,6 +84,10 @@ kết quả do nhóm chủ repo chạy cho đến khi bên ngoài tái lập.
    probe suggests: at K=48, a 64-coordinate burst at 12× capsule coordinate
    RMS improves only 15.1%→63.1% with 4σ clipping (residual relative vector
    error remains >1). This is a measured counterexample to “burst-safe.”
+7. A longer paired run (1,000 transmissions/cell) confirms large impulse and
+   short-burst gains with bootstrap CIs, no AWGN gain, and only 64.34% Top‑1
+   for K=48 under 64-sample bursts. The filter helps, but recovery is still
+   not reliable for that high-load case.
 
 All of these are owner-run synthetic experiments. The JSONL artifacts,
 seeds and scripts are in Science Lab; the channel helper and tests are in

@@ -402,3 +402,21 @@ geometry-dependent. The relative residual error remains >1.0 for the 64-sample
 strong burst even after clipping, which exposes the remaining damage.
 Artifacts: `benchmarks/space_burst_operating_envelope.py` and
 `benchmarks/space_burst_operating_envelope_results.jsonl`.
+
+## Long paired receiver validation (2026-12-31)
+
+To reduce uncertainty, `benchmarks/space_receiver_longrun.py` ran 1,000 paired
+trials for each K=16/48 × five channel cases (10,000 transmissions; 640,000
+branch decodes). Raw and 4σ-filtered receivers saw the exact same draw;
+bootstrap intervals are over paired trial-level Top‑1 differences.
+
+At K=48, 4σ clipping changed Top‑1 from 53.43% to 96.50% for sparse impulses
+(paired gain +43.07 points; 95% bootstrap CI +42.01 to +44.11), and from
+49.47% to 91.57% for 16-sample bursts (+42.10 points; CI +41.68 to +42.52).
+For 64-sample bursts, it improved 15.98% to 64.34% (+48.36 points; CI +47.92
+to +48.81), still far below reliable decoding. AWGN 0 dB was unchanged at
+73.80% (paired CI includes zero); clean Top‑1 also did not change. At K=16,
+64-sample bursts rose from 49.46% to 99.17%, showing that the same filter's
+outcome depends on branch load. These 1,000-trial results supersede the
+30-trial point estimates above; they remain synthetic channel evidence.
+Raw per-trial data: `benchmarks/space_receiver_longrun_results.jsonl`.
