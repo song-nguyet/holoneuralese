@@ -6,7 +6,7 @@ measure serialized sizes for the same capsule content:
   json_branches : JSON array [{"role":..., "concept":...}, ...] (text baseline)
   uri_f16/i8/i4 : encode_ntp_uri(...) character count
   bin_f16/i8/i4 : encode_ntp_bytes(...) byte length (raw frame)
-  bin_i4_z      : zlib-compressed i4 frame byte length
+  bin_i4_zlib_bytes : zlib-compressed i4 frame byte length
 
 Run:  PYTHONPATH=src python benchmarks/capsule_binary_wire.py
 """

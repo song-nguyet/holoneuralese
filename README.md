@@ -105,7 +105,7 @@ pip install -e ".[viz]"
 # Run full interactive terminal demo
 holoneuralese demo
 
-# Run all 81 mathematical & MCP JSON-RPC unit tests
+# Run all 86 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -786,12 +786,14 @@ concept labels included in the JSON baseline):
 | 32 | 1225 | 2789 | 778 | 2371 | 1373 | 859 | **578** |
 | 64 | 2459 | 2903 | 907 | 2659 | 1660 | 1147 | **675** |
 
-Reading honestly: i4 binary is 3-4x smaller than f16 binary, and zlib-i4 is
+Reading honestly: i4 binary is 2.3-3.1x smaller than f16 binary across these
+K (2227 -> 716 B at K=16, 2659 -> 1147 B at K=64), and zlib-i4 is
 below the JSON baseline for all three K in this setup (e.g. 578 vs 1225 B at
 K=32), while the uncompressed i4 frame is smaller than JSON only from K=32
 here (716 > 606 at K=16 because the frame still carries role metadata). The
-header adds ~70-80 B of metadata+Crc beyond the 512 B d=1024 i4 payload; the
-older "512 bytes vs ~780 bytes JSON" figure did not include role metadata.
+frame header and role metadata add 204/347/635 B beyond the 512 B d=1024 i4
+payload at K=16/32/64 respectively (the role list grows with K); the older
+"512 bytes vs ~780 bytes JSON" figure did not include role metadata.
 CRC32 is accidental-corruption detection, not authentication. Results:
 `benchmarks/capsule_binary_wire_results.jsonl`.
 
