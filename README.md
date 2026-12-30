@@ -934,6 +934,17 @@ frontier](docs/independent_codebook_precision_frontier.md); raw rows:
 The prospective 50-codebook/4-capsule follow-up is analysis-locked in
 [`docs/precision_frontier_preregistration.md`](docs/precision_frontier_preregistration.md).
 
+## Learned-embedding precision probe (2026-12-30)
+
+`benchmarks/learned_embedding_precision_frontier.py` is ready to evaluate
+caller-supplied learned embedding vectors with f16/i4/g4 retrieval and direct
+index/UTF-8 byte references. It requires a pinned model and dataset plus an
+NPZ containing an `embeddings` matrix (optional aligned Unicode `texts`). No
+such vector export or model runtime is present in this checkout, so this is a
+protocol/harness, not a learned-embedding result. The input contract and
+conditional bootstrap scope are in
+[`docs/learned_embedding_precision_frontier_protocol.md`](docs/learned_embedding_precision_frontier_protocol.md).
+
 ## Space-link receiver: MAD winsorization + joint residual decode (2026-12-30)
 
 `decode_capsule_robust(capsule, names, codebook, roles=None, sigma_limit=4.0)`
