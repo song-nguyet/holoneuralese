@@ -83,5 +83,10 @@ and `benchmarks/learned_embedding_precision_frontier_stsb_results.jsonl`;
 the AG News follow-up is in
 [`learned_embedding_precision_frontier_agnews.md`](learned_embedding_precision_frontier_agnews.md)
 and `benchmarks/learned_embedding_precision_frontier_agnews_results.jsonl`.
-These are two bounded datasets on one model, not model-family coverage or
-external replication.
+A preregistered MiniLM→BGE capsule-transfer stress test is documented at
+[`cross_model_capsule_transfer_agnews.md`](cross_model_capsule_transfer_agnews.md)
+with raw aggregate rows at
+`benchmarks/cross_model_capsule_transfer_agnews_results.jsonl`. Alignment
+improved Top-1 over the unaligned control, but the resulting capsule had only
+9.28% Top-1 at the primary cell. This remains a bounded owner-run probe, not
+external replication or broad model-family coverage.

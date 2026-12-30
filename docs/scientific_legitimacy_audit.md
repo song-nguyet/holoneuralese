@@ -164,6 +164,14 @@ and should not be mistaken for independent replication.
   and the lower bound misses the +2 pp materiality rule
   ([report](learned_embedding_precision_frontier_agnews.md)). The two datasets
   provide domain variation, not model-family generality or outside replication.
+- A preregistered MiniLM→BGE capsule-transfer study on the same AG News text
+  pool found that 512 paired anchors improved g4 K=32 Top-1 over unaligned
+  MiniLM by +7.27 pp [95% CI +6.52,+8.02], clearing its +5 pp threshold. But
+  the aligned capsule reached only 9.28% Top-1 versus 99.67% for BGE self-space
+  and 100% for direct fp16 vectors; it fails a registered −5 pp non-inferiority
+  criterion by a wide margin ([report](cross_model_capsule_transfer_agnews.md)).
+  Individual-vector Procrustes success therefore did not preserve reliable
+  multi-role superposition in this setting.
 - Invite an outside group to run the scripts without author-provided caches;
   record environment, exact artifact hashes and deviations.
 - Test the receiver winsorizer on real channel traces and diverse synthetic
@@ -174,10 +182,13 @@ and should not be mistaken for independent replication.
   50-seed × 4-capsule follow-up. At K=128 its paired g4−i4 refine8 gain was
   +6.86 pp [95% CI +3.09,+10.64] in the synthetic unitary-codebook protocol
   ([report](independent_codebook_precision_frontier_50x4.md)). Subsequent
-  learned-embedding probes on STS-B and AG News returned K=48 point estimates
-  of +1.80 and +4.09 pp, respectively; both CIs cross zero. The synthetic gain
-  therefore remains unconfirmed on these two learned pools. All findings stay
-  owner-run and bounded to their stated codebooks and protocols.
+  learned-embedding precision probes on STS-B and AG News returned K=48 point
+  estimates of +1.80 and +4.09 pp, respectively; both CIs cross zero. A
+  separate cross-model capsule transfer showed a material alignment gain but
+  only 9.28% Top-1 at its primary cell versus 99.67% for BGE self-space. The
+  synthetic gain remains unconfirmed as a general learned-codebook effect;
+  all findings stay owner-run and bounded to their stated codebooks and
+  protocols.
 
 ### P3 — Product/API correctness
 

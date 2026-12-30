@@ -29,7 +29,7 @@
 > **Reproducible experiments:** [HoloNeuralese Science Lab](https://github.com/song-nguyet/holoneuralese-science) — capacity, quantization, role-algebra ablations, adversarial probes, scripts and raw results.
 > **Scientific legitimacy audit (EN/VI):** [claims, evidence, limitations, and repair plan](docs/scientific_legitimacy_audit.md).
 > **Decoder v2 synthesis (EN/VI):** [joint decoding, counting-bound, weight-skew, channel and confidence studies](docs/decoder_v2_report.md).
-> **Evidence scope:** 0 independent external reproductions recorded. Results include algebraic tests, owner-run synthetic benchmarks, a bounded MiniLM→BGE sentence-embedding study, and two learned-codebook precision probes on one pinned MiniLM model. They do not demonstrate general latent-state communication between arbitrary LLMs or a safety guarantee. See the [bilingual scientific audit](docs/scientific_legitimacy_audit.md) and [raw experiments](https://github.com/song-nguyet/holoneuralese-science).
+> **Evidence scope:** 0 independent external reproductions recorded. Results include algebraic tests, owner-run synthetic benchmarks, a bounded MiniLM→BGE sentence-embedding study, two learned-codebook precision probes on one pinned MiniLM model, and a preregistered MiniLM→BGE capsule-transfer stress test. Alignment improved Top-1 over an unaligned control, but the aligned capsule reached only 9.28% at its primary setting versus 99.67% in BGE self-space. These results do not demonstrate general latent-state communication between arbitrary LLMs or a safety guarantee. See the [bilingual scientific audit](docs/scientific_legitimacy_audit.md) and [raw experiments](https://github.com/song-nguyet/holoneuralese-science).
 
 ---
 
@@ -1047,6 +1047,33 @@ The direct-ID baseline remains 112 bytes versus 537.5 bytes for g4. Full
 results, checksums and limits:
 [`AG News follow-up`](docs/learned_embedding_precision_frontier_agnews.md);
 raw rows: `benchmarks/learned_embedding_precision_frontier_agnews_results.jsonl`.
+
+## Cross-model capsule transfer (2026-12-30)
+
+A preregistered MiniLM-sender→BGE-receiver experiment fitted orthogonal
+Procrustes maps on disjoint paired anchors, then tested actual NTP capsule
+round-trips against the BGE codebook. At 512 anchors and K=32, alignment
+improved g4 Top-1 over unaligned MiniLM by **+7.27 pp [95% CI +6.52,+8.02]**,
+clearing the registered +5 pp material threshold. Yet aligned capsule Top-1
+was only **9.28%**, versus **99.67%** for BGE self-space and **100%** for
+individual fp16 vectors. The cross-model result fails the registered −5 pp
+non-inferiority margin by a wide amount. The practical finding is that
+individual vector alignment did not preserve the geometry needed for reliable
+multi-role superposition.
+
+At this load the capsule is 441.65 bytes; the exact shared-codebook ID
+baseline is 80 bytes and raw text is 7,671 bytes on average. A direct fp16
+vector batch uses 24,624 bytes and retrieves each aligned value correctly.
+These baselines expose a rate/accuracy tradeoff, not an efficiency win for
+the capsule on this known-codebook identity task.
+
+Full bilingual protocol/results, anchor-rank table, byte/setup accounting,
+and exploratory Gram-geometry diagnostic:
+[`cross-model capsule transfer`](docs/cross_model_capsule_transfer_agnews.md);
+preregistration:
+[`protocol`](docs/cross_model_capsule_transfer_agnews_preregistration.md);
+raw aggregate rows:
+`benchmarks/cross_model_capsule_transfer_agnews_results.jsonl`.
 
 ## Space-link receiver: MAD winsorization + joint residual decode (2026-12-30)
 
