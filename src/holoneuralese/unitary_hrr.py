@@ -515,6 +515,51 @@ class HolographicThoughtCapsule:
             self.manifest_roles.remove(role)
         return removed_e / e_before
 
+    def redact_role_codebook(
+        self,
+        role: str,
+        names: List[str],
+        codebook: np.ndarray,
+        min_cosine: float = 0.5,
+        refine_passes: int = 8,
+        restarts: int = 0,
+    ) -> Dict[str, object]:
+        """Decode ``role`` against a codebook, subtract the selected branch, and
+        drop the role from the manifest.
+
+        Uses ``decode_all_residual_checked`` over the manifest roles so the
+        concept choice benefits from cross-talk cancellation/refinement, then
+        calls ``surgical_redact`` with the chosen codebook vector.  Raises
+        ValueError if ``role`` is not in the manifest or the decoded concept's
+        |cosine| is below ``min_cosine`` (heuristic gate; refusing to guess
+        protects other branches from a blind subtraction).
+        Returns {role, concept, cosine, removed_energy_fraction, remaining_roles}.
+        """
+        if role not in self.manifest_roles:
+            raise ValueError("role not in capsule manifest")
+        roles = list(dict.fromkeys(self.manifest_roles))
+        checked = self.decode_all_residual_checked(
+            roles, names, codebook, min_cosine=min_cosine,
+            refine_passes=refine_passes, restarts=restarts,
+        )
+        info = checked[role]
+        if not info["accepted"]:
+            raise ValueError("decoded concept below min_cosine; refusing redaction")
+        concept = info["concept"]
+        try:
+            idx = list(names).index(concept)
+        except ValueError as exc:
+            raise ValueError("decoded concept missing from names") from exc
+        cb = np.asarray(codebook, dtype=np.float64)
+        removed = self.surgical_redact(role, known_value=cb[idx])
+        return {
+            "role": role,
+            "concept": concept,
+            "cosine": float(info["cosine"]),
+            "removed_energy_fraction": float(removed),
+            "remaining_roles": list(self.manifest_roles),
+        }
+
     def decode_all_residual_checked(
         self,
         roles: List[str],

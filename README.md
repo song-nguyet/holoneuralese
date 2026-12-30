@@ -9,7 +9,7 @@
   <a href="https://github.com/song-nguyet/holoneuralese/actions"><img src="https://img.shields.io/github/actions/workflow/status/song-nguyet/holoneuralese/ci.yml?branch=main&label=Python%20%2B%20Rust%20CI" alt="CI Status" /></a>
   <a href="https://song-nguyet.github.io/holoneuralese/"><img src="https://img.shields.io/badge/Live%20Studio-GitHub%20Pages-34d399" alt="Live Studio" /></a>
   <a href="https://github.com/song-nguyet/holoneuralese/releases/latest"><img src="https://img.shields.io/github/v/release/song-nguyet/holoneuralese?label=Release&color=10b981" alt="Latest release" /></a>
-  <img src="https://img.shields.io/badge/MCP%20Server-12%20Tools%20%2B%20SQLite%20Memory-38bdf8" alt="MCP Server" />
+  <img src="https://img.shields.io/badge/MCP%20Server-13%20Tools%20%2B%20SQLite%20Memory-38bdf8" alt="MCP Server" />
   <img src="https://img.shields.io/badge/Rust%20FFT-zero--dependency-fbbf24" alt="Zero-dependency Rust FFT" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-a78bfa" alt="MIT License" /></a>
 </p>
@@ -120,7 +120,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 119 mathematical & MCP JSON-RPC unit tests
+# Run all 122 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -138,8 +138,8 @@ cd rust && cargo test --release && cargo run --release
   }
 }
 ```
-Exposes **12 live MCP tools (`v2.1.0`)**:
-- `holo_compose_capsule`, `holo_query_branch`, `holo_surgical_redact` *(supports an experimental semantic-RFF option; redaction quality depends on codebook and target distribution and is not a safety guarantee)*
+Exposes **13 live MCP tools (`v2.1.0`)**:
+- `holo_compose_capsule`, `holo_query_branch`, `holo_surgical_redact`, `holo_redact_codebook` *(experimental semantic-RFF option; codebook-guided redaction requires an authoritative codebook; redaction quality depends on codebook and target distribution and is not a safety guarantee)*
 - `holo_firewall_audit`, `holo_decode_all` (joint residual decoding of every role), `holo_resonator_demo`
 - **Persistent SQLite episodic memory bus:** `holo_memory_commit`, `holo_memory_recall`, `holo_memory_merge`, `holo_memory_export`, `holo_memory_import`, and `holo_memory_delete` — store/retrieve/backup/delete compressed records across sessions (validated, idempotent JSON records, max 200 per call); semantic usefulness depends on the stored representation and recall query.
 - **Optional Rust C-ABI FFI (`native_accel.py`):** Python `fast_bind` / `fast_unbind` can load a compiled `libholoneuralese_rs` via `ctypes`; performance depends on the host and may be slower than NumPy.
@@ -606,6 +606,16 @@ Script/results: `benchmarks/joint_reconstruct.py`,
 `surgical_redact()` now removes the redacted role from `manifest_roles` (the
 branch is gone from `psi`), so a re-encoded capsule and the MCP
 `holo_surgical_redact` `remaining_roles` no longer list a dead role.
+
+`HolographicThoughtCapsule.redact_role_codebook(role, names, codebook,
+min_cosine=0.5, refine_passes=8, restarts=0)` decodes the role jointly against
+a codebook, refuses when |cosine| < `min_cosine`, subtracts the selected
+branch and returns `{role, concept, cosine, removed_energy_fraction,
+remaining_roles}`. MCP `holo_redact_codebook` exposes this codebook-guided
+mode (`candidate_concepts`, optional `refine_passes`/`min_cosine`);
+`holo_surgical_redact` keeps its known `specific_concept` requirement. It
+requires an authoritative codebook and is neither intent detection nor a
+safety guarantee.
 
 ## Decoder capacity frontier: greedy -> block-coordinate refinement -> multi-start (2026-12-30)
 

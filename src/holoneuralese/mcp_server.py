@@ -83,6 +83,21 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
         },
     },
     {
+        "name": "holo_redact_codebook",
+        "description": "Decode a role jointly against candidate_concepts, subtract the decoded branch when |cosine| >= min_cosine, and return the redacted capsule. Requires an authoritative codebook; not intent detection or a safety guarantee.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "ntp_uri": {"type": "string"},
+                "role": {"type": "string"},
+                "candidate_concepts": {"type": "array", "items": {"type": "string"}},
+                "refine_passes": {"type": "integer", "minimum": 0, "maximum": 256, "default": 8},
+                "min_cosine": {"type": "number", "default": 0.5},
+            },
+            "required": ["ntp_uri", "role", "candidate_concepts"],
+        },
+    },
+    {
         "name": "holo_decode_all",
         "description": "Decode all roles of an NTP capsule jointly against one codebook using residual cross-talk cancellation. Each role's cosine is measured after cancelling the other decoded branches; accuracy still depends on load, weights and codebook.",
         "inputSchema": {
@@ -311,6 +326,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         "holo_compose_capsule": {"branches", "dim", "semantic_rff", "bits"},
         "holo_query_branch": {"ntp_uri", "role", "candidate_concepts", "semantic_rff"},
         "holo_surgical_redact": {"ntp_uri", "role", "specific_concept", "semantic_rff"},
+        "holo_redact_codebook": {"ntp_uri", "role", "candidate_concepts", "refine_passes", "min_cosine"},
         "holo_firewall_audit": {"ntp_uri", "sanitize"},
         "holo_decode_all": {"ntp_uri", "roles", "candidate_concepts", "min_cosine", "refine_passes", "restarts", "winsorize_sigma", "energy_tolerance"},
         "holo_resonator_demo": {"actors", "actions", "targets", "true_triple_indices", "dim"},
@@ -361,6 +377,10 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
     elif name == "holo_surgical_redact":
         text("ntp_uri", True); text("role", True); text("specific_concept")
         if "semantic_rff" in args and type(args["semantic_rff"]) is not bool: raise ValueError("invalid flag")
+    elif name == "holo_redact_codebook":
+        text("ntp_uri", True); text("role", True); arr("candidate_concepts", strings=True)
+        if "refine_passes" in args and (type(args["refine_passes"]) is not int or not 0 <= args["refine_passes"] <= 256): raise ValueError("invalid refine_passes")
+        if "min_cosine" in args and (isinstance(args["min_cosine"], bool) or not isinstance(args["min_cosine"], (int, float)) or not np.isfinite(float(args["min_cosine"])) or not -1.0 <= float(args["min_cosine"]) <= 1.0): raise ValueError("invalid min_cosine")
     elif name == "holo_firewall_audit":
         text("ntp_uri", True)
         if "sanitize" in args and type(args["sanitize"]) is not bool: raise ValueError("invalid flag")
@@ -481,6 +501,25 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         return {
             "redacted_ntp_uri": encode_ntp_uri(cap, quantize_fp16=True),
             "removed_energy_fraction": round(removed_frac, 4),
+            "remaining_roles": cap.manifest_roles,
+        }
+
+    if name == "holo_redact_codebook":
+        cap, _ = decode_ntp_uri(args["ntp_uri"])
+        candidates = list(args["candidate_concepts"])
+        _, cb = sample_unitary_codebook(
+            [f"concept::{c}" for c in candidates], cap.dim, cap.namespace_seed
+        )
+        info = cap.redact_role_codebook(
+            args["role"], candidates, cb,
+            min_cosine=float(args.get("min_cosine", 0.5)),
+            refine_passes=int(args.get("refine_passes", 8)),
+        )
+        return {
+            "redacted_ntp_uri": encode_ntp_uri(cap, quantize_fp16=True),
+            "decoded_concept": info["concept"],
+            "decoded_cosine": round(float(info["cosine"]), 4),
+            "removed_energy_fraction": round(float(info["removed_energy_fraction"]), 4),
             "remaining_roles": cap.manifest_roles,
         }
 
