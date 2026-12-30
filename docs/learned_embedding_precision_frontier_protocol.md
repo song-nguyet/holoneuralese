@@ -1,16 +1,16 @@
 # Learned-embedding precision probe / Protocol đo trên embedding học được
 
-**Evaluation harness is ready; no learned-embedding run has been made in this checkout.**
+**Android-native export and evaluation harness; protocol pinned for MiniLM + STS-B test.**
 
 ## Why it is not a result yet / Vì sao chưa có kết quả
 
-The local environment contains no learned-embedding vectors or cached model,
-and it has no `onnxruntime`, `torch`, `transformers`, or
-`huggingface_hub` installation. A Termux package lookup for ONNX Runtime also
-failed at the selected mirror with HTTP 429. The existing repository contains
-older scripts for model-backed embedding work, but their exported NPZ files
-are not present here. Random or Bochner-generated vectors would not answer the
-learned-embedding question, so this probe requires an actual embedding export.
+Python ML wheels are not installed in this Termux environment. The model was
+therefore exported locally through the pinned ONNX Runtime Android ARM64 AAR
+and a small C++ runner, with no inference-provider token or cloud inference.
+The separate exporter is
+[`benchmarks/export_minilm_stsb_test_embeddings.py`](../benchmarks/export_minilm_stsb_test_embeddings.py);
+the native runner is
+[`benchmarks/android_minilm_onnx_runner.cpp`](../benchmarks/android_minilm_onnx_runner.cpp).
 
 ## Input contract / Định dạng đầu vào
 
@@ -25,7 +25,8 @@ Create an NPZ containing:
 
 The command also requires a pinned model identifier/revision and dataset
 identifier/split. Those identifiers are recorded with the NPZ SHA-256. The
-script never downloads a model and never infers provenance from vector shape.
+precision harness never downloads a model and never infers provenance from
+vector shape; the pinned exporter is a separate script.
 
 ```sh
 PYTHONPATH=src python benchmarks/learned_embedding_precision_frontier.py \
@@ -69,7 +70,9 @@ unequal payload sizes an equal-bit-budget comparison.
 
 ## Current status / Trạng thái
 
-The harness has not been run because the required learned vectors are absent.
-Upload the NPZ described above or provide a model/data source and this script
-can produce the result artifact. Until then, there is no empirical claim here
-about learned embedding codebooks.
+The pinned exporter produced a local 2,552 × 384 NPZ from 1,379 STS-B test
+pairs; benchmark labels were not used to construct the vectors. The NPZ stays
+in temporary storage and is not committed. The learned-codebook precision
+sweep is now running; its result and limitations will be recorded in the
+linked report. This single model/split remains a bounded evaluation, not
+external replication.

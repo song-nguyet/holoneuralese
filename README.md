@@ -955,14 +955,15 @@ the frozen decision rule is in
 
 ## Learned-embedding precision probe (2026-12-30)
 
-`benchmarks/learned_embedding_precision_frontier.py` is ready to evaluate
-caller-supplied learned embedding vectors with f16/i4/g4 retrieval and direct
-index/UTF-8 byte references. It requires a pinned model and dataset plus an
-NPZ containing an `embeddings` matrix (optional aligned Unicode `texts`). No
-such vector export or model runtime is present in this checkout, so this is a
-protocol/harness, not a learned-embedding result. The input contract and
-conditional bootstrap scope are in
-[`docs/learned_embedding_precision_frontier_protocol.md`](docs/learned_embedding_precision_frontier_protocol.md).
+`benchmarks/export_minilm_stsb_test_embeddings.py` now exports 2,552 × 384
+real sentence vectors from a pinned MiniLM ONNX checkpoint and the pinned
+STS-B test split, using the Android ONNX Runtime AAR and the C++ runner at
+`benchmarks/android_minilm_onnx_runner.cpp`. The benchmark uses no STS-B score
+labels. Its analysis-locked K=48 g4−i4 contrast is specified in
+[`docs/learned_embedding_stsb_preregistration.md`](docs/learned_embedding_stsb_preregistration.md).
+The generic f16/i4/g4 and direct index/UTF-8 byte harness is
+`benchmarks/learned_embedding_precision_frontier.py`; data and limitations are
+in [`docs/learned_embedding_precision_frontier_protocol.md`](docs/learned_embedding_precision_frontier_protocol.md).
 
 ## Space-link receiver: MAD winsorization + joint residual decode (2026-12-30)
 
