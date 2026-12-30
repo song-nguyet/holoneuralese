@@ -84,7 +84,7 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
     },
     {
         "name": "holo_redact_codebook",
-        "description": "Decode a role jointly against candidate_concepts, subtract the decoded branch when |cosine| >= min_cosine, and return the redacted capsule. Requires an authoritative codebook; not intent detection or a safety guarantee.",
+        "description": "Decode a role jointly against candidate_concepts, subtract the decoded branch when |cosine| >= min_cosine, and return the redacted capsule. Optional semantic_rff matches capsules composed with the experimental text-feature encoder. Requires an authoritative codebook; not intent detection or a safety guarantee.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -93,6 +93,11 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                 "candidate_concepts": {"type": "array", "items": {"type": "string"}},
                 "refine_passes": {"type": "integer", "minimum": 0, "maximum": 256, "default": 8},
                 "min_cosine": {"type": "number", "default": 0.5},
+                "min_explained_energy": {
+                    "type": "number", "exclusiveMinimum": 0, "maximum": 1,
+                    "description": "Optional gate refusing redaction when the global branch fit explains less than this fraction of psi; heuristic clean-capsule exactness check, not a channel-quality gate.",
+                },
+                "semantic_rff": {"type": "boolean", "default": False},
             },
             "required": ["ntp_uri", "role", "candidate_concepts"],
         },
@@ -107,6 +112,7 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                 "roles": {"type": "array", "items": {"type": "string"}},
                 "candidate_concepts": {"type": "array", "items": {"type": "string"}},
                 "min_cosine": {"type": "number", "default": 0.5},
+                "semantic_rff": {"type": "boolean", "default": False},
                 "refine_passes": {
                     "type": "integer",
                     "default": 0,
@@ -326,9 +332,9 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         "holo_compose_capsule": {"branches", "dim", "semantic_rff", "bits"},
         "holo_query_branch": {"ntp_uri", "role", "candidate_concepts", "semantic_rff"},
         "holo_surgical_redact": {"ntp_uri", "role", "specific_concept", "semantic_rff"},
-        "holo_redact_codebook": {"ntp_uri", "role", "candidate_concepts", "refine_passes", "min_cosine"},
+        "holo_redact_codebook": {"ntp_uri", "role", "candidate_concepts", "refine_passes", "min_cosine", "min_explained_energy", "semantic_rff"},
         "holo_firewall_audit": {"ntp_uri", "sanitize"},
-        "holo_decode_all": {"ntp_uri", "roles", "candidate_concepts", "min_cosine", "refine_passes", "restarts", "winsorize_sigma", "energy_tolerance"},
+        "holo_decode_all": {"ntp_uri", "roles", "candidate_concepts", "min_cosine", "semantic_rff", "refine_passes", "restarts", "winsorize_sigma", "energy_tolerance"},
         "holo_resonator_demo": {"actors", "actions", "targets", "true_triple_indices", "dim"},
         "holo_memory_commit": {"session_id", "topic", "branches"},
         "holo_memory_recall": {"query_text", "role_to_unbind", "candidate_concepts", "top_k", "refine_passes", "session_id"},
@@ -381,6 +387,8 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         text("ntp_uri", True); text("role", True); arr("candidate_concepts", strings=True)
         if "refine_passes" in args and (type(args["refine_passes"]) is not int or not 0 <= args["refine_passes"] <= 256): raise ValueError("invalid refine_passes")
         if "min_cosine" in args and (isinstance(args["min_cosine"], bool) or not isinstance(args["min_cosine"], (int, float)) or not np.isfinite(float(args["min_cosine"])) or not -1.0 <= float(args["min_cosine"]) <= 1.0): raise ValueError("invalid min_cosine")
+        if "min_explained_energy" in args and (isinstance(args["min_explained_energy"], bool) or not isinstance(args["min_explained_energy"], (int, float)) or not np.isfinite(float(args["min_explained_energy"])) or not 0.0 < float(args["min_explained_energy"]) <= 1.0): raise ValueError("invalid min_explained_energy")
+        if "semantic_rff" in args and type(args["semantic_rff"]) is not bool: raise ValueError("invalid flag")
     elif name == "holo_firewall_audit":
         text("ntp_uri", True)
         if "sanitize" in args and type(args["sanitize"]) is not bool: raise ValueError("invalid flag")
@@ -388,6 +396,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         text("ntp_uri", True); arr("candidate_concepts", strings=True)
         if "roles" in args: arr("roles", strings=True)
         if "min_cosine" in args and (isinstance(args["min_cosine"], bool) or not isinstance(args["min_cosine"], (int, float)) or not np.isfinite(float(args["min_cosine"])) or not -1.0 <= float(args["min_cosine"]) <= 1.0): raise ValueError("invalid min_cosine")
+        if "semantic_rff" in args and type(args["semantic_rff"]) is not bool: raise ValueError("invalid flag")
         if "refine_passes" in args and (type(args["refine_passes"]) is not int or not 0 <= args["refine_passes"] <= 256): raise ValueError("invalid refine_passes")
         if "restarts" in args and (type(args["restarts"]) is not int or not 0 <= args["restarts"] <= 64): raise ValueError("invalid restarts")
         if "winsorize_sigma" in args and (isinstance(args["winsorize_sigma"], bool) or not isinstance(args["winsorize_sigma"], (int, float)) or not np.isfinite(float(args["winsorize_sigma"])) or not 0.0 < float(args["winsorize_sigma"]) <= 1e6): raise ValueError("invalid winsorize_sigma")
@@ -441,6 +450,15 @@ def _encode_concept_vec(concept: str, dim: int, seed: int, semantic_rff: bool) -
     return deterministic_role_vector(f"concept::{concept}", dim, seed)
 
 
+def _concept_codebook(concepts: List[str], dim: int, seed: int, semantic_rff: bool) -> np.ndarray:
+    """Build codebook rows matching ``_encode_concept_vec`` for the requested mode."""
+    if semantic_rff:
+        enc = BochnerUnitaryEncoder(dim=dim)
+        return np.vstack([enc.encode_text(c) for c in concepts])
+    _, cb = sample_unitary_codebook([f"concept::{c}" for c in concepts], dim, seed)
+    return cb
+
+
 def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
     args = _validate_tool_args(name, args)
     if name == "holo_compose_capsule":
@@ -472,11 +490,7 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         cap, _ = decode_ntp_uri(args["ntp_uri"])
         cands = list(args["candidate_concepts"])
         sem = bool(args.get("semantic_rff", False))
-        if sem:
-            enc = BochnerUnitaryEncoder(dim=cap.dim)
-            cb = np.vstack([enc.encode_text(c) for c in cands])
-        else:
-            _, cb = sample_unitary_codebook([f"concept::{c}" for c in cands], cap.dim, cap.namespace_seed)
+        cb = _concept_codebook(cands, cap.dim, cap.namespace_seed, sem)
         ranked = cap.decode_against_codebook(args["role"], cands, cb)
         return {
             "role": args["role"],
@@ -507,18 +521,21 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
     if name == "holo_redact_codebook":
         cap, _ = decode_ntp_uri(args["ntp_uri"])
         candidates = list(args["candidate_concepts"])
-        _, cb = sample_unitary_codebook(
-            [f"concept::{c}" for c in candidates], cap.dim, cap.namespace_seed
-        )
+        sem = bool(args.get("semantic_rff", False))
+        cb = _concept_codebook(candidates, cap.dim, cap.namespace_seed, sem)
+        min_energy = args.get("min_explained_energy")
         info = cap.redact_role_codebook(
             args["role"], candidates, cb,
             min_cosine=float(args.get("min_cosine", 0.5)),
             refine_passes=int(args.get("refine_passes", 8)),
+            min_explained_energy=(float(min_energy) if min_energy is not None else None),
         )
         return {
             "redacted_ntp_uri": encode_ntp_uri(cap, quantize_fp16=True),
+            "semantic_rff": sem,
             "decoded_concept": info["concept"],
             "decoded_cosine": round(float(info["cosine"]), 4),
+            "explained_energy_fraction": round(float(info["explained_energy_fraction"]), 6),
             "removed_energy_fraction": round(float(info["removed_energy_fraction"]), 4),
             "remaining_roles": cap.manifest_roles,
         }
@@ -529,7 +546,8 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             cap.psi = winsorize_channel_impulses(cap.psi, float(args["winsorize_sigma"]))
         cands = list(args["candidate_concepts"])
         roles = list(args.get("roles") or cap.manifest_roles)
-        _, cb = sample_unitary_codebook([f"concept::{c}" for c in cands], cap.dim, cap.namespace_seed)
+        sem = bool(args.get("semantic_rff", False))
+        cb = _concept_codebook(cands, cap.dim, cap.namespace_seed, sem)
         checked = cap.decode_all_residual_checked(
             roles, cands, cb,
             min_cosine=float(args.get("min_cosine", 0.5)),
@@ -545,6 +563,7 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         return {
             "dim": cap.dim,
             "roles": roles,
+            "semantic_rff": sem,
             "refine_passes": int(args.get("refine_passes", 0)),
             "restarts": int(args.get("restarts", 0)),
             "winsorize_sigma": float(args["winsorize_sigma"]) if "winsorize_sigma" in args else None,

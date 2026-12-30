@@ -9,6 +9,7 @@ import numpy as np
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")))
 
 from holoneuralese import (
+    BochnerUnitaryEncoder,
     HolographicThoughtCapsule,
     decode_ntp_uri,
     encode_ntp_uri,
@@ -112,6 +113,104 @@ class TestRedactRoleCodebook(unittest.TestCase):
                 "keep", known_value=cb[1], known_amplitude=1.0,
                 subspace_basis=np.eye(d, 1),
             )
+
+    def test_explained_energy_gate_rejects_paraphrase(self):
+        enc = BochnerUnitaryEncoder(dim=256)
+        names = ["send email", "read file", "delete logs", "deploy service"]
+        cb = np.vstack([enc.encode_text(c) for c in names])
+        cap = HolographicThoughtCapsule(dim=256)
+        cap.write_branch("keep", cb[0])
+        cap.write_branch("target", enc.encode_text("send an email"))
+        psi_before = cap.psi.copy()
+        with self.assertRaises(ValueError):
+            cap.redact_role_codebook(
+                "target", names, cb, refine_passes=8,
+                min_explained_energy=0.99,
+            )
+        self.assertEqual(cap.manifest_roles, ["keep", "target"])
+        np.testing.assert_allclose(cap.psi, psi_before)
+
+        exact = HolographicThoughtCapsule(dim=256)
+        exact.write_branch("keep", cb[0])
+        exact.write_branch("target", cb[1])
+        info = exact.redact_role_codebook(
+            "target", names, cb, refine_passes=8,
+            min_explained_energy=0.99,
+        )
+        self.assertEqual(info["concept"], "read file")
+        self.assertGreater(info["explained_energy_fraction"], 0.99)
+        self.assertEqual(info["remaining_roles"], ["keep"])
+        for bad in (0, -0.1, 1.1, True, "0.9"):
+            with self.assertRaises(ValueError):
+                cap.redact_role_codebook(
+                    "target", names, cb, min_explained_energy=bad,
+                )
+
+    def test_mcp_semantic_codebook_workflow(self):
+        def call(name, args, req_id=1):
+            return handle_jsonrpc_request({
+                "jsonrpc": "2.0", "id": req_id, "method": "tools/call",
+                "params": {"name": name, "arguments": args},
+            })
+
+        concepts = ["send email", "read file", "delete logs", "deploy service"]
+        comp = call("holo_compose_capsule", {
+            "branches": [
+                {"role": "goal", "concept": "send email"},
+                {"role": "risk", "concept": "read file"},
+            ],
+            "dim": 256,
+            "semantic_rff": True,
+        })
+        self.assertFalse(comp["result"]["isError"])
+        uri = json.loads(comp["result"]["content"][0]["text"])["ntp_uri"]
+        query = call("holo_query_branch", {
+            "ntp_uri": uri, "role": "goal",
+            "candidate_concepts": concepts, "semantic_rff": True,
+        }, 2)
+        q = json.loads(query["result"]["content"][0]["text"])
+        self.assertEqual(q["top_match"], "send email")
+        self.assertTrue(q["semantic_rff"])
+
+        dec = call("holo_decode_all", {
+            "ntp_uri": uri, "candidate_concepts": concepts,
+            "semantic_rff": True, "refine_passes": 8,
+        }, 3)
+        out = json.loads(dec["result"]["content"][0]["text"])
+        self.assertTrue(out["semantic_rff"])
+        self.assertEqual(out["decoded"]["goal"]["concept"], "send email")
+        self.assertEqual(out["decoded"]["risk"]["concept"], "read file")
+
+        red = call("holo_redact_codebook", {
+            "ntp_uri": uri, "role": "risk",
+            "candidate_concepts": concepts, "semantic_rff": True,
+            "min_explained_energy": 0.99,
+        }, 4)
+        self.assertFalse(red["result"]["isError"])
+        payload = json.loads(red["result"]["content"][0]["text"])
+        self.assertTrue(payload["semantic_rff"])
+        self.assertEqual(payload["decoded_concept"], "read file")
+        self.assertEqual(payload["remaining_roles"], ["goal"])
+        self.assertGreater(payload["explained_energy_fraction"], 0.99)
+        dec2 = call("holo_decode_all", {
+            "ntp_uri": payload["redacted_ntp_uri"],
+            "candidate_concepts": concepts, "semantic_rff": True,
+            "refine_passes": 8,
+        }, 5)
+        out2 = json.loads(dec2["result"]["content"][0]["text"])
+        self.assertEqual(out2["roles"], ["goal"])
+        self.assertEqual(out2["decoded"]["goal"]["concept"], "send email")
+
+        bad = call("holo_decode_all", {
+            "ntp_uri": uri, "candidate_concepts": concepts,
+            "semantic_rff": "yes",
+        }, 6)
+        self.assertIn("error", bad)
+        bad2 = call("holo_redact_codebook", {
+            "ntp_uri": uri, "role": "risk",
+            "candidate_concepts": concepts, "min_explained_energy": 0,
+        }, 7)
+        self.assertIn("error", bad2)
 
     def test_mcp_codebook_redaction(self):
         def call(name, args, req_id=1):

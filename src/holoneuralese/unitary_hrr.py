@@ -561,6 +561,7 @@ class HolographicThoughtCapsule:
         min_cosine: float = 0.5,
         refine_passes: int = 8,
         restarts: int = 0,
+        min_explained_energy: Optional[float] = None,
     ) -> Dict[str, object]:
         """Decode ``role`` against a codebook, subtract the selected branch, and
         drop the role from the manifest.
@@ -575,10 +576,23 @@ class HolographicThoughtCapsule:
         Raises ValueError if ``role`` is not in the manifest or the decoded
         concept's |cosine| is below ``min_cosine`` (heuristic gate; refusing
         to guess protects other branches from a blind subtraction).
-        Returns {role, concept, cosine, removed_energy_fraction, remaining_roles}.
+        ``min_explained_energy`` (optional, in (0, 1]) refuses redaction when
+        the global least-squares fit of all decoded manifest branches explains
+        less than that fraction of ``||psi||^2``.  This is a heuristic
+        clean-capsule exactness check for held-out/approximate codebook values,
+        not a channel-quality gate; leave it None for noisy capsules or tune
+        it on held-out data.
+        Returns {role, concept, cosine, explained_energy_fraction,
+        removed_energy_fraction, remaining_roles}.
         """
         if role not in self.manifest_roles:
             raise ValueError("role not in capsule manifest")
+        if min_explained_energy is not None:
+            if (isinstance(min_explained_energy, bool)
+                    or not isinstance(min_explained_energy, (int, float))
+                    or not math.isfinite(float(min_explained_energy))
+                    or not 0.0 < float(min_explained_energy) <= 1.0):
+                raise ValueError("min_explained_energy must be finite and in (0, 1]")
         roles = list(dict.fromkeys(self.manifest_roles))
         checked = self.decode_all_residual_checked(
             roles, names, codebook, min_cosine=min_cosine,
@@ -589,13 +603,22 @@ class HolographicThoughtCapsule:
             raise ValueError("decoded concept below min_cosine; refusing redaction")
         concept = info["concept"]
         try:
-            idx = list(names).index(concept)
+            list(names).index(concept)
         except ValueError as exc:
             raise ValueError("decoded concept missing from names") from exc
         chosen = [checked[r]["concept"] for r in roles]
         if any(c is None for c in chosen):
             raise ValueError("decoded concept missing from names")
-        coef, _rhs, cb, picks = self._fit_chosen_branches(roles, names, codebook, chosen)
+        coef, rhs, cb, picks = self._fit_chosen_branches(roles, names, codebook, chosen)
+        total_energy = float(np.sum(self.psi * self.psi))
+        explained = 0.0 if total_energy <= 1e-30 else float(
+            np.clip(float(np.dot(rhs, coef)) / total_energy, 0.0, 1.0)
+        )
+        if (min_explained_energy is not None
+                and explained < float(min_explained_energy)):
+            raise ValueError(
+                "fitted branches explain too little of psi; refusing redaction"
+            )
         pos = roles.index(role)
         row = cb[int(picks[pos])]
         row_norm = float(np.linalg.norm(row))
@@ -609,6 +632,7 @@ class HolographicThoughtCapsule:
             "role": role,
             "concept": concept,
             "cosine": float(info["cosine"]),
+            "explained_energy_fraction": float(explained),
             "removed_energy_fraction": float(removed),
             "remaining_roles": list(self.manifest_roles),
         }

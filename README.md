@@ -120,7 +120,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 124 mathematical & MCP JSON-RPC unit tests
+# Run all 126 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -608,11 +608,16 @@ branch is gone from `psi`), so a re-encoded capsule and the MCP
 `holo_surgical_redact` `remaining_roles` no longer list a dead role.
 
 `HolographicThoughtCapsule.redact_role_codebook(role, names, codebook,
-min_cosine=0.5, refine_passes=8, restarts=0)` decodes the role jointly against
-a codebook, refuses when |cosine| < `min_cosine`, subtracts the selected
-branch and returns `{role, concept, cosine, removed_energy_fraction,
-remaining_roles}`. MCP `holo_redact_codebook` exposes this codebook-guided
-mode (`candidate_concepts`, optional `refine_passes`/`min_cosine`);
+min_cosine=0.5, refine_passes=8, restarts=0, min_explained_energy=None)`
+decodes the role jointly against a codebook, refuses when |cosine| <
+`min_cosine` (or when the optional global fit gate is set and the fitted
+branches explain less than `min_explained_energy` of `||psi||^2`), subtracts
+the selected branch and returns `{role, concept, cosine,
+explained_energy_fraction, removed_energy_fraction, remaining_roles}`. MCP
+`holo_redact_codebook` exposes this codebook-guided mode (`candidate_concepts`,
+optional `refine_passes`/`min_cosine`/`min_explained_energy`/`semantic_rff`);
+`holo_decode_all` also accepts `semantic_rff`, so semantic-RFF capsules can be
+composed, decoded and redacted with one codebook helper.
 `holo_surgical_redact` keeps its known `specific_concept` requirement. It
 requires an authoritative codebook and is neither intent detection nor a
 safety guarantee.
@@ -627,6 +632,19 @@ least squares removed all K roles with residual ~1e-18 and 20/20 random-noise
 capsules still refused. Full table and limits:
 [`codebook redaction cleanup`](docs/codebook_redaction_cleanup.md);
 raw rows: `benchmarks/codebook_redaction_cleanup_results.jsonl`.
+
+Held-out semantic probe (Bochner hashed-feature encoder, 16-item codebook,
+3 exact / 10 paraphrase / 6 unrelated texts): with default `min_cosine=0.5`
+all 10 paraphrases were accepted even though they were not codebook rows,
+leaving a mean 0.325 (max 0.511) of target vector energy in `psi` while the
+role was dropped from the manifest; unrelated texts were refused 6/6. The
+optional `min_explained_energy=0.99` gate refused 10/10 paraphrases and
+accepted 3/3 exact controls in both K=1 and K=8 capsules (background Top-1
+1.0000 after accepted redactions). This is a synthetic hashed-feature study,
+not learned-embedding semantics or a safety guarantee; the energy gate can
+also refuse intended approximate matches and noisy capsules. Full tables and
+limits: [`held-out semantic redaction`](docs/redaction_heldout_semantic.md);
+raw rows: `benchmarks/redaction_heldout_semantic_results.jsonl`.
 
 ## Decoder capacity frontier: greedy -> block-coordinate refinement -> multi-start (2026-12-30)
 
