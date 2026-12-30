@@ -120,7 +120,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 126 mathematical & MCP JSON-RPC unit tests
+# Run all 131 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -703,6 +703,25 @@ benchmark (328 ms vs 95 ms; timings on this Android VM). All cells are
 synthetic seeded experiments, not independent replications, and the reported
 cosine is a reconstruction similarity, not a probability. Results:
 `benchmarks/decoder_capacity_frontier_results.jsonl`.
+
+## Reusable shared-codebook decoder and vectorized scoring (2026-12-30)
+
+`JointCodebookDecoder(names, codebook, dim=None, namespace_seed=2026,
+role_cache_size=1024)` precomputes the codebook RFFT/norms and keeps a bounded
+per-role RFFT cache for repeated decoding of many capsules against one
+codebook. It offers `decode` / `decode_ranked` / `decode_checked` and
+`decode_many`; the capsule methods now also batch initial role-order and final
+other-branches-cancelled scoring, and the top-1/checked paths no longer build
+full ranked tuple lists. In a fixed-seed clean float64 study (`d=1024/M=256`,
+`K=16/48/128`; `d=2048/M=512`, `K=96`; `refine_passes=0/8`; 2 trials/cell,
+2 timed calls/variant), there were 0 top-1/order mismatches vs the old
+implementation and max absolute cosine difference 1.33e-15. New capsule
+top-1/checked calls were 1.36-2.05x faster; a reused warm prepared decoder was
+1.42-2.54x faster (construction + first-cold-call costs are reported
+separately; payback in ~2-3 calls in these cells). These are owner-run
+synthetic timings on one Android/Termux VM, not independent replication. Full
+tables and limits: [`joint decoder prepared`](docs/joint_decoder_prepared.md);
+raw rows: `benchmarks/joint_decoder_prepared_results.jsonl`.
 
 ## Compact quantized capsule wire format (2026-12-29)
 

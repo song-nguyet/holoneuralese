@@ -124,6 +124,163 @@ def cosine_similarity(a: np.ndarray, b: np.ndarray) -> float:
     return float(np.dot(a, b) / (na * nb))
 
 
+def _validate_decode_budget(refine_passes: int, restarts: int) -> None:
+    if type(refine_passes) is not int or not 0 <= refine_passes <= 256:
+        raise ValueError("refine_passes must be an integer in [0, 256]")
+    if type(restarts) is not int or not 0 <= restarts <= 64:
+        raise ValueError("restarts must be an integer in [0, 64]")
+
+
+def _validate_decode_roles(roles: List[str]) -> List[str]:
+    role_list = list(roles)
+    if len(set(role_list)) != len(role_list):
+        raise ValueError("roles must not contain duplicates")
+    return role_list
+
+
+def _joint_decode_scores_prepared(
+    f_psi: np.ndarray,
+    f_roles: np.ndarray,
+    f_cb: np.ndarray,
+    cb: np.ndarray,
+    cb_norms: np.ndarray,
+    dim: int,
+    refine_passes: int,
+    restarts: int,
+    total_energy: float,
+    *,
+    f_cb_conj_w: Optional[np.ndarray] = None,
+    f_roles_conj: Optional[np.ndarray] = None,
+) -> np.ndarray:
+    """Compute final other-branches-cancelled cosine scores [K, M].
+
+    This is the shared numerical core of the capsule methods and
+    :class:`JointCodebookDecoder`.  All transforms are supplied in the RFFT
+    domain, so a prepared decoder can reuse codebook/role spectra across calls.
+    The returned score matrix is normalized in the time domain exactly like
+    ``decode_all_residual_ranked``'s per-role ranking.
+    """
+    n_roles = f_roles.shape[0]
+    if f_cb_conj_w is None:
+        w = np.full(f_psi.shape[0], 2.0)
+        w[0] = 1.0
+        w[-1] = 1.0
+        f_cb_conj_w = np.conj(f_cb) * w[None, :]
+    if f_roles_conj is None:
+        f_roles_conj = np.conj(f_roles)
+    inv_norms = 1.0 / (cb_norms + 1e-15)
+
+    # Order roles by their best |score| against the unmodified psi.  Absolute
+    # value handles negatively-weighted branches (a negative weight is the
+    # same unit concept with inverted sign, not a different codebook entry).
+    # Batched time-domain scoring equals the Parseval frequency formula but
+    # avoids a complex GEMM when K and/or M grow.
+    start_spec = f_roles_conj * f_psi[None, :]  # [K, F]
+    start_extract = np.fft.irfft(start_spec, n=dim, axis=1)  # [K, d]
+    start_scores = np.abs(start_extract @ cb.T) * inv_norms[None, :]
+    order = np.argsort(-np.max(start_scores, axis=1))
+    del start_spec, start_extract, start_scores
+
+    def greedy_from_order(order_seq: np.ndarray) -> np.ndarray:
+        residual = f_psi.copy()
+        local = np.zeros(n_roles, dtype=np.int64)
+        for idx in order_seq:
+            idx = int(idx)
+            spec = f_roles_conj[idx] * residual
+            s = np.real(f_cb_conj_w @ spec) / dim * inv_norms
+            j = int(np.argmax(np.abs(s)))
+            amp = float(s[j]) / cb_norms[j]
+            local[idx] = j
+            residual -= f_roles[idx] * (amp * f_cb[j])
+        return local
+
+    if refine_passes > 0 or restarts > 0:
+        ridge = 1e-9 * np.eye(n_roles)
+        w = np.full(f_psi.shape[0], 2.0)
+        w[0] = 1.0
+        w[-1] = 1.0
+
+        def fit_amplitudes(fb: np.ndarray):
+            fw = np.conj(fb) * w[None, :]
+            gram = np.real(fw @ fb.T) / dim
+            rhs = np.real(fw @ f_psi) / dim
+            try:
+                coef = np.linalg.solve(gram + ridge, rhs)
+            except np.linalg.LinAlgError:
+                coef = np.linalg.lstsq(gram, rhs, rcond=None)[0]
+            return coef, float(np.dot(rhs, coef))
+
+        def solve_from_order(order_seq: np.ndarray):
+            local_picks = greedy_from_order(order_seq)
+            f_bound = f_roles * f_cb[local_picks]  # [K, F]
+            coef, energy = fit_amplitudes(f_bound)
+            for _ in range(refine_passes):
+                combined = coef @ f_bound  # [F]
+                residual = f_psi - combined
+                # Each role's score uses all other fitted branches removed.
+                # The roles in a pass are independent (only their own old
+                # branch is added back), so all K extractions and candidate
+                # scores are computed as batched irfft + one BLAS matmul.
+                specs = f_roles_conj * (residual[None, :] + coef[:, None] * f_bound)
+                u_mat = np.fft.irfft(specs, n=dim, axis=1)  # [K, d]
+                scores = (u_mat @ cb.T) / (cb_norms[None, :] + 1e-15)  # [K, M]
+                new_picks = np.argmax(np.abs(scores), axis=1)
+                changed = np.flatnonzero(new_picks != local_picks)
+                if changed.size == 0:
+                    break
+                local_picks[changed] = new_picks[changed]
+                f_bound[changed] = f_roles[changed] * f_cb[new_picks[changed]]
+                coef, energy = fit_amplitudes(f_bound)
+            return local_picks, coef, f_bound, energy
+
+        best_solution = solve_from_order(order)
+        if restarts > 0:
+            # If the first start already explains essentially all of psi
+            # (clean capsule / well-determined load), extra starts cannot
+            # improve the solution; skip them to avoid wasted work.
+            near_exact = best_solution[3] >= (1.0 - 1e-6) * total_energy
+            if not near_exact:
+                rng = np.random.default_rng(0x5EED + 131 * n_roles + dim)
+                for _ in range(restarts):
+                    cand = solve_from_order(rng.permutation(n_roles))
+                    if cand[3] > best_solution[3]:
+                        best_solution = cand
+        picks_arr = best_solution[0]
+        amps_arr = best_solution[1]
+        f_bound = best_solution[2]
+        residual_hat = f_psi - amps_arr @ f_bound
+    else:
+        # Fast path: greedy pass only.  Keep the same residual update order as
+        # the original decoder so greedy picks stay unchanged.
+        picks_arr = np.zeros(n_roles, dtype=np.int64)
+        amps_arr = np.zeros(n_roles, dtype=np.float64)
+        residual_hat = f_psi.copy()
+        for idx in order:
+            idx = int(idx)
+            spec = f_roles_conj[idx] * residual_hat
+            s = np.real(f_cb_conj_w @ spec) / dim * inv_norms
+            j = int(np.argmax(np.abs(s)))
+            amp = float(s[j]) / cb_norms[j]
+            picks_arr[idx] = j
+            amps_arr[idx] = amp
+            residual_hat -= f_roles[idx] * (amp * f_cb[j])
+        f_bound = f_roles * f_cb[picks_arr]
+
+    # Score each candidate against the branch extracted from psi with all
+    # *other* decoded branches cancelled (own branch kept).  Cosines are
+    # measured in the time domain so the normalisation mirrors
+    # decode_against_codebook; ranking uses |cosine| so negative weights still
+    # rank their concept first (the reported value keeps the sign).
+    own = amps_arr[:, None] * f_bound
+    specs_final = f_roles_conj * (residual_hat[None, :] + own)
+    del own, residual_hat, f_bound
+    u_mat = np.fft.irfft(specs_final, n=dim, axis=1)  # [K, d]
+    row_norms = np.linalg.norm(u_mat, axis=1) + 1e-15
+    scores = (u_mat @ cb.T) / (row_norms[:, None] * cb_norms[None, :])
+    np.clip(scores, -1.0, 1.0, out=scores)
+    return scores
+
+
 @dataclass
 class HolographicThoughtCapsule:
     """
@@ -173,6 +330,40 @@ class HolographicThoughtCapsule:
         order = np.argsort(sims)[::-1]
         return [(names[int(i)], float(sims[int(i)])) for i in order]
 
+    def _joint_decode_scores(
+        self,
+        roles: List[str],
+        names: List[str],
+        codebook: np.ndarray,
+        refine_passes: int = 0,
+        restarts: int = 0,
+    ):
+        """Validate inputs and return final other-branches-cancelled scores."""
+        role_list = _validate_decode_roles(roles)
+        _validate_decode_budget(refine_passes, restarts)
+        if not role_list:
+            return None
+        names_list = list(names)
+        cb = np.asarray(codebook, dtype=np.float64)
+        if cb.ndim != 2 or cb.shape[1] != self.dim or cb.shape[0] != len(names_list):
+            raise ValueError("codebook must be [len(names), dim]")
+        if cb.shape[0] == 0:
+            raise ValueError("codebook must contain at least one row")
+        cb_norms = np.linalg.norm(cb, axis=1)
+        if np.any(cb_norms <= 1e-12) or not np.all(np.isfinite(cb)):
+            raise ValueError("codebook rows must be finite and nonzero")
+        role_vecs = [deterministic_role_vector(r, self.dim, self.namespace_seed)
+                     for r in role_list]
+        f_roles = np.fft.rfft(np.vstack(role_vecs), axis=1)  # [K, F]
+        f_cb = np.fft.rfft(cb, axis=1)  # [M, F]
+        f_psi = np.fft.rfft(self.psi)
+        total_energy = float(np.dot(self.psi, self.psi))
+        scores = _joint_decode_scores_prepared(
+            f_psi, f_roles, f_cb, cb, cb_norms, self.dim,
+            refine_passes, restarts, total_energy,
+        )
+        return role_list, names_list, scores
+
     def decode_all_residual(
         self,
         roles: List[str],
@@ -206,10 +397,17 @@ class HolographicThoughtCapsule:
         raw unbind similarity.  The result is still a heuristic and depends on
         load, weights and codebook structure (see the README capacity notes).
         """
-        ranked = self.decode_all_residual_ranked(
+        prepared = self._joint_decode_scores(
             roles, names, codebook, refine_passes=refine_passes, restarts=restarts
         )
-        return {r: (ranked[r][0][0], ranked[r][0][1]) for r in ranked}
+        if prepared is None:
+            return {}
+        role_list, names_list, scores = prepared
+        best = np.argmax(np.abs(scores), axis=1)
+        return {
+            role_list[i]: (names_list[int(best[i])], float(scores[i, int(best[i])]))
+            for i in range(len(role_list))
+        }
 
     def decode_all_residual_ranked(
         self,
@@ -233,147 +431,19 @@ class HolographicThoughtCapsule:
         superposition.  This is a multi-start heuristic, not a guarantee of
         the global optimum.
         """
-        if len(set(roles)) != len(roles):
-            raise ValueError("roles must not contain duplicates")
-        if type(refine_passes) is not int or not 0 <= refine_passes <= 256:
-            raise ValueError("refine_passes must be an integer in [0, 256]")
-        if type(restarts) is not int or not 0 <= restarts <= 64:
-            raise ValueError("restarts must be an integer in [0, 64]")
-        if not roles:
+        prepared = self._joint_decode_scores(
+            roles, names, codebook, refine_passes=refine_passes, restarts=restarts
+        )
+        if prepared is None:
             return {}
-        cb = np.asarray(codebook, dtype=np.float64)
-        if cb.ndim != 2 or cb.shape[1] != self.dim or cb.shape[0] != len(names):
-            raise ValueError("codebook must be [len(names), dim]")
-        cb_norms = np.linalg.norm(cb, axis=1)
-        if np.any(cb_norms <= 1e-12) or not np.all(np.isfinite(cb)):
-            raise ValueError("codebook rows must be finite and nonzero")
-        role_vecs = [deterministic_role_vector(r, self.dim, self.namespace_seed) for r in roles]
-        f_roles = np.fft.rfft(np.vstack(role_vecs), axis=1)  # [K, F]
-        f_cb = np.fft.rfft(cb, axis=1)  # [M, F]
-        f_psi = np.fft.rfft(self.psi)
-
-        # Parseval-weighted candidate scoring in the frequency domain:
-        #   score(role i, candidate j) = <conj(R_i) (*) psi, cb_j> / ||cb_j||
-        #   = (1/d) * Re( sum_k w_k conj(F(R_i)_k) F(psi)_k conj(F(cb_j)_k) ) / ||cb_j||
-        # where w_k = 2 for interior rfft bins and 1 for DC/Nyquist.  Scoring a
-        # role costs one complex matvec instead of an irfft + real matmul.
-        w = np.full(f_psi.shape[0], 2.0)
-        w[0] = 1.0
-        w[-1] = 1.0
-        f_cb_conj_w = np.conj(f_cb) * w[None, :]  # [M, F]
-        inv_norms = 1.0 / (cb_norms + 1e-15)
-        n_roles = len(roles)
-
-        # First pass: order roles by their best |score| against the unmodified
-        # psi.  Absolute value handles negatively-weighted branches (a negative
-        # weight is the same unit concept with inverted sign, not a different
-        # codebook entry).
-        start_spec = np.conj(f_roles) * f_psi[None, :]  # [K, F]
-        start_scores = np.abs(np.real(start_spec @ f_cb_conj_w.T) / self.dim) * inv_norms[None, :]
-        order = np.argsort(-np.max(start_scores, axis=1))
-
-        # Sequential pass: decode, subtract the re-bound branch, continue.
-        picks: Dict[int, int] = {}
-        amps: Dict[int, float] = {}
-
-        def greedy_from_order(order_seq: np.ndarray) -> np.ndarray:
-            residual = f_psi.copy()
-            local = np.zeros(n_roles, dtype=np.int64)
-            for idx in order_seq:
-                idx = int(idx)
-                spec = np.conj(f_roles[idx]) * residual
-                s = np.real(f_cb_conj_w @ spec) / self.dim * inv_norms
-                j = int(np.argmax(np.abs(s)))
-                amp = float(s[j]) / cb_norms[j]
-                local[idx] = j
-                residual -= f_roles[idx] * (amp * f_cb[j])
-            return local
-
-        if refine_passes > 0 or restarts > 0:
-            ridge = 1e-9 * np.eye(n_roles)
-
-            def fit_amplitudes(fb: np.ndarray):
-                fw = np.conj(fb) * w[None, :]
-                gram = np.real(fw @ fb.T) / self.dim
-                rhs = np.real(fw @ f_psi) / self.dim
-                try:
-                    coef = np.linalg.solve(gram + ridge, rhs)
-                except np.linalg.LinAlgError:
-                    coef = np.linalg.lstsq(gram, rhs, rcond=None)[0]
-                return coef, float(np.dot(rhs, coef))
-
-            def solve_from_order(order_seq: np.ndarray):
-                local_picks = greedy_from_order(order_seq)
-                f_bound = f_roles * f_cb[local_picks]  # [K, F]
-                coef, energy = fit_amplitudes(f_bound)
-                for _ in range(refine_passes):
-                    combined = coef @ f_bound  # [F]
-                    residual = f_psi - combined
-                    # Each role's score uses all other fitted branches removed.
-                    # The roles in a pass are independent (only their own old
-                    # branch is added back), so all K extractions and candidate
-                    # scores are computed as batched irfft + one BLAS matmul.
-                    specs = np.conj(f_roles) * (residual[None, :] + coef[:, None] * f_bound)
-                    u_mat = np.fft.irfft(specs, n=self.dim, axis=1)  # [K, d]
-                    scores = (u_mat @ cb.T) / (cb_norms[None, :] + 1e-15)  # [K, M]
-                    new_picks = np.argmax(np.abs(scores), axis=1)
-                    changed = np.flatnonzero(new_picks != local_picks)
-                    if changed.size == 0:
-                        break
-                    local_picks[changed] = new_picks[changed]
-                    f_bound[changed] = f_roles[changed] * f_cb[new_picks[changed]]
-                    coef, energy = fit_amplitudes(f_bound)
-                return local_picks, coef, f_bound, energy
-
-            best_solution = solve_from_order(order)
-            if restarts > 0:
-                # If the first start already explains essentially all of psi
-                # (clean capsule / well-determined load), extra starts cannot
-                # improve the solution; skip them to avoid wasted work.
-                total_energy = float(np.sum(self.psi * self.psi))
-                near_exact = best_solution[3] >= (1.0 - 1e-6) * total_energy
-                if not near_exact:
-                    rng = np.random.default_rng(0x5EED + 131 * n_roles + self.dim)
-                    for _ in range(restarts):
-                        cand = solve_from_order(rng.permutation(n_roles))
-                        if cand[3] > best_solution[3]:
-                            best_solution = cand
-            picks_arr, coef, f_bound = best_solution[0], best_solution[1], best_solution[2]
-            for i in range(n_roles):
-                picks[i] = int(picks_arr[i])
-                amps[i] = float(coef[i])
-            # Recompute the branch-removed residual with the final fit so the
-            # reported "other branches cancelled" extraction stays consistent.
-            residual_hat = f_psi - coef @ f_bound
-        else:
-            # Fast path: unchanged original greedy pass (bit-for-bit same
-            # arithmetic as before refinement/restart support was added).
-            residual_hat = f_psi.copy()
-            for idx in order:
-                idx = int(idx)
-                spec = np.conj(f_roles[idx]) * residual_hat
-                s = np.real(f_cb_conj_w @ spec) / self.dim * inv_norms
-                j = int(np.argmax(np.abs(s)))
-                amp = float(s[j]) / cb_norms[j]
-                picks[idx] = j
-                amps[idx] = amp
-                residual_hat -= f_roles[idx] * (amp * f_cb[j])
-
-        # Score each candidate against the branch extracted from psi with all
-        # *other* decoded branches cancelled (own branch kept).  Cosines are
-        # measured in the time domain so the normalisation mirrors
-        # decode_against_codebook; ranking uses |cosine| so negative weights
-        # still rank their concept first (the reported value keeps the sign).
+        role_list, names_list, scores = prepared
+        orders = np.argsort(-np.abs(scores), axis=1)
         ranked_out: Dict[str, List[Tuple[str, float]]] = {}
-        for idx in range(n_roles):
-            j = picks[idx]
-            own = f_roles[idx] * (amps[idx] * f_cb[j])
-            u = np.fft.irfft(np.conj(f_roles[idx]) * (residual_hat + own), n=self.dim)
-            nrm = float(np.linalg.norm(u)) + 1e-15
-            s = np.clip((cb @ u) / (cb_norms * nrm), -1.0, 1.0)
-            order_c = np.argsort(-np.abs(s))
-            ranked_out[roles[idx]] = [
-                (names[int(k)], float(s[int(k)])) for k in order_c
+        for idx, role in enumerate(role_list):
+            order_c = orders[idx]
+            row = scores[idx]
+            ranked_out[role] = [
+                (names_list[int(k)], float(row[int(k)])) for k in order_c
             ]
         return ranked_out
 
@@ -653,18 +723,38 @@ class HolographicThoughtCapsule:
         threshold (not a calibrated probability); tune ``min_cosine`` on held-out
         data for your codebook and load.
         """
-        ranked = self.decode_all_residual_ranked(
+        prepared = self._joint_decode_scores(
             roles, names, codebook, refine_passes=refine_passes, restarts=restarts
         )
+        if prepared is None:
+            return {}
+        role_list, names_list, scores = prepared
+        threshold = float(min_cosine)
+        n_roles, n_candidates = scores.shape
+        best = np.argmax(np.abs(scores), axis=1)
+        if n_candidates > 1:
+            masked = np.abs(scores).copy()
+            masked[np.arange(n_roles), best] = -np.inf
+            runner = np.argmax(masked, axis=1)
+        else:
+            runner = None
         out: Dict[str, dict] = {}
-        for role, items in ranked.items():
-            name, cos = items[0] if items else (None, 0.0)
+        for i, role in enumerate(role_list):
+            j = int(best[i])
+            cos = float(scores[i, j])
+            if runner is not None:
+                k = int(runner[i])
+                runner_name = names_list[k]
+                runner_cos = float(scores[i, k])
+            else:
+                runner_name = None
+                runner_cos = None
             out[role] = {
-                "concept": name,
-                "cosine": float(cos),
-                "accepted": bool(abs(cos) >= float(min_cosine)),
-                "runner_up": items[1][0] if len(items) > 1 else None,
-                "runner_up_cosine": float(items[1][1]) if len(items) > 1 else None,
+                "concept": names_list[j],
+                "cosine": cos,
+                "accepted": bool(abs(cos) >= threshold),
+                "runner_up": runner_name,
+                "runner_up_cosine": runner_cos,
             }
         return out
 
@@ -693,6 +783,232 @@ def decode_capsule_joint(
         roles, names, codebook, min_cosine=min_cosine,
         refine_passes=refine_passes, restarts=restarts,
     )
+
+
+class JointCodebookDecoder:
+    """Reusable spectral decoder for one codebook (shared across capsules).
+
+    ``decode_all_residual*`` builds the codebook RFFT, candidate norms, and
+    role RFFTs on every call.  When many capsules are decoded against the same
+    codebook and repeated role names (for example batch analysis or repeated
+    memory recall), those transforms are constant.  This class copies the
+    codebook once, precomputes its Parseval weights/spectra/norms, and keeps a
+    bounded per-role RFFT cache.  It returns the same mappings as the matching
+    capsule methods:
+
+    - ``decode`` -> ``{role: (name, cosine)}``
+    - ``decode_ranked`` -> ``{role: [(name, cosine), ...]}``
+    - ``decode_checked`` -> ``{role: {concept, cosine, accepted, runner_up,
+      runner_up_cosine}}``
+    - ``decode_many`` -> list of ``decode`` mappings for multiple capsules
+
+    The codebook is copied at construction (and stored read-only), so mutating
+    the caller's array afterwards does not corrupt cached spectra.  The role
+    cache is local to this decoder instance and bounded by ``role_cache_size``
+    (set 0 to disable caching).  Validation, accuracy, and heuristic caveats are
+    identical to the capsule methods; this is a speed/memory-reuse API, not a
+    new decoder.
+    """
+
+    def __init__(
+        self,
+        names: List[str],
+        codebook: np.ndarray,
+        dim: Optional[int] = None,
+        namespace_seed: int = 2026,
+        role_cache_size: int = 1024,
+    ):
+        try:
+            names_list = list(names)
+        except TypeError as exc:
+            raise ValueError("names must be a sequence") from exc
+        cb = np.array(codebook, dtype=np.float64, copy=True)
+        if cb.ndim != 2:
+            raise ValueError("codebook must be [len(names), dim]")
+        inferred_dim = cb.shape[1]
+        if dim is None:
+            dim = inferred_dim
+        if type(dim) is not int or dim < 4 or dim % 2:
+            raise ValueError("dim must be an even integer >= 4")
+        if inferred_dim != dim or cb.shape[0] != len(names_list):
+            raise ValueError("codebook must be [len(names), dim]")
+        if cb.shape[0] == 0:
+            raise ValueError("codebook must contain at least one row")
+        if type(namespace_seed) is not int or not 0 <= namespace_seed < 2**64:
+            raise ValueError("namespace_seed must be an unsigned 64-bit integer")
+        if type(role_cache_size) is not int or role_cache_size < 0:
+            raise ValueError("role_cache_size must be a non-negative integer")
+        cb_norms = np.linalg.norm(cb, axis=1)
+        if np.any(cb_norms <= 1e-12) or not np.all(np.isfinite(cb)):
+            raise ValueError("codebook rows must be finite and nonzero")
+        cb.setflags(write=False)
+        self.dim = dim
+        self.namespace_seed = namespace_seed
+        self.names = tuple(names_list)
+        self.codebook = cb
+        self.cb_norms = cb_norms
+        self._inv_norms = 1.0 / (cb_norms + 1e-15)
+        self._f_cb = np.fft.rfft(cb, axis=1)
+        w = np.full(self._f_cb.shape[1], 2.0)
+        w[0] = 1.0
+        w[-1] = 1.0
+        self._f_cb_conj_w = np.conj(self._f_cb) * w[None, :]
+        self.role_cache_size = role_cache_size
+        self._role_specs: "OrderedDict[str, np.ndarray]" = OrderedDict()
+
+    def clear_role_cache(self) -> None:
+        """Drop cached role RFFT spectra (codebook spectra stay cached)."""
+        self._role_specs.clear()
+
+    def _validate_psi(self, psi: np.ndarray) -> np.ndarray:
+        arr = np.asarray(psi, dtype=np.float64)
+        if arr.shape != (self.dim,):
+            raise ValueError(f"psi must have shape ({self.dim},)")
+        if not np.all(np.isfinite(arr)):
+            raise ValueError("psi must be finite")
+        return arr
+
+    def _role_spectra(self, roles: List[str]) -> np.ndarray:
+        specs = []
+        for role in roles:
+            spec = self._role_specs.get(role)
+            if spec is None:
+                vec = deterministic_role_vector(role, self.dim, self.namespace_seed)
+                spec = np.fft.rfft(vec)
+                spec.setflags(write=False)
+                if self.role_cache_size > 0:
+                    self._role_specs[role] = spec
+                    if len(self._role_specs) > self.role_cache_size:
+                        self._role_specs.popitem(last=False)
+            else:
+                self._role_specs.move_to_end(role)
+            specs.append(spec)
+        return np.vstack(specs)
+
+    def _scores(
+        self,
+        psi: np.ndarray,
+        roles: List[str],
+        refine_passes: int,
+        restarts: int,
+    ) -> np.ndarray:
+        psi_arr = self._validate_psi(psi)
+        f_psi = np.fft.rfft(psi_arr)
+        f_roles = self._role_spectra(roles)
+        return _joint_decode_scores_prepared(
+            f_psi, f_roles, self._f_cb, self.codebook, self.cb_norms,
+            self.dim, refine_passes, restarts,
+            float(np.dot(psi_arr, psi_arr)),
+            f_cb_conj_w=self._f_cb_conj_w,
+        )
+
+    def decode(
+        self,
+        psi: np.ndarray,
+        roles: List[str],
+        refine_passes: int = 0,
+        restarts: int = 0,
+    ) -> Dict[str, Tuple[str, float]]:
+        role_list = _validate_decode_roles(roles)
+        _validate_decode_budget(refine_passes, restarts)
+        if not role_list:
+            return {}
+        scores = self._scores(psi, role_list, refine_passes, restarts)
+        best = np.argmax(np.abs(scores), axis=1)
+        return {
+            role_list[i]: (self.names[int(best[i])], float(scores[i, int(best[i])]))
+            for i in range(len(role_list))
+        }
+
+    def decode_ranked(
+        self,
+        psi: np.ndarray,
+        roles: List[str],
+        refine_passes: int = 0,
+        restarts: int = 0,
+    ) -> Dict[str, List[Tuple[str, float]]]:
+        role_list = _validate_decode_roles(roles)
+        _validate_decode_budget(refine_passes, restarts)
+        if not role_list:
+            return {}
+        scores = self._scores(psi, role_list, refine_passes, restarts)
+        orders = np.argsort(-np.abs(scores), axis=1)
+        ranked_out: Dict[str, List[Tuple[str, float]]] = {}
+        for idx, role in enumerate(role_list):
+            order_c = orders[idx]
+            row = scores[idx]
+            ranked_out[role] = [
+                (self.names[int(k)], float(row[int(k)])) for k in order_c
+            ]
+        return ranked_out
+
+    def decode_checked(
+        self,
+        psi: np.ndarray,
+        roles: List[str],
+        min_cosine: float = 0.5,
+        refine_passes: int = 0,
+        restarts: int = 0,
+    ) -> Dict[str, dict]:
+        role_list = _validate_decode_roles(roles)
+        _validate_decode_budget(refine_passes, restarts)
+        if not role_list:
+            return {}
+        scores = self._scores(psi, role_list, refine_passes, restarts)
+        threshold = float(min_cosine)
+        n_roles, n_candidates = scores.shape
+        best = np.argmax(np.abs(scores), axis=1)
+        if n_candidates > 1:
+            masked = np.abs(scores).copy()
+            masked[np.arange(n_roles), best] = -np.inf
+            runner = np.argmax(masked, axis=1)
+        else:
+            runner = None
+        out: Dict[str, dict] = {}
+        for i, role in enumerate(role_list):
+            j = int(best[i])
+            cos = float(scores[i, j])
+            if runner is not None:
+                k = int(runner[i])
+                runner_name = self.names[k]
+                runner_cos = float(scores[i, k])
+            else:
+                runner_name = None
+                runner_cos = None
+            out[role] = {
+                "concept": self.names[j],
+                "cosine": cos,
+                "accepted": bool(abs(cos) >= threshold),
+                "runner_up": runner_name,
+                "runner_up_cosine": runner_cos,
+            }
+        return out
+
+    def decode_many(
+        self,
+        capsules,
+        roles: Optional[List[str]] = None,
+        refine_passes: int = 0,
+        restarts: int = 0,
+    ) -> List[Dict[str, Tuple[str, float]]]:
+        caps = list(capsules)
+        _validate_decode_budget(refine_passes, restarts)
+        shared_roles = (_validate_decode_roles(roles) if roles is not None else None)
+        out: List[Dict[str, Tuple[str, float]]] = []
+        for cap in caps:
+            if not isinstance(cap, HolographicThoughtCapsule):
+                raise ValueError("capsules must contain HolographicThoughtCapsule objects")
+            if cap.dim != self.dim:
+                raise ValueError("capsule dim does not match decoder")
+            if cap.namespace_seed != self.namespace_seed:
+                raise ValueError("capsule namespace_seed does not match decoder")
+            use_roles = (shared_roles if shared_roles is not None
+                         else list(cap.manifest_roles))
+            out.append(self.decode(
+                cap.psi, use_roles,
+                refine_passes=refine_passes, restarts=restarts,
+            ))
+        return out
 
 
 def counting_capacity_bound(dim: int, codebook_size: int) -> int:

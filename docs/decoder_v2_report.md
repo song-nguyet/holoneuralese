@@ -28,6 +28,7 @@ hidden-state tổng quát, capacity trên LLM thật hay bảo đảm an toàn.
 | Resonator | batched C sub-block evaluation (bit-identical), retry schedule `retry_on_failure` | `unitary_hrr.py` |
 | Alignment | robust trimmed Procrustes (`fit(..., robust=True)`) | `procrustes_bridge.py` |
 | Rust core | half-size real FFT (`rfft_real`/`irfft_real`), bind/unbind ~1.5x faster | `rust/src/lib.rs` |
+| Shared-codebook speed | `JointCodebookDecoder` spectral/role cache; batched final scoring; top-1/checked skip full ranked lists; 1.36-2.54x faster with 0 mismatches | `unitary_hrr.py`, `docs/joint_decoder_prepared.md` |
 
 ## 2. Claim-by-claim evidence
 
@@ -187,6 +188,19 @@ heuristic.
 half-spectrum; self-inverse cosine 1.000000000000. NumPy on the same VM is
 still faster (~146 us/op); Python FFI agrees with NumPy to < 2e-15.
 
+### 2.11 Shared-codebook prepared decoder and vectorized scoring
+
+`benchmarks/joint_decoder_prepared.py` -> `joint_decoder_prepared_results.jsonl`
+(d=1024/M=256, K=16/48/128; d=2048/M=512, K=96; refine 0/8; 2 fixed-seed
+trials/cell, 2 timed calls/variant, rotated order): new capsule top-1/checked
+methods are 1.36-2.05x faster than the legacy implementation and a reused
+warm `JointCodebookDecoder` is 1.42-2.54x faster on top-1/checked, with 0
+top-1/order mismatches across all candidates and max cosine difference
+1.33e-15. Prepared construction + cold-call costs are reported separately
+(about 16-63 ms at d=1024; payback ~2-3 calls depending on cell). Timings are
+device/load-dependent owner-run synthetic measurements. Details:
+`docs/joint_decoder_prepared.md`.
+
 ## 3. What is still not established
 
 1. **No real learned-embedding decoder study.** The text codebook uses hashed
@@ -220,5 +234,6 @@ PYTHONPATH=src python benchmarks/memory_joint_role_decode.py
 PYTHONPATH=src python benchmarks/episodic_index_cache.py
 PYTHONPATH=src python benchmarks/resonator_batched_retry.py
 PYTHONPATH=src python benchmarks/robust_procrustes_bridge.py
+PYTHONPATH=src python benchmarks/joint_decoder_prepared.py
 (cd rust && cargo test --release && cargo run --release --bin holo-bench)
 ```
