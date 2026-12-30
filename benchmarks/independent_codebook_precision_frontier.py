@@ -3,12 +3,12 @@
 Question: does Gaussian Lloyd-Max g4 preserve refined joint-retrieval quality
 relative to uniform i4 when the codebook itself is independently regenerated?
 
-Protocol: d=1024, M=256, K in {112,128,144,160}; 12 independently seeded
-unitary codebooks, two capsule draws per load shared across codebooks, and
-paired f16, i4, g4 wire round-trips. Compare independent single-role decoding, greedy
-joint residual decode, and 8-pass refinement. The primary unit for uncertainty
-is the independently generated codebook; two capsules are averaged inside
-each codebook before a cluster bootstrap. This is synthetic evidence only.
+Default protocol: d=1024, M=256, K in {112,128,144,160}; 12 independently
+seeded unitary codebooks, two capsule draws per load shared across codebooks,
+and paired f16, i4, g4 wire round-trips. The optional independent capsule-seed
+mode supports the prospective 50-codebook follow-up. Compare single-role,
+greedy joint residual decode, and 8-pass refinement. This is synthetic
+evidence only.
 
 Run:
     PYTHONPATH=src python benchmarks/independent_codebook_precision_frontier.py
@@ -44,6 +44,8 @@ PRECISIONS = ("f16", "i4", "g4")
 DECODERS = ("single", "greedy", "refine8")
 MASTER_SEED = 20261230
 ROLE_NAMESPACE_SEED = 2026
+CAPSULE_SEED_BASE = 409_009
+CAPSULE_SEED_STRIDE = 104_729
 DEFAULT_OUT = os.path.join(os.path.dirname(__file__), "independent_codebook_precision_frontier_results.jsonl")
 
 
@@ -102,13 +104,21 @@ def _score(capsule, roles, names, codebook, truth):
     }
 
 
-def _run_codebook(codebook_index: int, capsules_per_cell: int) -> list[dict]:
+def _run_codebook(
+    codebook_index: int,
+    capsules_per_cell: int,
+    capsule_seed_mode: str,
+) -> list[dict]:
     codebook_seed = 910_007 + 7919 * codebook_index
     names = [f"c{i}" for i in range(CODEBOOK_SIZE)]
     _, codebook = sample_unitary_codebook(names, DIM, namespace_seed=codebook_seed)
-    # Common random numbers hold the branch choices and weights fixed across
-    # codebooks, isolating codebook-value variation in the between-codebook CI.
-    rng = np.random.default_rng(MASTER_SEED)
+    capsule_seed = (
+        MASTER_SEED if capsule_seed_mode == "shared"
+        else CAPSULE_SEED_BASE + CAPSULE_SEED_STRIDE * codebook_index
+    )
+    # "shared" holds branch choices and weights fixed across codebooks;
+    # "independent" samples separate capsule groups for the broader follow-up.
+    rng = np.random.default_rng(capsule_seed)
     records = []
 
     for k in LOADS:
@@ -146,6 +156,7 @@ def _run_codebook(codebook_index: int, capsules_per_cell: int) -> list[dict]:
                 "record_type": "codebook_cell",
                 "codebook_index": codebook_index,
                 "codebook_seed": codebook_seed,
+                "capsule_draw_seed": capsule_seed,
                 "dim": DIM,
                 "codebook_size": CODEBOOK_SIZE,
                 "k": k,
@@ -226,6 +237,7 @@ def main() -> None:
     parser.add_argument("--codebooks", type=int, default=12)
     parser.add_argument("--capsules-per-cell", type=int, default=2)
     parser.add_argument("--bootstrap", type=int, default=10000)
+    parser.add_argument("--capsule-seed-mode", choices=("shared", "independent"), default="shared")
     parser.add_argument("--output", default=DEFAULT_OUT)
     args = parser.parse_args()
     if args.codebooks < 2 or args.capsules_per_cell < 1 or args.bootstrap < 100:
@@ -245,8 +257,12 @@ def main() -> None:
         "capsules_per_codebook_load_precision": args.capsules_per_cell,
         "branches_per_codebook_load": {str(k): k * args.capsules_per_cell for k in LOADS},
         "master_seed": MASTER_SEED,
-        "capsule_draw_seed": MASTER_SEED,
-        "capsule_draws_shared_across_codebooks": True,
+        "capsule_seed_mode": args.capsule_seed_mode,
+        "capsule_draws_shared_across_codebooks": args.capsule_seed_mode == "shared",
+        "capsule_draw_seed_formula": (
+            str(MASTER_SEED) if args.capsule_seed_mode == "shared"
+            else f"{CAPSULE_SEED_BASE} + {CAPSULE_SEED_STRIDE} * codebook_index"
+        ),
         "role_namespace_seed": ROLE_NAMESPACE_SEED,
         "codebook_seed_formula": "910007 + 7919 * codebook_index",
         "python": platform.python_version(),
@@ -259,7 +275,9 @@ def main() -> None:
         handle.write(json.dumps(meta, sort_keys=True) + "\n")
         handle.flush()
         for codebook_index in range(args.codebooks):
-            codebook_rows = _run_codebook(codebook_index, args.capsules_per_cell)
+            codebook_rows = _run_codebook(
+                codebook_index, args.capsules_per_cell, args.capsule_seed_mode
+            )
             raw.extend(codebook_rows)
             for row in codebook_rows:
                 handle.write(json.dumps(row, sort_keys=True) + "\n")

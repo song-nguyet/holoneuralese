@@ -930,6 +930,8 @@ external replication or evidence on learned embeddings. Protocol, full
 single/greedy/refine results and limits: [independent-codebook precision
 frontier](docs/independent_codebook_precision_frontier.md); raw rows:
 `benchmarks/independent_codebook_precision_frontier_results.jsonl`.
+The prospective 50-codebook/4-capsule follow-up is analysis-locked in
+[`docs/precision_frontier_preregistration.md`](docs/precision_frontier_preregistration.md).
 
 ## Space-link receiver: MAD winsorization + joint residual decode (2026-12-30)
 
