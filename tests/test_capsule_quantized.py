@@ -151,6 +151,79 @@ class TestQuantizedCapsule(unittest.TestCase):
             with self.assertRaises(ValueError):
                 encode_ntp_uri(cap, bits=bad)
 
+    def test_g3_lloyd_max_roundtrip_size_and_padding(self):
+        cap, _, _, _ = self._cap(d=1024, k=24, m=256)
+        raw_g3 = encode_ntp_bytes(cap, bits="g3")
+        dec_g3, meta_g3 = decode_ntp_bytes(raw_g3)
+        self.assertEqual(meta_g3["q"], "g3")
+        self.assertAlmostEqual(meta_g3["sc"], float(np.std(cap.psi)), places=10)
+        self.assertEqual(dec_g3.dim, cap.dim)
+        self.assertEqual(dec_g3.manifest_roles, cap.manifest_roles)
+        cos_g3 = cosine_similarity(cap.psi, dec_g3.psi)
+        mse_g3 = float(np.mean((cap.psi - dec_g3.psi) ** 2))
+        self.assertGreater(cos_g3, 0.95)
+        # 3 bits/coord vs 4 bits/coord for the same metadata => 128 bytes less.
+        raw_g4 = encode_ntp_bytes(cap, bits="g4")
+        self.assertEqual(len(raw_g4) - len(raw_g3), 1024 // 8)
+        self.assertLess(len(raw_g3), len(encode_ntp_bytes(cap, bits=4)))
+        self.assertLess(len(encode_ntp_bytes(cap, bits=4)),
+                        len(encode_ntp_bytes(cap)))
+        raw_uri, meta_uri = decode_ntp_uri(encode_ntp_uri(cap, bits="g3"))
+        self.assertEqual(meta_uri["q"], "g3")
+        np.testing.assert_allclose(raw_uri.psi, dec_g3.psi)
+        # Padding for non-multiple-of-8 dimensions round-trips finitely.
+        for d in (4, 6, 10, 14):
+            rng = np.random.default_rng(d)
+            odd = HolographicThoughtCapsule(dim=d)
+            odd.psi = rng.normal(size=d)
+            dec, meta = decode_ntp_bytes(encode_ntp_bytes(odd, bits="g3"))
+            self.assertEqual(meta["q"], "g3")
+            self.assertEqual(dec.psi.shape, (d,))
+            self.assertTrue(np.all(np.isfinite(dec.psi)))
+        zero = HolographicThoughtCapsule(dim=64)
+        zero.psi = np.zeros(64)
+        z, zmeta = decode_ntp_bytes(encode_ntp_bytes(zero, bits="g3"))
+        self.assertEqual(zmeta["sc"], 0.0)
+        self.assertEqual(float(np.max(np.abs(z.psi))), 0.0)
+        self.assertGreater(mse_g3, 0.0)
+        for bad in ("g5", "i4", "g8", 3):
+            with self.assertRaises(ValueError):
+                encode_ntp_uri(cap, bits=bad)
+
+    def test_g3_mcp_and_cli_roundtrip(self):
+        import json
+        from holoneuralese.mcp_server import handle_jsonrpc_request
+
+        def call(name, args, req_id=1):
+            return handle_jsonrpc_request({
+                "jsonrpc": "2.0", "id": req_id, "method": "tools/call",
+                "params": {"name": name, "arguments": args},
+            })
+
+        comp = call("holo_compose_capsule", {
+            "branches": [{"role": "goal", "concept": "ship_ft"},
+                         {"role": "risk", "concept": "timeout_bug"}],
+            "bits": "g3", "dim": 256,
+        })
+        self.assertFalse(comp["result"]["isError"])
+        payload = json.loads(comp["result"]["content"][0]["text"])
+        self.assertEqual(payload["quantization"], "g3")
+        dec = call("holo_decode_all", {
+            "ntp_uri": payload["ntp_uri"],
+            "candidate_concepts": ["ship_ft", "timeout_bug", "other"],
+        }, 2)
+        out = json.loads(dec["result"]["content"][0]["text"])["decoded"]
+        self.assertEqual(out["goal"]["concept"], "ship_ft")
+        self.assertEqual(out["risk"]["concept"], "timeout_bug")
+        from holoneuralese import cli
+
+        composed = cli.compose_command(
+            [("goal", "ship_ft"), ("risk", "timeout_bug")],
+            dim=256, bits="g3",
+        )
+        self.assertEqual(composed["quantization"], "g3")
+        self.assertLess(composed["binary_bytes"], len(composed["uri"]))
+
     def test_bad_precision_is_rejected(self):
         cap = HolographicThoughtCapsule(dim=64)
         cap.write_branch("r", np.ones(64))
@@ -180,11 +253,16 @@ class TestQuantizedCapsule(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 decode_ntp_uri(self._raw_uri(bad_meta, bytes(4)))
-        # wrong payload length for i4 and i8
+        # wrong payload length for i4, i8, and g3
         with self.assertRaises(ValueError):
             decode_ntp_uri(self._raw_uri(good_meta, bytes(3)))
         with self.assertRaises(ValueError):
             decode_ntp_uri(self._raw_uri(dict(base, q="i8", sc=1.0), bytes(4)))
+        g3_meta = dict(base, q="g3", sc=1.0)
+        decode_ntp_uri(self._raw_uri(g3_meta, bytes(3)))  # dim 8 => 24 bits
+        for bad_len in (2, 4):
+            with self.assertRaises(ValueError):
+                decode_ntp_uri(self._raw_uri(g3_meta, bytes(bad_len)))
         # unknown q
         with self.assertRaises(ValueError):
             decode_ntp_uri(self._raw_uri(dict(base, q="i3"), bytes(4)))

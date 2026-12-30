@@ -47,8 +47,8 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                 "dim": {"type": "integer", "default": 1024},
                 "semantic_rff": {"type": "boolean", "default": False},
                 "bits": {
-                    "enum": [4, 8, "g4"],
-                    "description": "Optional compact per-vector quantization: uniform 4/8-bit or \"g4\" Gaussian Lloyd-Max 4-bit instead of float16.",
+                    "enum": [4, 8, "g4", "g3"],
+                    "description": "Optional compact per-vector quantization: uniform 4/8-bit, \"g4\" Gaussian Lloyd-Max 4-bit, or \"g3\" Gaussian 3-bit (25% smaller than g4/i4, higher distortion) instead of float16.",
                 },
             },
             "required": ["branches"],
@@ -374,7 +374,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         if "dim" in args and not _valid_dim(args["dim"]): raise ValueError("invalid dim")
         if "semantic_rff" in args and type(args["semantic_rff"]) is not bool: raise ValueError("invalid flag")
         if "bits" in args and not (
-            args["bits"] == "g4"
+            args["bits"] in ("g4", "g3")
             or (type(args["bits"]) is int and args["bits"] in (4, 8))
         ): raise ValueError("invalid bits")
     elif name == "holo_query_branch":
@@ -472,8 +472,8 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         uri = encode_ntp_uri(cap, quantize_fp16=True, bits=bits)
         if bits is None:
             quantization = "f16"
-        elif bits == "g4":
-            quantization = "g4"
+        elif bits in ("g4", "g3"):
+            quantization = bits
         else:
             quantization = f"i{bits}"
         return {

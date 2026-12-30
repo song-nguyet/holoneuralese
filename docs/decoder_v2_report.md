@@ -23,7 +23,7 @@ hidden-state tổng quát, capacity trên LLM thật hay bảo đảm an toàn.
 | Reconstruction / redaction | `reconstruct_from_decoded(..., joint=True, refine_passes, restarts)`; `surgical_redact` drops the role from `manifest_roles` | `src/holoneuralese/integrity.py`, `unitary_hrr.py` |
 | Confidence | per-role |cosine| gate (`min_cosine`), global `explained_energy_fraction`, `globally_consistent` (`energy_tolerance`) | `unitary_hrr.py`, MCP `holo_decode_all`, CLI `decode-all` |
 | Robust receiver | MAD 4-sigma winsorization + joint decode (`decode_capsule_robust`, MCP `winsorize_sigma`) | `channel_robust.py`, `mcp_server.py` |
-| Wire precision | uniform `i4`/`i8`, Gaussian Lloyd-Max `g4`, raw/zlib binary frames (`encode_ntp_bytes`/`decode_ntp_bytes`), MCP/CLI `bits="g4"` | `capsule.py`, `mcp_server.py`, `cli.py` |
+| Wire precision | uniform `i4`/`i8`, Gaussian Lloyd-Max `g4`, 3-bit Gaussian `g3`, raw/zlib binary frames (`encode_ntp_bytes`/`decode_ntp_bytes`), MCP/CLI `bits="g4"/"g3"` | `capsule.py`, `mcp_server.py`, `cli.py` |
 | Episodic memory | vector index cache (`PRAGMA data_version`), joint role recall + auto refine, JSONL/records export-import, delete, session filter, CLI/MCP tools | `episodic_memory.py`, `mcp_server.py`, `cli.py` |
 | Resonator | batched C sub-block evaluation (bit-identical), retry schedule `retry_on_failure` | `unitary_hrr.py` |
 | Alignment | robust trimmed Procrustes (`fit(..., robust=True)`) | `procrustes_bridge.py` |
@@ -124,6 +124,20 @@ Winsorization does nothing for AWGN; joint decoding is **worse** than
 single-role at -10 dB (0.079 vs 0.142) and degrades under bursts without the
 denoiser (0.392 at K=48). Synthetic controlled channels only.
 
+**Energy-gated low-SNR fallback.** `decode_capsule_robust(...,
+energy_fallback_margin=m)` optionally falls back to independent single-role
+decoding when the joint solution's `explained_energy_fraction` is below
+`min(1, K*log2(max(2,M))/dim + m)`. In
+`benchmarks/adaptive_energy_receiver.py` -> `adaptive_energy_receiver_results.jsonl`
+(calibration M=128/K=16,48; held-out validation M=128,256/K=16,48; AWGN
+-10..+4 dB plus clean/impulse/burst/fade; 15 trials/cell), calibration
+selected m=0.15; validation AWGN mean Top-1 went from 0.6150 joint / 0.6283
+single to 0.6481 adaptive and overall from 0.7550 / 0.7515 to 0.7760, with
+non-AWGN controls 1.0000 and zero fallback. Margins 0.10-0.12 were slightly
+better on held-out validation and avoided false fallback at M=256/K=48 AWGN
+0 dB. This is a heuristic selection rule (restores single-role baseline, not
+FEC); details and limits: `docs/adaptive_energy_receiver.md`.
+
 ### 2.6 Global explained-energy confidence
 
 `benchmarks/global_energy_confidence.py` -> `global_energy_confidence_results.jsonl`
@@ -160,6 +174,14 @@ heuristic.
   (d=1024, M=256, K=112: cosine 0.9952 vs 0.9896, MSE 5.9e-4 vs 1.29e-3;
   greedy Top-1 0.797 vs 0.741; refine8 1.000 both). At K=128 boundary,
   refine8 mean 0.807 (g4) vs 0.781 (i4) vs 0.897 (f16), high variance.
+- Gaussian 3-bit `g3` (`benchmarks/gauss3_quantization.py` ->
+  `gauss3_quantization_results.jsonl`, d=1024/M=256, paired 4/6 trials):
+  384 B payload vs 512 B for i4/g4 (128 B smaller raw frame; URI ~4-14%
+  smaller), cosine 0.9828/MSE 2.14e-3 at K=112 vs i4 0.9898/1.29e-3 and g4
+  0.9952/6.05e-4. Refine8 is 1.000 at K=112 for all formats, but greedy g3
+  falls to 0.683 (i4 0.871, g4 0.897); at K=128 refine8 g3 0.704 vs g4 0.744,
+  i4 0.626, f16 0.910. Bandwidth-first option, not a free precision gain:
+  `docs/gauss3_quantization.md`.
 
 ### 2.8 Episodic memory
 
@@ -232,10 +254,12 @@ PYTHONPATH=src python benchmarks/counting_bound_codebook_scaling.py
 PYTHONPATH=src python benchmarks/weight_skew_robustness.py
 PYTHONPATH=src python benchmarks/text_codebook_capacity.py
 PYTHONPATH=src python benchmarks/space_joint_receiver.py
+PYTHONPATH=src python benchmarks/adaptive_energy_receiver.py
 PYTHONPATH=src python benchmarks/global_energy_confidence.py
 PYTHONPATH=src python benchmarks/quantized_capsule.py
 PYTHONPATH=src python benchmarks/capsule_binary_wire.py
 PYTHONPATH=src python benchmarks/gauss4_quantization.py
+PYTHONPATH=src python benchmarks/gauss3_quantization.py
 PYTHONPATH=src python benchmarks/memory_joint_role_decode.py
 PYTHONPATH=src python benchmarks/episodic_index_cache.py
 PYTHONPATH=src python benchmarks/resonator_batched_retry.py

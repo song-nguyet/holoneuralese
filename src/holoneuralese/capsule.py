@@ -19,6 +19,10 @@ Supported vector encodings (``meta["q"]``):
 - ``g4``: 16-level Lloyd-Max Gaussian quantizer (unsigned 4-bit nibbles),
   ``meta["sc"]`` = std of the vector; same 0.5 byte/coord payload with about
   half the MSE of uniform i4 on capsule vectors (``bits="g4"``).
+- ``g3``: 8-level Lloyd-Max Gaussian quantizer (unsigned 3-bit indices packed
+  little-endian, 8 symbols -> 3 bytes), ``meta["sc"]`` = std of the vector;
+  0.375 byte/coord payload (25% smaller than g4/i4) with higher distortion
+  (``bits="g3"``).
 """
 
 import base64
@@ -49,7 +53,14 @@ _GAUSS4_LEVELS = np.array([
     -0.388048, -0.128395, 0.128395, 0.388048, 0.656759, 0.942340,
     1.256231, 1.618046, 2.069017, 2.732590,
 ], dtype=np.float64)
-_QUANT_FLAVORS = ("i4", "i8", "g4")
+# 8-level Lloyd-Max quantizer for a standard normal (fixed-point solution of
+# the Gaussian centroid/decision-boundary equations). Higher distortion than
+# g4, but 3 bits/coord reduces the vector payload by another 25%.
+_GAUSS3_LEVELS = np.array([
+    -2.151946, -1.343909, -0.756005, -0.245094,
+    0.245094, 0.756005, 1.343909, 2.151946,
+], dtype=np.float64)
+_QUANT_FLAVORS = ("i4", "i8", "g4", "g3")
 
 
 def _validate_metadata(meta: dict) -> Tuple[int, str]:
@@ -78,6 +89,8 @@ def _expected_vector_bytes(dim: int, q: str) -> int:
         return dim * _DTYPES[q].itemsize
     if q == "i8":
         return dim
+    if q == "g3":
+        return (3 * dim + 7) // 8
     return dim // 2  # i4 / g4: two nibbles per byte
 
 
@@ -126,6 +139,57 @@ def _pack_u4(q: np.ndarray) -> bytes:
     return (nib[0::2] | (nib[1::2] << 4)).astype(np.uint8).tobytes()
 
 
+def _quantize_gauss3(vec: np.ndarray):
+    """Lloyd-Max 8-level Gaussian quantization with scale = std(vec)."""
+    std = float(np.std(vec)) if vec.size else 0.0
+    if std <= 0.0:
+        return np.zeros(vec.shape[0], dtype=np.uint8), 0.0
+    idx = np.argmin(np.abs(vec[:, None] / std - _GAUSS3_LEVELS[None, :]), axis=1)
+    return idx.astype(np.uint8), std
+
+
+def _pack_u3(q: np.ndarray) -> bytes:
+    """Pack unsigned 3-bit indices little-endian; pad the final group with 0."""
+    n = q.size
+    vals = (np.asarray(q, dtype=np.uint8) & 0x07).astype(np.uint32)
+    pad = (-n) % 8
+    if pad:
+        vals = np.concatenate([vals, np.zeros(pad, dtype=np.uint32)])
+    groups = vals.reshape(-1, 8)
+    bits = (
+        groups[:, 0]
+        | (groups[:, 1] << 3)
+        | (groups[:, 2] << 6)
+        | (groups[:, 3] << 9)
+        | (groups[:, 4] << 12)
+        | (groups[:, 5] << 15)
+        | (groups[:, 6] << 18)
+        | (groups[:, 7] << 21)
+    )
+    packed = np.stack([
+        (bits & 0xFF).astype(np.uint8),
+        ((bits >> 8) & 0xFF).astype(np.uint8),
+        ((bits >> 16) & 0xFF).astype(np.uint8),
+    ], axis=1).reshape(-1)
+    return packed[: (3 * n + 7) // 8].tobytes()
+
+
+def _unpack_u3(raw: bytes, dim: int) -> np.ndarray:
+    """Unpack unsigned 3-bit indices; trailing padding bits in the last byte
+    are ignored (encoding writes zero padding)."""
+    arr = np.frombuffer(raw, dtype=np.uint8)
+    n_groups = (dim + 7) // 8
+    need = 3 * n_groups - arr.size
+    if need > 0:
+        arr = np.concatenate([arr, np.zeros(need, dtype=np.uint8)])
+    b = arr.reshape(n_groups, 3).astype(np.uint32)
+    bits = b[:, 0] | (b[:, 1] << 8) | (b[:, 2] << 16)
+    vals = np.empty((n_groups, 8), dtype=np.uint8)
+    for j in range(8):
+        vals[:, j] = ((bits >> (3 * j)) & 0x07).astype(np.uint8)
+    return vals.reshape(-1)[:dim].astype(np.float64)
+
+
 def _unpack_i4(raw: bytes, dim: int) -> np.ndarray:
     vals = _unpack_nibbles(raw, dim)
     vals = np.where(vals >= 8, vals - 16, vals)
@@ -140,15 +204,19 @@ def _encode_frame(
 ) -> bytes:
     """Build the uncompressed NTP1 frame bytes (magic, metadata, vector, CRC32)."""
     if bits is not None:
-        if bits == "g4":
-            q_name = "g4"
+        if bits in ("g4", "g3"):
+            q_name = bits
             vec = np.asarray(capsule.psi)
             dim = validate_dimension(capsule.dim)
             if vec.shape != (dim,) or vec.dtype.kind not in "fiub" or not np.all(np.isfinite(vec)):
                 raise ValueError("Invalid NTP1 vector shape or values")
             vec_f = vec.astype(np.float64)
-            q, scale = _quantize_gauss4(vec_f)
-            payload = _pack_u4(q)
+            if bits == "g4":
+                q, scale = _quantize_gauss4(vec_f)
+                payload = _pack_u4(q)
+            else:
+                q, scale = _quantize_gauss3(vec_f)
+                payload = _pack_u3(q)
         elif type(bits) is int and bits in _QUANT_MAX:
             q_name = f"i{bits}"
             vec = np.asarray(capsule.psi)
@@ -159,7 +227,7 @@ def _encode_frame(
             q, scale = _quantize(vec_f, bits)
             payload = q.tobytes() if bits == 8 else _pack_i4(q)
         else:
-            raise ValueError("bits must be 4, 8, or 'g4'")
+            raise ValueError("bits must be 4, 8, 'g4', or 'g3'")
         meta = {
             "d": dim,
             "s": capsule.namespace_seed,
@@ -222,6 +290,9 @@ def _decode_frame(framed: bytes) -> Tuple[HolographicThoughtCapsule, dict]:
     elif q_name == "g4":
         idx = _unpack_nibbles(raw, dim)
         vec = _GAUSS4_LEVELS[idx] * float(meta["sc"])
+    elif q_name == "g3":
+        idx = _unpack_u3(raw, dim).astype(np.intp)
+        vec = _GAUSS3_LEVELS[idx] * float(meta["sc"])
     else:  # i4
         vec = _unpack_i4(raw, dim) * float(meta["sc"])
     if not np.all(np.isfinite(vec)):
@@ -240,11 +311,12 @@ def encode_ntp_uri(
 ) -> str:
     """Encode a valid capsule into a bounded `ntp1://...` frame.
 
-    ``bits=4``, ``bits=8`` or ``bits="g4"`` selects a compact quantized wire
-    format instead of float16/float32: uniform symmetric i4/i8 (0.5/1 byte per
-    coordinate, decoded as ``q * meta["sc"]``) or the 16-level Lloyd-Max
-    Gaussian g4 (0.5 byte per coordinate, ``meta["sc"]`` = vector std, ~2x
-    lower MSE than uniform i4 on capsule vectors).
+    ``bits=4``, ``bits=8``, ``bits="g4"`` or ``bits="g3"`` selects a compact
+    quantized wire format instead of float16/float32: uniform symmetric i4/i8
+    (0.5/1 byte per coordinate, decoded as ``q * meta["sc"]``), the 16-level
+    Lloyd-Max Gaussian g4 (0.5 byte per coordinate, ``meta["sc"]`` = vector
+    std), or the 8-level Gaussian g3 (0.375 byte per coordinate, 25% smaller
+    payload than g4/i4 at higher distortion).
     """
     framed = _encode_frame(capsule, quantize_fp16, bits=bits)
     b64 = base64.urlsafe_b64encode(zlib.compress(framed, level=6)).decode("ascii").rstrip("=")

@@ -58,6 +58,80 @@ class TestChannelRobust(unittest.TestCase):
             self.assertEqual(checked[roles[j]]["concept"], names[ids[j]])
             self.assertTrue(checked[roles[j]]["accepted"])
 
+    def test_energy_fallback_low_snr_vs_clean(self):
+        d, n, k, seed = 1024, 128, 48, 20300102
+        names = [f"space-concept-{i}" for i in range(n)]
+        _, cb = sample_unitary_codebook(names, d, seed)
+        roles = [f"space-role-{j}" for j in range(k)]
+        rng = np.random.default_rng(seed)
+        ids = rng.choice(n, k, replace=False)
+        x = sum((bind(deterministic_role_vector(roles[j], d, seed), cb[ids[j]])
+                 for j in range(k)), np.zeros(d))
+
+        clean = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        clean.psi = x
+        high = decode_capsule_robust(
+            clean, names, cb, roles, sigma_limit=4.0, refine_passes=8,
+            energy_fallback_margin=0.10,
+        )
+        joint = clean.decode_all_residual(roles, names, cb, refine_passes=8)
+        self.assertEqual(high, joint)
+
+        # AWGN -10 dB: winsorization is a no-op, energy is below the
+        # noise-floor + margin gate, and the reliable fallback is single-role.
+        noise = rng.normal(0.0, np.linalg.norm(x) / np.sqrt(d) * 10 ** 0.5, d)
+        noisy = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        noisy.psi = x + noise
+        adaptive = decode_capsule_robust(
+            noisy, names, cb, roles, sigma_limit=4.0, refine_passes=8,
+            energy_fallback_margin=0.10,
+        )
+        single = {
+            role: noisy.decode_against_codebook(role, names, cb)[0]
+            for role in roles
+        }
+        self.assertEqual(adaptive, single)
+        report = noisy.decode_all_residual_report(
+            roles, names, cb, min_cosine=0.0, refine_passes=8
+        )
+        joint_noisy = {
+            role: (report["decoded"][role]["concept"],
+                   report["decoded"][role]["cosine"])
+            for role in roles
+        }
+        self.assertNotEqual(adaptive, joint_noisy)
+
+        checked = decode_capsule_robust(
+            noisy, names, cb, roles, sigma_limit=4.0, refine_passes=8,
+            min_cosine=0.05, energy_fallback_margin=0.10,
+        )
+        for role in roles:
+            name, cos = single[role]
+            self.assertEqual(checked[role]["concept"], name)
+            self.assertAlmostEqual(checked[role]["cosine"], cos, places=12)
+            self.assertEqual(
+                checked[role]["accepted"], bool(abs(cos) >= 5e-2)
+            )
+            self.assertIn("runner_up", checked[role])
+            self.assertIn("runner_up_cosine", checked[role])
+
+    def test_energy_fallback_validation_and_empty_roles(self):
+        cap = HolographicThoughtCapsule(dim=16)
+        for bad in (True, -0.1, 1.1, float("nan"), float("inf"), "0.1"):
+            with self.assertRaises(ValueError):
+                decode_capsule_robust(
+                    cap, ["a"], np.eye(16)[:1], [], energy_fallback_margin=bad
+                )
+        out = decode_capsule_robust(
+            cap, [], np.zeros((0, 16)), [], energy_fallback_margin=0.1
+        )
+        self.assertEqual(out, {})
+        out_checked = decode_capsule_robust(
+            cap, [], np.zeros((0, 16)), [], min_cosine=0.5,
+            energy_fallback_margin=0.0,
+        )
+        self.assertEqual(out_checked, {})
+
     def test_mcp_decode_all_accepts_winsorize_sigma(self):
         import json
         from holoneuralese.mcp_server import handle_jsonrpc_request
