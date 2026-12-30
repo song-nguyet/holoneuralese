@@ -109,10 +109,11 @@ tin hay quy luật capacity phổ quát.
   real codebooks, noisy transports, or real semantic tasks.
 - The counting ratio is a heuristic coordinate for organizing this sweep, not
   a theorem. Continuous branch amplitudes and codebook geometry matter.
-- Follow-up: repeat with at least 50 codebook seeds and more capsule draws;
-  preregister the primary load/precision contrast; add held-out learned
-  embedding codebooks and a matched bit-budget baseline before making an
-  application-level capacity claim.
+- The 50-codebook × 4-capsule analysis-locked follow-up is complete; see
+  [`independent_codebook_precision_frontier_50x4.md`](independent_codebook_precision_frontier_50x4.md).
+  The next evidence step is an actual learned-embedding run and external
+  reproduction; a data-input harness and byte references are documented in
+  [`learned_embedding_precision_frontier_protocol.md`](learned_embedding_precision_frontier_protocol.md).
 
 ## Reproduction / Tái lập
 

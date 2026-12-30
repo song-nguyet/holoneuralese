@@ -160,12 +160,12 @@ and should not be mistaken for independent replication.
   tails. Compare raw, MAD clipping, robust regression and standard FEC under
   matched bandwidth/latency budgets. Report clean-signal distortion as well
   as recovery.
-- A first codebook-clustered precision frontier now uses 12 independently
-  seeded synthetic codebooks, paired f16/i4/g4 round-trips, fixed role vectors
-  and capsule draws, and bootstrap intervals over codebooks
-  ([protocol/results](independent_codebook_precision_frontier.md)). Expand it
-  to at least 50 seeds and more capsule draws, and repeat on learned embedding
-  codebooks; this owner-run result is not external replication.
+- A codebook-clustered precision study now includes an analysis-locked
+  50-seed × 4-capsule follow-up. At K=128 its paired g4−i4 refine8 gain was
+  +6.86 pp [95% CI +3.09,+10.64] in the synthetic unitary-codebook protocol
+  ([report](independent_codebook_precision_frontier_50x4.md)). The learned-
+  embedding harness is ready, but no vectors/model runtime were available, so
+  learned-codebook evidence and external reproduction remain open.
 
 ### P3 — Product/API correctness
 

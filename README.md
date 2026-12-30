@@ -917,25 +917,22 @@ pinned by `tests/test_capsule_quantized.py`.
 
 ## Independent-codebook precision frontier (2026-12-30)
 
-The follow-up `benchmarks/independent_codebook_precision_frontier.py` holds
-the role namespace and capsule branch/weight draws fixed while varying 12
-independently seeded unitary codebooks. It compares f16, i4 and g4 over K=112,
-128, 144 and 160 (d=1024, M=256), using paired source capsules and
-codebook-cluster bootstrap intervals. For refine8, Top-1 was 1.000 for all
-precisions at K=112; at K=128 it was 0.863/0.786/0.815 (f16/i4/g4), at K=144
-0.377/0.349/0.348, and at K=160 0.263/0.246/0.267. The paired g4−i4
-difference was +2.93 pp at K=128 with a wide CI [−5.99,+12.99], −0.06 pp at
-K=144 [−2.72,+2.55], and +2.11 pp at K=160 [+0.23,+3.75]; the last is an
-exploratory uncorrected result from only 12 codebooks. g4's mean whole-vector
-cosine was about 0.995 versus i4's 0.990 at essentially equal wire size, but
-this fidelity gain did not produce a robust retrieval gain across loads.
-Intervals are conditional on two shared capsule draws per load; this is not
-external replication or evidence on learned embeddings. Protocol, full
-single/greedy/refine results and limits: [independent-codebook precision
-frontier](docs/independent_codebook_precision_frontier.md); raw rows:
-`benchmarks/independent_codebook_precision_frontier_results.jsonl`.
-The prospective 50-codebook/4-capsule follow-up is analysis-locked in
-[`docs/precision_frontier_preregistration.md`](docs/precision_frontier_preregistration.md).
+The 12-codebook pilot is followed by a protocol-locked 50-codebook run, both
+using paired f16/i4/g4 round-trips at d=1024, M=256 and K=112/128/144/160.
+The 50×4 run varies both codebook seeds and capsule draws and bootstraps 50
+codebook-group means. Refine8 Top-1 (f16/i4/g4) is 1.000/1.000/1.000 at K=112;
+0.864/0.755/0.824 at K=128; 0.387/0.357/0.364 at K=144; and 0.271/0.255/0.264
+at K=160. The pre-registered K=128 g4−i4 contrast is **+6.86 pp [95% CI
++3.09,+10.64]**, exceeding the protocol's +2 pp materiality threshold. At
+K=144 the CI includes zero; at K=160 the positive gain is under 1 pp. g4
+transmit cosine is about 0.995 versus i4's 0.990 at nearly identical byte
+size. This is a synthetic owner-run result, not learned-embedding evidence or
+external replication. Full 50×4 analysis and artifact:
+[`50-codebook precision frontier`](docs/independent_codebook_precision_frontier_50x4.md),
+`benchmarks/precision_frontier_50x4_results.jsonl`. The original pilot remains
+documented at [`independent-codebook pilot`](docs/independent_codebook_precision_frontier.md);
+the frozen decision rule is in
+[`precision-frontier protocol`](docs/precision_frontier_preregistration.md).
 
 ## Learned-embedding precision probe (2026-12-30)
 
