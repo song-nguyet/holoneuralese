@@ -620,7 +620,10 @@ on top of the greedy joint decoder:
 2. **Multi-start** (`restarts > 0`): run R extra deterministic random
    role-order greedy+refined starts and keep the solution with the highest
    explained energy `c^T a`. This is a heuristic selection, not a global
-   optimality guarantee.
+   optimality guarantee. If the first start already explains psi to within
+   1e-6 relative energy (clean, well-determined capsules), the extra starts
+   are skipped since they cannot improve the fit; restarts then cost nothing
+   on easy capsules and only run near the boundary or under noise.
 
 Both default to 0 (old greedy behavior). `holo_decode_all` MCP tool accepts
 `refine_passes` and `restarts`. Measured `benchmarks/decoder_capacity_frontier.py`

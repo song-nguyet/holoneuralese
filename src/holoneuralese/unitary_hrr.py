@@ -327,11 +327,17 @@ class HolographicThoughtCapsule:
 
             best_solution = solve_from_order(order)
             if restarts > 0:
-                rng = np.random.default_rng(0x5EED + 131 * n_roles + self.dim)
-                for _ in range(restarts):
-                    cand = solve_from_order(rng.permutation(n_roles))
-                    if cand[3] > best_solution[3]:
-                        best_solution = cand
+                # If the first start already explains essentially all of psi
+                # (clean capsule / well-determined load), extra starts cannot
+                # improve the solution; skip them to avoid wasted work.
+                total_energy = float(np.sum(self.psi * self.psi))
+                near_exact = best_solution[3] >= (1.0 - 1e-6) * total_energy
+                if not near_exact:
+                    rng = np.random.default_rng(0x5EED + 131 * n_roles + self.dim)
+                    for _ in range(restarts):
+                        cand = solve_from_order(rng.permutation(n_roles))
+                        if cand[3] > best_solution[3]:
+                            best_solution = cand
             picks_arr, coef, f_bound = best_solution[0], best_solution[1], best_solution[2]
             for i in range(n_roles):
                 picks[i] = int(picks_arr[i])
