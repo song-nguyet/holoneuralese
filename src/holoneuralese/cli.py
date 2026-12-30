@@ -282,6 +282,18 @@ def convert_command(capsule, out=None, out_format="uri", bits=None):
     return {"path": out, "format": out_format, "quantization": quantization, "bytes": size}
 
 
+def memory_delete_command(db_path=None, episode_ids=None):
+    """Delete episodes by id from the episodic memory store."""
+    if not episode_ids:
+        raise ValueError("at least one --episode-id is required")
+    store = EpisodicMemoryStore(db_path=db_path)
+    try:
+        result = store.delete_episodes([int(x) for x in episode_ids])
+    finally:
+        store.close()
+    return result
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="HoloNeuralese CLI & MCP Server")
     sub = parser.add_subparsers(dest="cmd")
@@ -330,6 +342,10 @@ def main(argv=None):
     p_mrec.add_argument("--top-k", type=int, default=3)
     p_mrec.add_argument("--refine-passes", type=int, default=None)
     p_mrec.add_argument("--session-id", type=str, default=None)
+
+    p_mdel = sub.add_parser("memory-delete", help="Delete episodes by id from episodic memory")
+    p_mdel.add_argument("--db", type=str, default=None)
+    p_mdel.add_argument("--episode-id", action="append", type=int, required=True)
 
     p_cv = sub.add_parser("convert", help="Convert capsule URI/binary formats and optionally re-quantize")
     p_cv.add_argument("--uri", type=str, default=None)
@@ -386,6 +402,9 @@ def main(argv=None):
                 candidate_concepts=args.concept, top_k=args.top_k,
                 refine_passes=args.refine_passes, session_id=args.session_id,
             )
+            print(json.dumps(result, indent=2))
+        elif args.cmd == "memory-delete":
+            result = memory_delete_command(db_path=args.db, episode_ids=args.episode_id)
             print(json.dumps(result, indent=2))
         elif args.cmd == "convert":
             cap, _ = _load_capsule_input(args.uri, args.file)

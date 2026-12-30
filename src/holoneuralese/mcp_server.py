@@ -221,6 +221,17 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
         },
     },
     {
+        "name": "holo_memory_delete",
+        "description": "Delete stored episodes by id; returns how many rows were removed.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "episode_ids": {"type": "array", "items": {"type": "integer"}},
+            },
+            "required": ["episode_ids"],
+        },
+    },
+    {
         "name": "holo_memory_import",
         "description": "Import episode records (validated like JSONL import). Invalid and duplicate records are counted, not raised.",
         "inputSchema": {
@@ -307,6 +318,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         "holo_memory_recall": {"query_text", "role_to_unbind", "candidate_concepts", "top_k", "refine_passes", "session_id"},
         "holo_memory_merge": {"episode_ids"},
         "holo_memory_export": {"episode_ids"},
+        "holo_memory_delete": {"episode_ids"},
         "holo_memory_import": {"records"},
     }.get(name)
     if allowed is None or any(k not in allowed for k in args):
@@ -376,6 +388,9 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         if any(i <= 0 for i in args["episode_ids"]): raise ValueError("invalid episode id")
     elif name == "holo_memory_export":
         arr("episode_ids", ints=True, min_len=1, max_len=200)
+        if any(i <= 0 for i in args["episode_ids"]): raise ValueError("invalid episode id")
+    elif name == "holo_memory_delete":
+        arr("episode_ids", ints=True, min_len=1, max_len=_MAX_EPISODE_IDS)
         if any(i <= 0 for i in args["episode_ids"]): raise ValueError("invalid episode id")
     elif name == "holo_memory_import":
         arr("records", min_len=1, max_len=200)
@@ -555,6 +570,10 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         store = _memory_store()
         records = store.export_records([int(x) for x in args["episode_ids"]])
         return {"count": len(records), "records": records}
+
+    if name == "holo_memory_delete":
+        store = _memory_store()
+        return store.delete_episodes([int(x) for x in args["episode_ids"]])
 
     if name == "holo_memory_import":
         store = _memory_store()

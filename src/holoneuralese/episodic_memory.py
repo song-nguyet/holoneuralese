@@ -488,6 +488,31 @@ class EpisodicMemoryStore:
             "consolidated_ntp_uri": encode_ntp_uri(merged, quantize_fp16=True),
         }
 
+    def delete_episodes(self, episode_ids: List[int]) -> Dict[str, int]:
+        """Delete episodes by id; returns {'deleted': n, 'requested': m}.
+
+        Missing ids are ignored. Invalidates the in-memory index cache; queries
+        on other store instances see the deletion through SQLite's
+        data_version generation check.
+        """
+        if (not isinstance(episode_ids, list) or not episode_ids
+                or len(episode_ids) > _MAX_EPISODE_IDS):
+            raise ValueError("invalid episode_ids")
+        if any(isinstance(x, bool) or not isinstance(x, int) or x <= 0
+               for x in episode_ids):
+            raise ValueError("invalid episode_ids")
+        unique = list(dict.fromkeys(episode_ids))
+        placeholders = ",".join("?" for _ in unique)
+        with self._managed_connection() as conn:
+            cur = conn.execute(
+                f"DELETE FROM episodes WHERE id IN ({placeholders})", tuple(unique)
+            )
+            deleted = int(cur.rowcount) if cur.rowcount is not None and cur.rowcount > 0 else 0
+        if self._use_index_cache:
+            with self._index_lock:
+                self._index = None
+        return {"deleted": deleted, "requested": len(unique)}
+
     def export_records(self, episode_ids: Optional[List[int]] = None) -> List[Dict[str, Any]]:
         """Return episode records as Python dicts for backup/transfer.
 

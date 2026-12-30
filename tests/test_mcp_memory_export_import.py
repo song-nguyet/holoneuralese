@@ -81,6 +81,29 @@ class TestMcpMemoryExportImport(unittest.TestCase):
         self.assertEqual(q["matches"][0]["topic"], "jwt timeout")
         self.assertEqual(q["matches"][0]["top_decoded_concept"], "expired clock skew")
 
+    def test_memory_delete_via_mcp(self):
+        os.environ["HOLONEURALESE_MEMORY_DB"] = self.db1
+        c1 = self._payload(self._call("holo_memory_commit", {
+            "session_id": "s1", "topic": "jwt timeout",
+            "branches": [{"role": "cause", "concept": "expired clock skew"}],
+        }, 1))
+        c2 = self._payload(self._call("holo_memory_commit", {
+            "session_id": "s2", "topic": "rust fft",
+            "branches": [{"role": "cause", "concept": "cache line alignment"}],
+        }, 2))
+        res = self._payload(self._call("holo_memory_delete", {
+            "episode_ids": [c1["episode_id"], 999],
+        }, 3))
+        self.assertEqual(res, {"deleted": 1, "requested": 2})
+        rec = self._payload(self._call("holo_memory_recall", {
+            "query_text": "rust fft", "top_k": 10,
+        }, 4))
+        self.assertEqual([h["episode_id"] for h in rec["matches"]], [c2["episode_id"]])
+        missing = self._payload(self._call("holo_memory_delete", {
+            "episode_ids": [999],
+        }, 5))
+        self.assertEqual(missing, {"deleted": 0, "requested": 1})
+
     def test_validation_errors(self):
         os.environ["HOLONEURALESE_MEMORY_DB"] = self.db1
         bad = self._call("holo_memory_export", {"episode_ids": []})
