@@ -114,6 +114,26 @@ def _symmetric_power(matrix: np.ndarray, exponent: float) -> np.ndarray:
     return (eigenvectors * np.power(eigenvalues, exponent)[None, :]) @ eigenvectors.T
 
 
+def _stable_whitened_rotation(source_white: np.ndarray, target_white: np.ndarray) -> np.ndarray:
+    # QR-reduce the anchor matrices before the Procrustes SVD. This has the
+    # same polar-factor objective as SVD(source_white.T @ target_white), while
+    # avoiding a large exact null block when anchor_count is below dimension.
+    source_q, source_r = np.linalg.qr(source_white.T, mode="reduced")
+    target_q, target_r = np.linalg.qr(target_white.T, mode="reduced")
+    reduced_cross = source_r @ target_r.T
+    left, _singular_values, right_t = np.linalg.svd(reduced_cross, full_matrices=False)
+    rotation = source_q @ left @ right_t @ target_q.T
+    if source_q.shape[1] < DIMENSION:
+        source_full = np.linalg.qr(source_q, mode="complete")[0]
+        target_full = np.linalg.qr(target_q, mode="complete")[0]
+        source_null = source_full[:, source_q.shape[1]:]
+        target_null = target_full[:, target_q.shape[1]:]
+        # The anchor data do not identify a map on this nullspace. Pair the
+        # deterministic QR complements to produce one reproducible optimum.
+        rotation = rotation + source_null @ target_null.T
+    return rotation
+
+
 def _fit_maps(source_anchor: np.ndarray, target_anchor: np.ndarray) -> tuple[dict, int, dict]:
     source_mean = source_anchor.mean(axis=0)
     target_mean = target_anchor.mean(axis=0)
@@ -140,9 +160,10 @@ def _fit_maps(source_anchor: np.ndarray, target_anchor: np.ndarray) -> tuple[dic
     source_inv_sqrt = _symmetric_power(source_reg, -0.5)
     target_inv_sqrt = _symmetric_power(target_reg, -0.5)
     target_sqrt = _symmetric_power(target_reg, 0.5)
-    standardized_cross = source_inv_sqrt @ cross_cov @ target_inv_sqrt
-    white_u, _white_s, white_vt = np.linalg.svd(standardized_cross, full_matrices=False)
-    white_map = source_inv_sqrt @ white_u @ white_vt @ target_sqrt
+    source_white = source_centered @ source_inv_sqrt
+    target_white = target_centered @ target_inv_sqrt
+    white_rotation = _stable_whitened_rotation(source_white, target_white)
+    white_map = source_inv_sqrt @ white_rotation @ target_sqrt
 
     maps = {
         "minilm_orthogonal": (None, raw_rotation, None),

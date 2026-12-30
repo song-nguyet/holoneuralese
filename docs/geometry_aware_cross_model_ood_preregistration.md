@@ -46,3 +46,18 @@ The covariance shrinkage coefficient is fixed at 0.05. No candidate rows or labe
 
 The primary result is one English movie-review validation pool and one third encoder. Its bootstrap is conditional on this fixed 872-text pool; candidate subsets overlap across replicates. The AG News reference is a second domain but MiniLM/BGE results from that pool were already known when this follow-up was designed. Neither dataset tests free-form thought exchange, arbitrary LLM hidden states, multilingual transfer or agent task success. The E5 model is a pinned public ONNX artifact; independent external replication remains absent.
 
+
+
+## Numerical implementation amendment (before full rerun)
+
+The initial sweep stopped at replicate 26, AG News→BGE, 256 anchors: the
+full 384×384 SVD of the whitened cross-covariance did not converge on this
+rank-deficient anchor cell. No primary endpoint or accuracy summaries were
+computed or inspected. The benchmark now computes the same whitened
+orthogonal Procrustes objective by QR-reducing the two whitened anchor matrices,
+then taking the SVD of the reduced cross-product. When anchors are fewer than
+the embedding dimension, a deterministic QR completion pairs the
+unidentified nullspaces. This is one explicit orthogonal Procrustes optimum;
+the 512-anchor primary cell is full rank and has no nullspace completion. The
+partial JSONL was discarded and the complete 50-replicate sweep is rerun from
+replicate 0.
