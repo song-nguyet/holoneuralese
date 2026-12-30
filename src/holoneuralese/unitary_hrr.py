@@ -736,6 +736,117 @@ class HolographicThoughtCapsule:
             "remaining_roles": list(self.manifest_roles),
         }
 
+    def redact_roles_codebook(
+        self,
+        roles_to_redact: List[str],
+        names: List[str],
+        codebook: np.ndarray,
+        min_cosine: float = 0.5,
+        refine_passes: int = 8,
+        restarts: int = 0,
+        min_explained_energy: Optional[float] = None,
+    ) -> Dict[str, object]:
+        """Decode all manifest roles jointly once, then remove several target roles.
+
+        This is the batch analogue of ``redact_role_codebook``: all manifest
+        roles are decoded jointly against the codebook, one global
+        least-squares fit provides amplitudes for all chosen branches, and the
+        selected target components are subtracted simultaneously.  It avoids
+        re-decoding the capsule once per target (sequential single-role
+        redaction is the special case with one target).  Every target must
+        pass the same ``|cosine| >= min_cosine`` gate and optional global
+        ``min_explained_energy`` gate before any mutation; on refusal ``psi``
+        and ``manifest_roles`` are left unchanged.  Returns
+        ``{redactions: [{role, concept, cosine, removed_energy_fraction}, ...],
+        remaining_roles, explained_energy_fraction, removed_energy_fraction,
+        residual_energy_fraction_after}`` where each per-role
+        ``removed_energy_fraction`` is the component energy fraction against
+        the pre-redaction ``||psi||^2`` and the top-level pair is the actual
+        capsule energy drop/residual after simultaneous subtraction.
+        """
+        if (isinstance(roles_to_redact, str)
+                or not isinstance(roles_to_redact, (list, tuple))
+                or not roles_to_redact):
+            raise ValueError("roles_to_redact must be a nonempty list")
+        target_roles = list(roles_to_redact)
+        if any(not isinstance(r, str) or not r for r in target_roles):
+            raise ValueError("roles_to_redact must contain nonempty strings")
+        if len(set(target_roles)) != len(target_roles):
+            raise ValueError("roles_to_redact must not contain duplicates")
+        for role in target_roles:
+            if role not in self.manifest_roles:
+                raise ValueError("role not in capsule manifest")
+        if min_explained_energy is not None:
+            if (isinstance(min_explained_energy, bool)
+                    or not isinstance(min_explained_energy, (int, float))
+                    or not math.isfinite(float(min_explained_energy))
+                    or not 0.0 < float(min_explained_energy) <= 1.0):
+                raise ValueError("min_explained_energy must be finite and in (0, 1]")
+        roles = list(dict.fromkeys(self.manifest_roles))
+        checked = self.decode_all_residual_checked(
+            roles, names, codebook, min_cosine=min_cosine,
+            refine_passes=refine_passes, restarts=restarts,
+        )
+        for role in target_roles:
+            if not checked[role]["accepted"]:
+                raise ValueError("decoded concept below min_cosine; refusing redaction")
+        chosen = [checked[r]["concept"] for r in roles]
+        if any(c is None for c in chosen):
+            raise ValueError("decoded concept missing from names")
+        index = {}
+        for i, n in enumerate(names):
+            if n not in index:
+                index[n] = i
+        for c in chosen:
+            if c not in index:
+                raise ValueError("decoded concept missing from names")
+        coef, rhs, cb, picks = self._fit_chosen_branches(roles, names, codebook, chosen)
+        total_energy = float(np.dot(self.psi, self.psi))
+        explained = 0.0 if total_energy <= 1e-30 else float(
+            np.clip(float(np.dot(rhs, coef)) / total_energy, 0.0, 1.0)
+        )
+        if (min_explained_energy is not None
+                and explained < float(min_explained_energy)):
+            raise ValueError(
+                "fitted branches explain too little of psi; refusing redaction"
+            )
+        pos = {role: i for i, role in enumerate(roles)}
+        components = {}
+        redactions = []
+        for role in target_roles:
+            i = pos[role]
+            row = cb[int(picks[i])]
+            component = float(coef[i]) * bind(
+                deterministic_role_vector(role, self.dim, self.namespace_seed),
+                row,
+            )
+            components[role] = component
+            redactions.append({
+                "role": role,
+                "concept": chosen[i],
+                "cosine": float(checked[role]["cosine"]),
+                "removed_energy_fraction": float(
+                    np.dot(component, component) / (total_energy + 1e-15)
+                ),
+            })
+        self.psi = self.psi - sum(components.values())
+        for role in target_roles:
+            if role in self.manifest_roles:
+                self.manifest_roles.remove(role)
+        after_energy = float(np.dot(self.psi, self.psi))
+        denom = total_energy + 1e-15
+        return {
+            "redactions": redactions,
+            "remaining_roles": list(self.manifest_roles),
+            "explained_energy_fraction": float(explained),
+            "removed_energy_fraction": float(
+                np.clip((total_energy - after_energy) / denom, 0.0, 1.0)
+            ),
+            "residual_energy_fraction_after": float(
+                np.clip(after_energy / denom, 0.0, 1.0)
+            ),
+        }
+
     def decode_all_residual_checked(
         self,
         roles: List[str],

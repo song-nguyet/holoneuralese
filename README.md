@@ -120,7 +120,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 140 mathematical & MCP JSON-RPC unit tests
+# Run all 144 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -646,6 +646,20 @@ also refuse intended approximate matches and noisy capsules. Full tables and
 limits: [`held-out semantic redaction`](docs/redaction_heldout_semantic.md);
 raw rows: `benchmarks/redaction_heldout_semantic_results.jsonl`.
 
+`redact_roles_codebook(roles_to_redact, names, codebook, ...)` removes several
+target roles with one joint decode and one global LS fit, subtracting the
+selected components simultaneously after validating every target gate before
+mutation. On clean synthetic capsules (`d=1024`, `M=256`, 2 fixed-seed
+trials/cell, `refine_passes=8`), full cleanup of K=48/96/112 roles was
+**33.4x/43.1x/36.9x** faster than sequential single-role redaction with
+identical residual (~1e-18), zero wrong concepts, and max final `psi`
+difference ~1e-15; removing 24 of 96 roles was **18.4x** faster with
+remaining-role Top-1 1.0000. Random-noise capsules refused 10/10. This is an
+owner-run synthetic timing/equivalence study, not a noisy-channel safety
+guarantee; details and limits:
+[`batch codebook redaction`](docs/batch_codebook_redaction.md); raw rows:
+`benchmarks/batch_codebook_redaction_results.jsonl`.
+
 ## Decoder capacity frontier: greedy -> block-coordinate refinement -> multi-start (2026-12-30)
 
 `decode_all_residual(..., refine_passes=N, restarts=R)` adds two opt-in stages
@@ -1019,9 +1033,16 @@ at K=112 (ratio 0.875) g3 cosine 0.9828 / MSE 2.14e-3 (i4 0.9898 / 1.29e-3,
 g4 0.9952 / 6.05e-4), greedy Top-1 drops to 0.683 (i4 0.871, g4 0.897) while
 refine8 is 1.000 for all formats; at K=128 refine8 is 0.704 (g4 0.744,
 i4 0.626, f16 0.910) with high per-trial variance. g3 is a bandwidth-first
-option requiring refinement; it is not a free precision gain. Full tables and
-limits: [`g3 quantization`](docs/gauss3_quantization.md); raw rows:
-`benchmarks/gauss3_quantization_results.jsonl`.
+option requiring refinement; it is not a free precision gain. A 12-codebook
+independent-seed follow-up (2 capsules/cell; paired codebook bootstraps)
+confirms the tradeoff: K=112 refine8 is 1.0000 for all formats while greedy g3
+trails g4 by 5.25 pp [−11.31, −0.19]; at K=128 refine8 g3 is 0.7751 vs g4
+0.8604 (paired −8.53 pp [−16.24, −0.23]) and i4 0.8158 (−4.07 pp, CI includes
+0), while g3 frames are still 128 B smaller than g4/i4. Full tables and
+limits: [`g3 quantization`](docs/gauss3_quantization.md),
+[`g3 independent codebooks`](docs/g3_independent_codebooks.md); raw rows:
+`benchmarks/gauss3_quantization_results.jsonl`,
+`benchmarks/g3_independent_codebooks_results.jsonl`.
 
 ## Independent-codebook precision frontier (2026-12-30)
 
