@@ -1,8 +1,8 @@
 // Minimal ONNX Runtime C++ runner for Android/Termux ARM64.
 // Input binary: uint32 batch_count, uint32 sequence_length, then contiguous
 // int64 input_ids, attention_mask, token_type_ids, each [batch, sequence].
-// Output binary: uint32 batch_count, uint32 hidden_size, then float32
-// attention-mask mean pooled and L2-normalized sentence vectors.
+// Output binary: uint32 batch_count, uint32 hidden_size, then float32 vectors
+// pooled by mean or CLS and L2-normalized.
 
 #include <onnxruntime_cxx_api.h>
 
@@ -34,8 +34,8 @@ void write_exact(std::ofstream& stream, const std::vector<T>& values) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc != 4) {
-    std::cerr << "usage: android_minilm_onnx_runner MODEL.onnx TOKENS.bin EMBEDDINGS.bin\n";
+  if (argc != 4 && argc != 5) {
+    std::cerr << "usage: android_minilm_onnx_runner MODEL.onnx TOKENS.bin EMBEDDINGS.bin [mean|cls]\n";
     return 2;
   }
 
@@ -43,6 +43,10 @@ int main(int argc, char** argv) {
     const std::string model_path = argv[1];
     const std::string token_path = argv[2];
     const std::string output_path = argv[3];
+    const std::string pooling = argc == 5 ? argv[4] : "mean";
+    if (pooling != "mean" && pooling != "cls") {
+      throw std::runtime_error("pooling must be 'mean' or 'cls'");
+    }
     std::ifstream token_file(token_path, std::ios::binary);
     if (!token_file) throw std::runtime_error("cannot open token input file");
 
@@ -150,17 +154,26 @@ int main(int argc, char** argv) {
         float* destination = embeddings.data() +
                              static_cast<size_t>(batch_start + b) * hidden_size;
         int64_t valid_tokens = 0;
-        for (uint32_t t = 0; t < sequence_length; ++t) {
-          const size_t mask_index = static_cast<size_t>(b) * sequence_length + t;
-          if (batch_masks[mask_index] == 0) continue;
-          ++valid_tokens;
-          const float* token = hidden + mask_index * hidden_size;
-          for (uint32_t h = 0; h < hidden_size; ++h) destination[h] += token[h];
+        if (pooling == "cls") {
+          if (batch_masks[static_cast<size_t>(b) * sequence_length] == 0) {
+            throw std::runtime_error("CLS token is masked");
+          }
+          const float* token = hidden + static_cast<size_t>(b) * sequence_length * hidden_size;
+          std::copy(token, token + hidden_size, destination);
+          valid_tokens = 1;
+        } else {
+          for (uint32_t t = 0; t < sequence_length; ++t) {
+            const size_t mask_index = static_cast<size_t>(b) * sequence_length + t;
+            if (batch_masks[mask_index] == 0) continue;
+            ++valid_tokens;
+            const float* token = hidden + mask_index * hidden_size;
+            for (uint32_t h = 0; h < hidden_size; ++h) destination[h] += token[h];
+          }
         }
         if (valid_tokens == 0) throw std::runtime_error("sentence has no valid tokens");
         double norm_sq = 0.0;
         for (uint32_t h = 0; h < hidden_size; ++h) {
-          destination[h] /= static_cast<float>(valid_tokens);
+          if (pooling == "mean") destination[h] /= static_cast<float>(valid_tokens);
           norm_sq += static_cast<double>(destination[h]) * destination[h];
         }
         const float inverse_norm = static_cast<float>(1.0 / std::sqrt(norm_sq));
@@ -173,7 +186,8 @@ int main(int argc, char** argv) {
     output_file.write(reinterpret_cast<const char*>(&row_count), sizeof(row_count));
     output_file.write(reinterpret_cast<const char*>(&hidden_size), sizeof(hidden_size));
     write_exact(output_file, embeddings);
-    std::cerr << "embedded " << row_count << " rows, d=" << hidden_size << "\n";
+    std::cerr << "embedded " << row_count << " rows, d=" << hidden_size
+              << ", pooling=" << pooling << "\n";
     return 0;
   } catch (const std::exception& error) {
     std::cerr << "error: " << error.what() << "\n";
