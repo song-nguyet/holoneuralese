@@ -1,0 +1,213 @@
+# Decoder v2 synthesis: joint residual decoding, counting bound, robustness, and confidence
+
+**Owner-run synthesis · 2026-12-30**
+
+**English.** This report consolidates the decoder, receiver, wire-precision,
+and alignment changes made after the 2026-12-31 scientific-legitimacy audit,
+with pointers to the scripts and raw JSONL results. All numbers below are
+owner-run synthetic experiments with fixed seeds; there are still zero
+independent external reproductions. They do not establish general latent-state
+telepathy, real-LLM capacity, or safety guarantees.
+
+**Tiếng Việt.** Báo cáo này tổng hợp các cải tiến decoder, receiver, độ chính
+xác wire và căn chỉnh sau đợt audit 2026-12-31, kèm script và kết quả JSONL.
+Mọi con số đều là thí nghiệm synthetic do nhóm chủ repo chạy với seed cố định;
+vẫn chưa có tái lập độc lập bên ngoài. Các kết quả không chứng minh trao đổi
+hidden-state tổng quát, capacity trên LLM thật hay bảo đảm an toàn.
+
+## 1. What changed
+
+| Area | New capability | Where |
+|---|---|---|
+| Joint decoding | `decode_all_residual(_ranked/_checked/_report)`, `decode_capsule_joint`; greedy cross-talk cancellation, optional `refine_passes` block-coordinate LS refinement and `restarts` multi-start | `src/holoneuralese/unitary_hrr.py` |
+| Reconstruction / redaction | `reconstruct_from_decoded(..., joint=True, refine_passes, restarts)`; `surgical_redact` drops the role from `manifest_roles` | `src/holoneuralese/integrity.py`, `unitary_hrr.py` |
+| Confidence | per-role |cosine| gate (`min_cosine`), global `explained_energy_fraction`, `globally_consistent` (`energy_tolerance`) | `unitary_hrr.py`, MCP `holo_decode_all`, CLI `decode-all` |
+| Robust receiver | MAD 4-sigma winsorization + joint decode (`decode_capsule_robust`, MCP `winsorize_sigma`) | `channel_robust.py`, `mcp_server.py` |
+| Wire precision | uniform `i4`/`i8`, Gaussian Lloyd-Max `g4`, raw/zlib binary frames (`encode_ntp_bytes`/`decode_ntp_bytes`), MCP/CLI `bits="g4"` | `capsule.py`, `mcp_server.py`, `cli.py` |
+| Episodic memory | vector index cache (`PRAGMA data_version`), joint role recall + auto refine, JSONL/records export-import, delete, session filter, CLI/MCP tools | `episodic_memory.py`, `mcp_server.py`, `cli.py` |
+| Resonator | batched C sub-block evaluation (bit-identical), retry schedule `retry_on_failure` | `unitary_hrr.py` |
+| Alignment | robust trimmed Procrustes (`fit(..., robust=True)`) | `procrustes_bridge.py` |
+| Rust core | half-size real FFT (`rfft_real`/`irfft_real`), bind/unbind ~1.5x faster | `rust/src/lib.rs` |
+
+## 2. Claim-by-claim evidence
+
+Each row links a claim to its benchmark script, raw artifact, and the honest
+limit. Confidence intervals, when reported in the scripts, are bootstrap
+percentile intervals over trials/codebooks and are coarse at 2-6 trials.
+
+### 2.1 Joint decoding beats single-role decoding at load
+
+`benchmarks/decoder_capacity_frontier.py` -> `decoder_capacity_frontier_results.jsonl`
+(d=1024, M=256, weights U(0.5,1), fp16 URI round-trip, 6 trials/cell):
+
+| K | d/K | single | greedy joint | refine8 | refine8 + 4 restarts |
+|---|---|---|---|---|---|
+| 32 | 32.0 | 0.974 | 1.000 | 1.000 | 1.000 |
+| 64 | 16.0 | 0.839 | 1.000 | 1.000 | 1.000 |
+| 96 | 10.67 | 0.639 | 0.998 | 1.000 | 1.000 |
+| 128 | 8.0 | 0.495 | 0.497 | 0.863 [0.655, 1.000] | 0.905 [0.715, 1.000] |
+
+d=4096/M=512 (2 trials): single 0.854/0.740/0.650 vs greedy 1.000 and
+refine8 1.000 at K=192/256/320 (d/K down to 12.8). Correlated rank-64
+codebook at d=1024/K=64: single 0.763-0.809 vs joint greedy 1.000
+(5 trials/cell). Runtime in the same frontier JSONL (this Android VM): at
+d=1024 K=32-128, greedy joint is 31-95 ms/capsule vs 53-140 ms for K
+independent single-role calls, refine8 costs 40-328 ms, and 4 restarts add
+~3-5x on top; timings are device-dependent.
+
+### 2.2 Counting-bound frontier
+
+`benchmarks/decoder_counting_bound.py` -> `decoder_counting_bound_results.jsonl`;
+extended in `docs/decoder_counting_bound.md`; larger codebooks in
+`benchmarks/counting_bound_codebook_scaling.py` ->
+`counting_bound_codebook_scaling_results.jsonl`.
+
+- Ratio `K*log2(M)/d <= 0.875`: refine8 = 1.000 in every measured cell
+  (M=256/512 at d=1024; M=1024/4096 at d=1024/2048).
+- Boundary ratio ~1.0: single/greedy fall to ~0.45-0.61; refine8 lifts means
+  to ~0.70-1.00 with high per-trial variance; d=1024/M=4096/K=85 was 0.824
+  (4 trials). Restarts recovered 0.888/0.893 mean in the d=512/d=2048 cells.
+- Beyond the bound (ratio 1.125): greedy 0.330/0.422, refine8 0.359/0.591.
+- Precision at ratio 0.875 (d=1024, M=256, K=112): f16/i8/i4 all refine8 1.000
+  (greedy 0.854/0.771/0.765).
+
+The bound is a heuristic counting argument, not a theorem, because branch
+weights are continuous positive amplitudes carrying extra side information.
+
+### 2.3 Weight-skew robustness
+
+`benchmarks/weight_skew_robustness.py` -> `weight_skew_robustness_results.jsonl`
+(d=1024, M=256, 4 trials/cell, unit-unitary codebook):
+
+- `one_dominant` (weight 10 on role_0, 0.2 elsewhere): single-role collapses to
+  0.023-0.047; greedy 0.867-1.000; refine8 **1.000** at K=32/64/96.
+- `loguniform` (10^U(-2,0)): single 0.292-0.430; greedy 0.521-0.930;
+  refine8 **1.000** in all three K cells.
+- Across all 15 cells (5 weight modes x 3 K), refine8 = 1.000. The global
+  least-squares amplitude refit makes refinement amplitude-aware; single-role
+  cosine normalisation is amplitude-blind.
+
+### 2.4 Text-derived Bochner codebook
+
+`benchmarks/text_codebook_capacity.py` -> `text_codebook_capacity_results.jsonl`
+(128 distinct 3-word concepts, BochnerUnitaryEncoder(dim=1024) +
+lightweight_text_embedding; off-diagonal mean |cos| 0.2345, max 0.858;
+5 trials/cell):
+
+| K | single | greedy | refine8 |
+|---|---|---|---|
+| 16 | 1.000 | 1.000 | 1.000 |
+| 32 | 0.988 | 1.000 | 1.000 |
+| 48 | 0.867 | 1.000 | 1.000 |
+| 64 | 0.784 | 1.000 | 1.000 |
+| 96 | 0.585 | 0.981 | 1.000 |
+
+Caveat: hashed word/character features on synthetic word triples, not learned
+LLM embeddings; bag-of-words permutations collide (motivated sorted triples).
+
+### 2.5 Space-link synthetic channels
+
+`benchmarks/space_joint_receiver.py` -> `space_joint_receiver_results.jsonl`
+(d=1024, codebook 128, K=16/48, 50 trials/cell):
+
+| K=48 scenario | single raw | winsor4 + single | winsor4 + joint greedy | winsor4 + joint refine8 |
+|---|---|---|---|---|
+| clean | 0.970 | 0.970 | 1.000 | 1.000 |
+| AWGN 0 dB | 0.728 | 0.728 | 0.845 | 0.889 [0.868, 0.909] |
+| AWGN -10 dB | **0.142** | 0.142 | 0.079 | 0.076 |
+| cosmic impulse | 0.543 | 0.967 | 1.000 | 1.000 |
+| 16-sample burst | 0.490 | 0.916 | 1.000 | 1.000 |
+| 20% block fade | 0.932 | 0.934 | 1.000 | 1.000 |
+
+Winsorization does nothing for AWGN; joint decoding is **worse** than
+single-role at -10 dB (0.079 vs 0.142) and degrades under bursts without the
+denoiser (0.392 at K=48). Synthetic controlled channels only.
+
+### 2.6 Global explained-energy confidence
+
+`benchmarks/global_energy_confidence.py` -> `global_energy_confidence_results.jsonl`
+(d=1024, M=256, refine8; K=32..128 four trials each + 4 random-noise capsules):
+
+| group | trials | explained_energy_fraction | globally_consistent (>=0.99) |
+|---|---|---|---|
+| perfect decodes | 13 | min 1.000 | all true |
+| imperfect decodes (K=128) | 3 | max 0.879 | all false, 0 accepted roles |
+| random noise | 4 | max 0.281 | all false, 0 accepted roles |
+
+The 0.99 tolerance is a heuristic, not a calibrated probability; tested only in
+this seeded synthetic setting.
+
+### 2.7 Compact wire precision
+
+`benchmarks/quantized_capsule.py`, `benchmarks/capsule_binary_wire.py`,
+`benchmarks/gauss4_quantization.py` (+ matching JSONL files):
+
+- d=1024 i4 binary frame: 716-1147 B, zlib-i4 578-675 B; JSON branch list
+  606-2459 B; URI-i4 778-907 chars (K=16/32/64, roles included).
+- Gaussian Lloyd-Max `g4` (scale = std) halves i4 MSE on capsule vectors
+  (d=1024, M=256, K=112: cosine 0.9952 vs 0.9896, MSE 5.9e-4 vs 1.29e-3;
+  greedy Top-1 0.797 vs 0.741; refine8 1.000 both). At K=128 boundary,
+  refine8 mean 0.807 (g4) vs 0.781 (i4) vs 0.897 (f16), high variance.
+
+### 2.8 Episodic memory
+
+- Index cache (`benchmarks/episodic_index_cache.py`): 1000 episodes recall
+  ~59-83 ms -> 1.2-2.6 ms (30-50x, same top-k ids; external append visible).
+- Joint role recall (`benchmarks/memory_joint_role_decode.py`): K=32 plain
+  unbind 0.80 -> joint 1.00 (15 seeded trials, 10-candidate pool); auto
+  refine at high load (`manifest_roles*log2(codebook) > dim/2`), pinned K=96
+  case where greedy mis-picks and auto-refine recovers.
+- JSONL/records export-import, delete, session filter, CLI memory commands.
+
+### 2.9 Resonator and Procrustes
+
+- Batched C sub-blocks: bit-identical triple/steps/similarity, M=512
+  d=1024 31.35 s -> 10.36 s (3.0x); `retry_on_failure` 2.0*std pass raised
+  M=256 seeded composite recovery 11/12 -> 12/12
+  (`resonator_batched_retry_results.jsonl`).
+- Robust trimmed Procrustes (`robust_procrustes_bridge_results.jsonl`):
+  d=64 poison 20% cosine 0.810 -> 0.957, poison 30% 0.719 -> 0.901; clean
+  anchors lose ~0.6-1.1 cosine points. Synthetic only.
+
+### 2.10 Rust real FFT
+
+`cargo run --release --bin holo-bench` at d=2048: bind+unbind 355-375 us ->
+236-240 us (3 runs) after switching to N/2 complex FFT with Hermitian
+half-spectrum; self-inverse cosine 1.000000000000. NumPy on the same VM is
+still faster (~146 us/op); Python FFI agrees with NumPy to < 2e-15.
+
+## 3. What is still not established
+
+1. **No real learned-embedding decoder study.** The text codebook uses hashed
+   word/character features; a learned-embedding study needs pinned real model
+   vectors and a pinned data source.
+2. **No independent replication.** All results are owner-run with fixed seeds.
+3. **Counting-bound cells are synthetic and near-boundary variance is high**;
+   the bound is heuristic for this weighted superposition model.
+4. **Confidence gates are heuristics.** `min_cosine` and `energy_tolerance` are
+   thresholds, not calibrated probabilities; they were not validated across
+   channels or real tasks.
+5. **No noisy-channel guarantee.** Joint decoding helps sparse impulse/burst
+   channels after winsorization, helps AWGN 0 dB, and hurts at AWGN -10 dB.
+6. **Wire quantization near the boundary**: i4/g4 lose accuracy vs f16 at
+   K=128 (ratio 1.0); refine8 recovers at ratio <= 0.875.
+
+## 4. Reproduction commands
+
+```sh
+PYTHONPATH=src python benchmarks/decoder_capacity_frontier.py
+PYTHONPATH=src python benchmarks/decoder_counting_bound.py
+PYTHONPATH=src python benchmarks/counting_bound_codebook_scaling.py
+PYTHONPATH=src python benchmarks/weight_skew_robustness.py
+PYTHONPATH=src python benchmarks/text_codebook_capacity.py
+PYTHONPATH=src python benchmarks/space_joint_receiver.py
+PYTHONPATH=src python benchmarks/global_energy_confidence.py
+PYTHONPATH=src python benchmarks/quantized_capsule.py
+PYTHONPATH=src python benchmarks/capsule_binary_wire.py
+PYTHONPATH=src python benchmarks/gauss4_quantization.py
+PYTHONPATH=src python benchmarks/memory_joint_role_decode.py
+PYTHONPATH=src python benchmarks/episodic_index_cache.py
+PYTHONPATH=src python benchmarks/resonator_batched_retry.py
+PYTHONPATH=src python benchmarks/robust_procrustes_bridge.py
+(cd rust && cargo test --release && cargo run --release --bin holo-bench)
+```
