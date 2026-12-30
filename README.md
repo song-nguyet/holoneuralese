@@ -1033,9 +1033,16 @@ at K=112 (ratio 0.875) g3 cosine 0.9828 / MSE 2.14e-3 (i4 0.9898 / 1.29e-3,
 g4 0.9952 / 6.05e-4), greedy Top-1 drops to 0.683 (i4 0.871, g4 0.897) while
 refine8 is 1.000 for all formats; at K=128 refine8 is 0.704 (g4 0.744,
 i4 0.626, f16 0.910) with high per-trial variance. g3 is a bandwidth-first
-option requiring refinement; it is not a free precision gain. Full tables and
-limits: [`g3 quantization`](docs/gauss3_quantization.md); raw rows:
-`benchmarks/gauss3_quantization_results.jsonl`.
+option requiring refinement; it is not a free precision gain. A 12-codebook
+independent-seed follow-up (2 capsules/cell; paired codebook bootstraps)
+confirms the tradeoff: K=112 refine8 is 1.0000 for all formats while greedy g3
+trails g4 by 5.25 pp [−11.31, −0.19]; at K=128 refine8 g3 is 0.7751 vs g4
+0.8604 (paired −8.53 pp [−16.24, −0.23]) and i4 0.8158 (−4.07 pp, CI includes
+0), while g3 frames are still 128 B smaller than g4/i4. Full tables and
+limits: [`g3 quantization`](docs/gauss3_quantization.md),
+[`g3 independent codebooks`](docs/g3_independent_codebooks.md); raw rows:
+`benchmarks/gauss3_quantization_results.jsonl`,
+`benchmarks/g3_independent_codebooks_results.jsonl`.
 
 ## Independent-codebook precision frontier (2026-12-30)
 

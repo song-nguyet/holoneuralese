@@ -181,7 +181,13 @@ heuristic.
   0.9952/6.05e-4. Refine8 is 1.000 at K=112 for all formats, but greedy g3
   falls to 0.683 (i4 0.871, g4 0.897); at K=128 refine8 g3 0.704 vs g4 0.744,
   i4 0.626, f16 0.910. Bandwidth-first option, not a free precision gain:
-  `docs/gauss3_quantization.md`.
+  `docs/gauss3_quantization.md`. Independent 12-codebook follow-up
+  (`benchmarks/g3_independent_codebooks.py` ->
+  `g3_independent_codebooks_results.jsonl`, 2 capsules/cell, paired codebook
+  bootstraps): K=112 refine8 1.0000 all formats, greedy g3−g4 −5.25 pp
+  [−11.31, −0.19]; K=128 refine8 g3 0.7751 vs g4 0.8604 (−8.53 pp
+  [−16.24, −0.23]) and i4 0.8158 (−4.07 pp, CI includes 0). Details:
+  `docs/g3_independent_codebooks.md`.
 
 ### 2.8 Episodic memory
 
@@ -271,6 +277,7 @@ PYTHONPATH=src python benchmarks/quantized_capsule.py
 PYTHONPATH=src python benchmarks/capsule_binary_wire.py
 PYTHONPATH=src python benchmarks/gauss4_quantization.py
 PYTHONPATH=src python benchmarks/gauss3_quantization.py
+PYTHONPATH=src python benchmarks/g3_independent_codebooks.py
 PYTHONPATH=src python benchmarks/memory_joint_role_decode.py
 PYTHONPATH=src python benchmarks/episodic_index_cache.py
 PYTHONPATH=src python benchmarks/resonator_batched_retry.py

@@ -78,6 +78,12 @@ At `K=128` per-trial refine8 values were highly variable (e.g. g3
 - Near ratio 1.0 `g3` refine8 (0.704) sits between `i4` (0.626) and `g4`
   (0.744) in this small sample, with large per-trial variance; it does not
   remove the boundary degradation versus `f16` (0.910).
+- Independent-codebook follow-up (`benchmarks/g3_independent_codebooks.py`,
+  12 codebooks, 2 capsules/cell): K=112 refine8 is 1.0000 for all formats
+  while greedy g3 trails g4 by 5.25 pp [−11.31, −0.19]; K=128 refine8 g3
+  0.7751 vs g4 0.8604 (paired −8.53 pp [−16.24, −0.23]) and i4 0.8158
+  (−4.07 pp, CI includes 0). See
+  [`g3 independent codebooks`](g3_independent_codebooks.md).
 
 ## Caveats
 
