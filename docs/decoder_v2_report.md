@@ -170,6 +170,12 @@ heuristic.
   refine at high load (`manifest_roles*log2(codebook) > dim/2`), pinned K=96
   case where greedy mis-picks and auto-refine recovers.
 - JSONL/records export-import, delete, session filter, CLI memory commands.
+- Repeated role-recall path: target-only `rank_roles` ranking plus a bounded
+  per-store Bochner text-feature cache (`text_cache_size`, default 1024);
+  `benchmarks/memory_recall_cache.py` -> `memory_recall_cache_results.jsonl`
+  measured 1.44-4.13x warm speedup vs the old path with identical results
+  (2 fixed-seed trials/cell, 3 warm repeats, owner-run Android/Termux). Details:
+  `docs/memory_recall_cache.md`.
 
 ### 2.9 Resonator and Procrustes
 
@@ -235,5 +241,6 @@ PYTHONPATH=src python benchmarks/episodic_index_cache.py
 PYTHONPATH=src python benchmarks/resonator_batched_retry.py
 PYTHONPATH=src python benchmarks/robust_procrustes_bridge.py
 PYTHONPATH=src python benchmarks/joint_decoder_prepared.py
+PYTHONPATH=src python benchmarks/memory_recall_cache.py
 (cd rust && cargo test --release && cargo run --release --bin holo-bench)
 ```

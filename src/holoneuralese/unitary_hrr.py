@@ -138,6 +138,26 @@ def _validate_decode_roles(roles: List[str]) -> List[str]:
     return role_list
 
 
+def _resolve_rank_indices(
+    role_list: List[str], rank_roles: Optional[List[str]]
+) -> List[int]:
+    """Resolve an optional ``rank_roles`` subset to indices into ``role_list``.
+
+    ``None`` means rank every decoded role in input order; an explicit subset
+    keeps the caller's subset order and rejects duplicates or unknown roles.
+    """
+    if rank_roles is None:
+        return list(range(len(role_list)))
+    rank_list = _validate_decode_roles(rank_roles)
+    position = {role: i for i, role in enumerate(role_list)}
+    indices: List[int] = []
+    for role in rank_list:
+        if role not in position:
+            raise ValueError("rank_roles must be a subset of roles")
+        indices.append(position[role])
+    return indices
+
+
 def _joint_decode_scores_prepared(
     f_psi: np.ndarray,
     f_roles: np.ndarray,
@@ -416,6 +436,7 @@ class HolographicThoughtCapsule:
         codebook: np.ndarray,
         refine_passes: int = 0,
         restarts: int = 0,
+        rank_roles: Optional[List[str]] = None,
     ) -> Dict[str, List[Tuple[str, float]]]:
         """Joint residual-decoding with the full ranked candidate list per role.
 
@@ -424,6 +445,11 @@ class HolographicThoughtCapsule:
         cosine measured against the role's *other-branches-cancelled* extraction
         with the final picks and amplitudes.  Ranking uses |cosine| so negative
         weights still list their concept first (the stored score keeps sign).
+
+        ``rank_roles`` optionally restricts returned rankings to a subset of
+        ``roles`` (in the subset's order) while still decoding all roles jointly
+        for cross-talk cancellation.  This avoids building unused Python ranked
+        lists when only one role (for example episodic recall) needs them.
 
         ``restarts > 0`` runs additional deterministic random role-order greedy
         starts (after optional refinement) and keeps the solution with the
@@ -435,13 +461,16 @@ class HolographicThoughtCapsule:
             roles, names, codebook, refine_passes=refine_passes, restarts=restarts
         )
         if prepared is None:
+            if rank_roles is not None and _validate_decode_roles(rank_roles):
+                raise ValueError("rank_roles must be a subset of roles")
             return {}
         role_list, names_list, scores = prepared
-        orders = np.argsort(-np.abs(scores), axis=1)
+        rank_indices = _resolve_rank_indices(role_list, rank_roles)
         ranked_out: Dict[str, List[Tuple[str, float]]] = {}
-        for idx, role in enumerate(role_list):
-            order_c = orders[idx]
+        for idx in rank_indices:
+            role = role_list[idx]
             row = scores[idx]
+            order_c = np.argsort(-np.abs(row))
             ranked_out[role] = [
                 (names_list[int(k)], float(row[int(k)])) for k in order_c
             ]
@@ -926,17 +955,21 @@ class JointCodebookDecoder:
         roles: List[str],
         refine_passes: int = 0,
         restarts: int = 0,
+        rank_roles: Optional[List[str]] = None,
     ) -> Dict[str, List[Tuple[str, float]]]:
         role_list = _validate_decode_roles(roles)
         _validate_decode_budget(refine_passes, restarts)
         if not role_list:
+            if rank_roles is not None and _validate_decode_roles(rank_roles):
+                raise ValueError("rank_roles must be a subset of roles")
             return {}
+        score_roles = _resolve_rank_indices(role_list, rank_roles)
         scores = self._scores(psi, role_list, refine_passes, restarts)
-        orders = np.argsort(-np.abs(scores), axis=1)
         ranked_out: Dict[str, List[Tuple[str, float]]] = {}
-        for idx, role in enumerate(role_list):
-            order_c = orders[idx]
+        for idx in score_roles:
+            role = role_list[idx]
             row = scores[idx]
+            order_c = np.argsort(-np.abs(row))
             ranked_out[role] = [
                 (self.names[int(k)], float(row[int(k)])) for k in order_c
             ]

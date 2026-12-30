@@ -8,6 +8,7 @@ have access to the same host and path. This module does not synchronize remote
 stores or replace the source conversation context.
 """
 
+from collections import OrderedDict
 from contextlib import contextmanager
 import json
 import math
@@ -71,13 +72,16 @@ def _validate_branches(branches: Any) -> List[Dict[str, Any]]:
 
 
 class EpisodicMemoryStore:
-    def __init__(self, db_path: Optional[str] = None, dim: int = 1024, index_cache: bool = True):
+    def __init__(self, db_path: Optional[str] = None, dim: int = 1024,
+                 index_cache: bool = True, text_cache_size: int = 1024):
         try:
             self.dim = validate_dimension(dim)
         except (TypeError, ValueError) as exc:
             raise ValueError("invalid dim") from exc
         if not isinstance(index_cache, bool):
             raise ValueError("index_cache must be a bool")
+        if type(text_cache_size) is not int or text_cache_size < 0:
+            raise ValueError("text_cache_size must be a non-negative integer")
         self._using_default_db = db_path is None
         self.db_path = db_path or default_memory_db_path()
         if not isinstance(self.db_path, str) or not self.db_path:
@@ -86,9 +90,43 @@ class EpisodicMemoryStore:
         self._use_index_cache = index_cache
         self._index_lock = threading.Lock()
         self._index = None
+        self.text_cache_size = text_cache_size
+        self._text_cache: "OrderedDict[str, np.ndarray]" = OrderedDict()
+        self._text_cache_lock = threading.Lock()
         self._read_lock = threading.RLock()
         self._read_conn: Optional[sqlite3.Connection] = None
         self._init_db()
+
+    def _encode_text(self, text: str) -> np.ndarray:
+        """Return Bochner text features, reusing a bounded per-store LRU cache.
+
+        Each cached feature vector is read-only because callers share the
+        array across threads/recalls.  ``text_cache_size=0`` disables the
+        persistent store cache; local per-call dedup still exists in recall.
+        """
+        if self.text_cache_size == 0:
+            return self.encoder.encode_text(text)
+        with self._text_cache_lock:
+            vec = self._text_cache.get(text)
+            if vec is not None:
+                self._text_cache.move_to_end(text)
+                return vec
+        vec = self.encoder.encode_text(text)
+        vec.setflags(write=False)
+        with self._text_cache_lock:
+            existing = self._text_cache.get(text)
+            if existing is not None:
+                self._text_cache.move_to_end(text)
+                return existing
+            self._text_cache[text] = vec
+            if len(self._text_cache) > self.text_cache_size:
+                self._text_cache.popitem(last=False)
+        return vec
+
+    def clear_text_cache(self) -> None:
+        """Drop cached text-feature vectors (index cache is unaffected)."""
+        with self._text_cache_lock:
+            self._text_cache.clear()
 
     def _get_read_conn(self) -> sqlite3.Connection:
         """Lazily-open persistent read connection (reused across recalls).
@@ -110,6 +148,8 @@ class EpisodicMemoryStore:
             conn, self._read_conn = self._read_conn, None
             with self._index_lock:
                 self._index = None
+        with self._text_cache_lock:
+            self._text_cache.clear()
         if conn is not None:
             try:
                 conn.close()
@@ -244,12 +284,12 @@ class EpisodicMemoryStore:
         for item in branches:
             role = item["role"]
             concept_text = item["concept"]
-            cap.write_branch(role, self.encoder.encode_text(concept_text), weight=item["weight"])
+            cap.write_branch(role, self._encode_text(concept_text), weight=item["weight"])
             branch_map[role] = concept_text
 
         uri = encode_ntp_uri(cap, quantize_fp16=True)
         summary_text = f"{topic} " + " ".join(branch_map.values())
-        topic_vec = self.encoder.encode_text(summary_text).astype(np.float16).tobytes()
+        topic_vec = self._encode_text(summary_text).astype(np.float16).tobytes()
         now = time.time()
 
         with self._managed_connection() as conn:
@@ -305,7 +345,7 @@ class EpisodicMemoryStore:
             if not isinstance(candidate_concepts, list) or len(candidate_concepts) > _MAX_BRANCHES:
                 raise ValueError("invalid candidate_concepts")
             candidate_concepts = [_text(c, "candidate_concept") for c in candidate_concepts]
-        q_vec = self.encoder.encode_text(query_text)
+        q_vec = self._encode_text(query_text)
         # The scoring query deliberately omits the (large) ntp_uri column: the
         # capsule URI is only needed for the top-k winners.  Valid rows are
         # loaded once into an in-memory float32 matrix + metadata cache keyed
@@ -353,14 +393,17 @@ class EpisodicMemoryStore:
                     uris[int(ep_id)] = uri
 
         results = []
-        encode_cache: Dict[str, np.ndarray] = {}
+        if self.text_cache_size > 0:
+            encode_cached = self._encode_text
+        else:
+            encode_cache: Dict[str, np.ndarray] = {}
 
-        def encode_cached(text: str) -> np.ndarray:
-            vec = encode_cache.get(text)
-            if vec is None:
-                vec = self.encoder.encode_text(text)
-                encode_cache[text] = vec
-            return vec
+            def encode_cached(text: str) -> np.ndarray:
+                vec = encode_cache.get(text)
+                if vec is None:
+                    vec = self.encoder.encode_text(text)
+                    encode_cache[text] = vec
+                return vec
 
         for sim, ep_id, sess, topic, role_dict, ts in scored:
             uri = uris.get(int(ep_id))
@@ -426,7 +469,8 @@ class EpisodicMemoryStore:
                     rp = int(refine_passes)
                 cb = np.vstack([encode_cached(c) for c in all_names])
                 ranked_map = cap.decode_all_residual_ranked(
-                    roles_for_decode, all_names, cb, refine_passes=rp
+                    roles_for_decode, all_names, cb, refine_passes=rp,
+                    rank_roles=[role],
                 )
                 target = ranked_map.get(role)
                 if target is not None:
@@ -592,7 +636,7 @@ class EpisodicMemoryStore:
         if set(roles) != set(cap.manifest_roles):
             raise ValueError
         summary = f"{topic} " + " ".join(roles.values())
-        topic_vec = self.encoder.encode_text(summary).astype(np.float16).tobytes()
+        topic_vec = self._encode_text(summary).astype(np.float16).tobytes()
         return (session_id, topic, uri, json.dumps(roles), topic_vec, float(ts))
 
     def _insert_prepared_records(self, prepared) -> tuple:

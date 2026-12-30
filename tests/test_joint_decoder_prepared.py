@@ -108,6 +108,50 @@ class TestJointCodebookDecoder(unittest.TestCase):
                 checked[role]["runner_up_cosine"], ranked[role][1][1], places=12
             )
 
+    def test_rank_roles_subset_and_validation(self):
+        cap, names, cb, roles, idx = self._capsule(dim=128, k=8, m=32, seed=41)
+        dec = JointCodebookDecoder(names, cb, dim=cap.dim,
+                                   namespace_seed=cap.namespace_seed)
+        for refine_passes in (0, 8):
+            full = cap.decode_all_residual_ranked(
+                roles, names, cb, refine_passes=refine_passes
+            )
+            subset_names = [roles[5], roles[1], roles[3]]
+            cap_subset = cap.decode_all_residual_ranked(
+                roles, names, cb, refine_passes=refine_passes,
+                rank_roles=subset_names,
+            )
+            dec_subset = dec.decode_ranked(
+                cap.psi, roles, refine_passes=refine_passes,
+                rank_roles=subset_names,
+            )
+            self.assertEqual(list(cap_subset), subset_names)
+            self.assertEqual(list(dec_subset), subset_names)
+            for role in subset_names:
+                self.assertEqual(cap_subset[role], full[role])
+                self.assertEqual(dec_subset[role], full[role])
+            self.assertEqual(cap.decode_all_residual_ranked(
+                roles, names, cb, refine_passes=refine_passes, rank_roles=[]), {})
+            self.assertEqual(dec.decode_ranked(
+                cap.psi, roles, refine_passes=refine_passes, rank_roles=[]), {})
+            for bad_rank in ([roles[0], roles[0]], ["not-a-role"]):
+                with self.assertRaises(ValueError):
+                    cap.decode_all_residual_ranked(
+                        roles, names, cb, refine_passes=refine_passes,
+                        rank_roles=bad_rank,
+                    )
+                with self.assertRaises(ValueError):
+                    dec.decode_ranked(
+                        cap.psi, roles, refine_passes=refine_passes,
+                        rank_roles=bad_rank,
+                    )
+        with self.assertRaises(ValueError):
+            cap.decode_all_residual_ranked(
+                [], names[:0], np.zeros((0, cap.dim)), rank_roles=["r"]
+            )
+        with self.assertRaises(ValueError):
+            dec.decode_ranked(cap.psi, [], rank_roles=["r"])
+
     def test_codebook_is_copied_read_only_and_role_cache_is_bounded(self):
         cap, names, cb, roles, idx = self._capsule(dim=128, k=4, m=16, seed=21)
         dec = JointCodebookDecoder(

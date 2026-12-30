@@ -120,7 +120,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 131 mathematical & MCP JSON-RPC unit tests
+# Run all 136 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -837,6 +837,21 @@ In an exploratory 6-trial K=96 text-pool check, greedy role decoding scored
 0.833 vs refine8 1.000; a pinned seed in `tests/test_memory_highload_refine.py`
 shows greedy picking a wrong concept and auto-refine recovering it. Results:
 `benchmarks/memory_joint_role_decode_results.jsonl`.
+
+**Repeated role-recall speed and text cache (2026-12-30).**
+`decode_all_residual_ranked(..., rank_roles=[...])` (and
+`JointCodebookDecoder.decode_ranked`) now returns only requested roles'
+candidate lists while still jointly decoding all roles; recall uses this for
+the target role. `EpisodicMemoryStore(..., text_cache_size=1024)` keeps a
+bounded thread-safe LRU of read-only Bochner text-feature vectors, reused by
+commits, queries and role-decoding codebooks (set `0` to disable, `close()`
+clears it; default ~8 MB at d=1024). On fixed-seed synthetic repeated recalls
+(d=1024, 2 trials/cell, 3 warm repeats), the warm path was 1.44-4.13x faster
+than the old full-ranked/no-persistent-cache path with identical results
+(first recall changes little because it fills the cache). Owner-run
+Android/Termux timings, not independent replication. Details:
+[`memory recall cache`](docs/memory_recall_cache.md); raw rows:
+`benchmarks/memory_recall_cache_results.jsonl`.
 
 `recall_semantic(..., session_id=...)` and MCP `holo_memory_recall` accept an
 optional `session_id` filter applied before top-k (returns only episodes from
