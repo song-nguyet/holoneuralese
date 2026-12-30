@@ -146,6 +146,132 @@ class TestRedactRoleCodebook(unittest.TestCase):
                     "target", names, cb, min_explained_energy=bad,
                 )
 
+    def test_batch_redaction_matches_single_and_preserves_others(self):
+        cap_single, names, cb, roles = self._cap()
+        cap_batch, _, _, _ = self._cap()
+        target = roles[0]
+        single = cap_single.redact_role_codebook(
+            target, names, cb, refine_passes=8,
+            min_explained_energy=0.9,
+        )
+        batch = cap_batch.redact_roles_codebook(
+            [target], names, cb, refine_passes=8,
+            min_explained_energy=0.9,
+        )
+        self.assertEqual(len(batch["redactions"]), 1)
+        item = batch["redactions"][0]
+        for field in ("role", "concept"):
+            self.assertEqual(item[field], single[field])
+        self.assertAlmostEqual(item["cosine"], single["cosine"], places=12)
+        self.assertAlmostEqual(
+            item["removed_energy_fraction"],
+            single["removed_energy_fraction"], places=12,
+        )
+        self.assertAlmostEqual(
+            batch["explained_energy_fraction"],
+            single["explained_energy_fraction"], places=12,
+        )
+        self.assertEqual(batch["remaining_roles"], single["remaining_roles"])
+        np.testing.assert_allclose(cap_batch.psi, cap_single.psi, atol=1e-12)
+
+        # Multiple targets in one call equal sequential single-role removal
+        # here and preserve every untouched role.
+        cap_seq, names2, cb2, roles2 = self._cap()
+        cap_multi, _, _, _ = self._cap()
+        targets = [roles2[1], roles2[4], roles2[6]]
+        for role in targets:
+            cap_seq.redact_role_codebook(role, names2, cb2, refine_passes=8)
+        multi = cap_multi.redact_roles_codebook(
+            targets, names2, cb2, refine_passes=8
+        )
+        self.assertEqual([r["role"] for r in multi["redactions"]], targets)
+        self.assertEqual(multi["remaining_roles"], cap_seq.manifest_roles)
+        np.testing.assert_allclose(cap_multi.psi, cap_seq.psi, atol=1e-10)
+        remaining = multi["remaining_roles"]
+        out = cap_multi.decode_all_residual(remaining, names2, cb2, refine_passes=8)
+        for i in range(K):
+            if roles2[i] not in targets:
+                self.assertEqual(out[roles2[i]][0], names2[i * 3])
+
+    def test_batch_redaction_all_roles_cleans_clean_capsule(self):
+        d, m, k = 512, 64, 24
+        names = [f"bc{i}" for i in range(m)]
+        _, cb = sample_unitary_codebook(names, d, 7)
+        roles = [f"br{j}" for j in range(k)]
+        ids = np.random.default_rng(77).choice(m, k, replace=False)
+        cap = HolographicThoughtCapsule(dim=d, namespace_seed=7)
+        for j in range(k):
+            cap.write_branch(roles[j], cb[ids[j]])
+        e0 = float(cap.psi @ cap.psi)
+        result = cap.redact_roles_codebook(
+            roles, names, cb, refine_passes=8, min_cosine=0.5,
+            min_explained_energy=0.99,
+        )
+        self.assertEqual(result["remaining_roles"], [])
+        self.assertEqual(cap.manifest_roles, [])
+        self.assertEqual(
+            [item["concept"] for item in result["redactions"]],
+            [names[int(i)] for i in ids],
+        )
+        self.assertGreater(result["removed_energy_fraction"], 0.999999)
+        self.assertLess(float((cap.psi @ cap.psi) / e0), 1e-10)
+        self.assertEqual(
+            [item["role"] for item in result["redactions"]], roles
+        )
+
+    def test_batch_redaction_refuses_without_mutation(self):
+        cap, names, cb, roles = self._cap()
+        psi_before = cap.psi.copy()
+        roles_before = list(cap.manifest_roles)
+        bad_calls = (
+            lambda: cap.redact_roles_codebook([], names, cb),
+            lambda: cap.redact_roles_codebook(roles[0], names, cb),
+            lambda: cap.redact_roles_codebook([1], names, cb),
+            lambda: cap.redact_roles_codebook(["missing"], names, cb),
+            lambda: cap.redact_roles_codebook([roles[0], roles[0]], names, cb),
+            lambda: cap.redact_roles_codebook(
+                [roles[0]], names, cb, min_cosine=2.0
+            ),
+            lambda: cap.redact_roles_codebook(
+                [roles[0]], names, cb, min_explained_energy=0
+            ),
+            lambda: cap.redact_roles_codebook(
+                [roles[0]], names, cb, min_explained_energy=True
+            ),
+        )
+        for call in bad_calls:
+            with self.assertRaises(ValueError):
+                call()
+            self.assertEqual(cap.manifest_roles, roles_before)
+            np.testing.assert_array_equal(cap.psi, psi_before)
+            np.testing.assert_allclose(cap.psi, psi_before, atol=0.0)
+
+    def test_batch_redaction_energy_gate_rejects_paraphrase(self):
+        enc = BochnerUnitaryEncoder(dim=256)
+        names = ["send email", "read file", "delete logs", "deploy service"]
+        cb = np.vstack([enc.encode_text(c) for c in names])
+        cap = HolographicThoughtCapsule(dim=256)
+        cap.write_branch("keep", cb[0])
+        cap.write_branch("target", enc.encode_text("send an email"))
+        psi_before = cap.psi.copy()
+        with self.assertRaises(ValueError):
+            cap.redact_roles_codebook(
+                ["target"], names, cb, refine_passes=8,
+                min_explained_energy=0.99,
+            )
+        self.assertEqual(cap.manifest_roles, ["keep", "target"])
+        np.testing.assert_allclose(cap.psi, psi_before)
+        exact = HolographicThoughtCapsule(dim=256)
+        exact.write_branch("keep", cb[0])
+        exact.write_branch("target", cb[1])
+        result = exact.redact_roles_codebook(
+            ["target"], names, cb, refine_passes=8,
+            min_explained_energy=0.99,
+        )
+        self.assertEqual(result["redactions"][0]["concept"], "read file")
+        self.assertGreater(result["explained_energy_fraction"], 0.99)
+        self.assertEqual(result["remaining_roles"], ["keep"])
+
     def test_mcp_semantic_codebook_workflow(self):
         def call(name, args, req_id=1):
             return handle_jsonrpc_request({

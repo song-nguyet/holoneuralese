@@ -120,7 +120,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 140 mathematical & MCP JSON-RPC unit tests
+# Run all 144 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -645,6 +645,20 @@ not learned-embedding semantics or a safety guarantee; the energy gate can
 also refuse intended approximate matches and noisy capsules. Full tables and
 limits: [`held-out semantic redaction`](docs/redaction_heldout_semantic.md);
 raw rows: `benchmarks/redaction_heldout_semantic_results.jsonl`.
+
+`redact_roles_codebook(roles_to_redact, names, codebook, ...)` removes several
+target roles with one joint decode and one global LS fit, subtracting the
+selected components simultaneously after validating every target gate before
+mutation. On clean synthetic capsules (`d=1024`, `M=256`, 2 fixed-seed
+trials/cell, `refine_passes=8`), full cleanup of K=48/96/112 roles was
+**33.4x/43.1x/36.9x** faster than sequential single-role redaction with
+identical residual (~1e-18), zero wrong concepts, and max final `psi`
+difference ~1e-15; removing 24 of 96 roles was **18.4x** faster with
+remaining-role Top-1 1.0000. Random-noise capsules refused 10/10. This is an
+owner-run synthetic timing/equivalence study, not a noisy-channel safety
+guarantee; details and limits:
+[`batch codebook redaction`](docs/batch_codebook_redaction.md); raw rows:
+`benchmarks/batch_codebook_redaction_results.jsonl`.
 
 ## Decoder capacity frontier: greedy -> block-coordinate refinement -> multi-start (2026-12-30)
 

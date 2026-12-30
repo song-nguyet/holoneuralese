@@ -20,7 +20,7 @@ hidden-state tổng quát, capacity trên LLM thật hay bảo đảm an toàn.
 | Area | New capability | Where |
 |---|---|---|
 | Joint decoding | `decode_all_residual(_ranked/_checked/_report)`, `decode_capsule_joint`; greedy cross-talk cancellation, optional `refine_passes` block-coordinate LS refinement and `restarts` multi-start | `src/holoneuralese/unitary_hrr.py` |
-| Reconstruction / redaction | `reconstruct_from_decoded(..., joint=True, refine_passes, restarts)`; `surgical_redact` drops the role from `manifest_roles` | `src/holoneuralese/integrity.py`, `unitary_hrr.py` |
+| Reconstruction / redaction | `reconstruct_from_decoded(..., joint=True, refine_passes, restarts)`; `surgical_redact` drops the role from `manifest_roles`; `redact_roles_codebook` batch-removes multiple roles in one joint fit | `src/holoneuralese/integrity.py`, `unitary_hrr.py` |
 | Confidence | per-role |cosine| gate (`min_cosine`), global `explained_energy_fraction`, `globally_consistent` (`energy_tolerance`) | `unitary_hrr.py`, MCP `holo_decode_all`, CLI `decode-all` |
 | Robust receiver | MAD 4-sigma winsorization + joint decode (`decode_capsule_robust`, MCP `winsorize_sigma`) | `channel_robust.py`, `mcp_server.py` |
 | Wire precision | uniform `i4`/`i8`, Gaussian Lloyd-Max `g4`, 3-bit Gaussian `g3`, raw/zlib binary frames (`encode_ntp_bytes`/`decode_ntp_bytes`), MCP/CLI `bits="g4"/"g3"` | `capsule.py`, `mcp_server.py`, `cli.py` |
@@ -229,6 +229,17 @@ top-1/order mismatches across all candidates and max cosine difference
 device/load-dependent owner-run synthetic measurements. Details:
 `docs/joint_decoder_prepared.md`.
 
+### 2.12 Batch multi-role codebook redaction
+
+`benchmarks/batch_codebook_redaction.py` ->
+`batch_codebook_redaction_results.jsonl` (clean d=1024/M=256, 2 fixed-seed
+trials/cell, refine_passes=8): `redact_roles_codebook` full-cleans K=48/96/112
+capsules 33.4x/43.1x/36.9x faster than sequential single-role redaction, with
+zero wrong concepts, residual energy ~1e-18 for both, and max final psi
+difference ~2.8e-15; partial 24-of-96 removal is 18.4x faster with unchanged
+remaining-role Top-1 1.0000. Random-noise refusal gate: 10/10 refused. Details
+and limits: `docs/batch_codebook_redaction.md`.
+
 ## 3. What is still not established
 
 1. **No real learned-embedding decoder study.** The text codebook uses hashed
@@ -266,5 +277,6 @@ PYTHONPATH=src python benchmarks/resonator_batched_retry.py
 PYTHONPATH=src python benchmarks/robust_procrustes_bridge.py
 PYTHONPATH=src python benchmarks/joint_decoder_prepared.py
 PYTHONPATH=src python benchmarks/memory_recall_cache.py
+PYTHONPATH=src python benchmarks/batch_codebook_redaction.py
 (cd rust && cargo test --release && cargo run --release --bin holo-bench)
 ```
