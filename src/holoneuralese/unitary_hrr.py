@@ -377,21 +377,20 @@ class HolographicThoughtCapsule:
             ]
         return ranked_out
 
-    def explained_energy_fraction(
+    def _fit_chosen_branches(
         self,
         roles: List[str],
         names: List[str],
         codebook: np.ndarray,
         chosen: List[str],
-    ) -> float:
-        """Fraction of ``||psi||^2`` explained by the chosen branch values.
+    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Least-squares fit coefficients for chosen role/codebook branches.
 
-        Least-squares amplitudes are refitted for the branches
-        ``R_role (*) cb[chosen[role]]`` in the Parseval frequency domain; the
-        returned value is ``clip(c^T a / ||psi||^2, 0, 1)``. A value near 1
-        means the chosen branches reconstruct the capsule almost exactly.
-        Raises ValueError for empty roles, duplicate roles, or a chosen name
-        missing from ``names``.
+        Returns ``(coef, rhs, cb, picks)`` where ``coef`` are the fitted
+        amplitudes in the raw codebook-row basis, so the reconstructed
+        superposition is ``sum_i coef[i] * bind(role_i, cb[picks[i]])``.
+        Shared by ``explained_energy_fraction`` and
+        ``redact_role_codebook`` so both use the same global fit.
         """
         if not roles:
             raise ValueError("roles must be nonempty")
@@ -414,9 +413,6 @@ class HolographicThoughtCapsule:
         except KeyError as exc:
             raise ValueError("chosen concept not in names") from exc
         f_psi = np.fft.rfft(self.psi)
-        total_energy = float(np.sum(self.psi * self.psi))
-        if total_energy <= 1e-30:
-            return 0.0
         role_vecs = [deterministic_role_vector(r, self.dim, self.namespace_seed) for r in roles]
         f_roles = np.fft.rfft(np.vstack(role_vecs), axis=1)
         f_cb = np.fft.rfft(cb, axis=1)
@@ -432,6 +428,34 @@ class HolographicThoughtCapsule:
             coef = np.linalg.solve(gram + 1e-9 * np.eye(n), rhs)
         except np.linalg.LinAlgError:
             coef = np.linalg.lstsq(gram, rhs, rcond=None)[0]
+        return coef, rhs, cb, picks
+
+    def explained_energy_fraction(
+        self,
+        roles: List[str],
+        names: List[str],
+        codebook: np.ndarray,
+        chosen: List[str],
+    ) -> float:
+        """Fraction of ``||psi||^2`` explained by the chosen branch values.
+
+        Least-squares amplitudes are refitted for the branches
+        ``R_role (*) cb[chosen[role]]`` in the Parseval frequency domain; the
+        returned value is ``clip(c^T a / ||psi||^2, 0, 1)``. A value near 1
+        means the chosen branches reconstruct the capsule almost exactly.
+        Raises ValueError for empty roles, duplicate roles, or a chosen name
+        missing from ``names``.
+        """
+        if not roles:
+            raise ValueError("roles must be nonempty")
+        if len(set(roles)) != len(roles):
+            raise ValueError("roles must not contain duplicates")
+        if len(chosen) != len(roles):
+            raise ValueError("chosen must align with roles")
+        coef, rhs, _cb, _picks = self._fit_chosen_branches(roles, names, codebook, chosen)
+        total_energy = float(np.sum(self.psi * self.psi))
+        if total_energy <= 1e-30:
+            return 0.0
         explained = float(np.dot(rhs, coef))
         return float(np.clip(explained / total_energy, 0.0, 1.0))
 
@@ -484,6 +508,7 @@ class HolographicThoughtCapsule:
         role: str,
         known_value: Optional[np.ndarray] = None,
         subspace_basis: Optional[np.ndarray] = None,
+        known_amplitude: Optional[float] = None,
     ) -> float:
         """
         Surgically erases a specific thought branch from the continuous superposition `psi`
@@ -491,7 +516,19 @@ class HolographicThoughtCapsule:
         - `subspace_basis` (`Q in R^{dim x m}`, e.g. from `BochnerUnitaryEncoder.tangent_cone_basis`):
           projects out `Q @ (Q^T @ unbound)` to excise an entire first-order semantic paraphrase neighborhood!
         - `known_value` (`v in R^{dim}`): projects out exact 1D direction `<unbound, v> * v`.
+        - `known_amplitude` (float, with `known_value`): subtracts
+          ``known_amplitude * bind(role, v / ||v||)`` instead of projecting.
+          Used when the amplitude was fitted jointly against the other
+          decoded branches (``redact_role_codebook``), so cross-talk does not
+          bias the coefficient.
         """
+        if known_amplitude is not None:
+            if (isinstance(known_amplitude, bool)
+                    or not isinstance(known_amplitude, (int, float))
+                    or not math.isfinite(float(known_amplitude))):
+                raise ValueError("known_amplitude must be a finite number")
+            if known_value is None or subspace_basis is not None:
+                raise ValueError("known_amplitude requires known_value and no subspace_basis")
         e_before = float(np.dot(self.psi, self.psi) + 1e-15)
         r_vec = deterministic_role_vector(role, self.dim, self.namespace_seed)
         unbound = unbind(r_vec, self.psi)
@@ -502,7 +539,8 @@ class HolographicThoughtCapsule:
         elif known_value is not None:
             kv = np.asarray(known_value, dtype=np.float64)
             kv = kv / (np.linalg.norm(kv) + 1e-15)
-            coeff = float(np.dot(unbound, kv))
+            coeff = (float(known_amplitude) if known_amplitude is not None
+                     else float(np.dot(unbound, kv)))
             component = coeff * bind(r_vec, kv)
         else:
             raise ValueError("Provide either `known_value` or `subspace_basis` to avoid subtracting identity R*R^dagger")
@@ -528,11 +566,15 @@ class HolographicThoughtCapsule:
         drop the role from the manifest.
 
         Uses ``decode_all_residual_checked`` over the manifest roles so the
-        concept choice benefits from cross-talk cancellation/refinement, then
-        calls ``surgical_redact`` with the chosen codebook vector.  Raises
-        ValueError if ``role`` is not in the manifest or the decoded concept's
-        |cosine| is below ``min_cosine`` (heuristic gate; refusing to guess
-        protects other branches from a blind subtraction).
+        concept choice benefits from cross-talk cancellation/refinement.  The
+        subtracted branch amplitude is then fitted jointly (least squares over
+        all decoded manifest branches) rather than raw-projected, because raw
+        ``unbind(role, psi) . value`` picks up cross-talk from the other K-1
+        branches; that bias overshoots single-branch subtractions and leaves a
+        growing residual after repeated redactions.
+        Raises ValueError if ``role`` is not in the manifest or the decoded
+        concept's |cosine| is below ``min_cosine`` (heuristic gate; refusing
+        to guess protects other branches from a blind subtraction).
         Returns {role, concept, cosine, removed_energy_fraction, remaining_roles}.
         """
         if role not in self.manifest_roles:
@@ -550,8 +592,19 @@ class HolographicThoughtCapsule:
             idx = list(names).index(concept)
         except ValueError as exc:
             raise ValueError("decoded concept missing from names") from exc
-        cb = np.asarray(codebook, dtype=np.float64)
-        removed = self.surgical_redact(role, known_value=cb[idx])
+        chosen = [checked[r]["concept"] for r in roles]
+        if any(c is None for c in chosen):
+            raise ValueError("decoded concept missing from names")
+        coef, _rhs, cb, picks = self._fit_chosen_branches(roles, names, codebook, chosen)
+        pos = roles.index(role)
+        row = cb[int(picks[pos])]
+        row_norm = float(np.linalg.norm(row))
+        # surgical_redact's known_amplitude is in units of the normalized
+        # known_value direction; coef is in the raw codebook-row basis.
+        removed = self.surgical_redact(
+            role, known_value=row,
+            known_amplitude=float(coef[pos] * row_norm),
+        )
         return {
             "role": role,
             "concept": concept,

@@ -120,7 +120,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 122 mathematical & MCP JSON-RPC unit tests
+# Run all 124 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -616,6 +616,17 @@ mode (`candidate_concepts`, optional `refine_passes`/`min_cosine`);
 `holo_surgical_redact` keeps its known `specific_concept` requirement. It
 requires an authoritative codebook and is neither intent detection nor a
 safety guarantee.
+
+Redaction now subtracts the branch with its **jointly least-squares-fitted
+amplitude** (`surgical_redact(..., known_amplitude=...)`), not the raw
+`unbind(role, psi) . v` projection that picks up cross-talk from the other
+K-1 branches. Sequential-cleanup study (d=1024, M=256, refine_passes=8,
+2 fixed-seed trials/cell): at K=96/112 legacy projection completed 36.5/96
+and 32.0/112 steps then refused with mean residual 0.605/0.692, while joint
+least squares removed all K roles with residual ~1e-18 and 20/20 random-noise
+capsules still refused. Full table and limits:
+[`codebook redaction cleanup`](docs/codebook_redaction_cleanup.md);
+raw rows: `benchmarks/codebook_redaction_cleanup_results.jsonl`.
 
 ## Decoder capacity frontier: greedy -> block-coordinate refinement -> multi-start (2026-12-30)
 

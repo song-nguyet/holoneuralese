@@ -55,6 +55,64 @@ class TestRedactRoleCodebook(unittest.TestCase):
         # manifest role cannot be missing after failure (psi untouched)
         self.assertIn(roles[0], cap.manifest_roles)
 
+    def test_joint_fit_redaction_cleans_all_branches(self):
+        d, m, k = 512, 64, 24
+        names = [f"jc{i}" for i in range(m)]
+        _, cb = sample_unitary_codebook(names, d, 7)
+        roles = [f"jr{j}" for j in range(k)]
+        ids = np.random.default_rng(42).choice(m, k, replace=False)
+
+        def build():
+            cap = HolographicThoughtCapsule(dim=d, namespace_seed=7)
+            for j in range(k):
+                cap.write_branch(roles[j], cb[ids[j]])
+            return cap
+
+        cap = build()
+        e0 = float(cap.psi @ cap.psi)
+        while cap.manifest_roles:
+            target = cap.manifest_roles[0]
+            info = cap.redact_role_codebook(target, names, cb, refine_passes=8)
+            self.assertEqual(info["concept"], names[ids[roles.index(target)]])
+        self.assertEqual(cap.manifest_roles, [])
+        joint_residual = float(cap.psi @ cap.psi) / e0
+        self.assertLess(joint_residual, 1e-10)
+
+        # Legacy raw-projection loop on the same capsule leaves measurable
+        # cross-talk residual (regression contrast for the fitted amplitude).
+        legacy = build()
+        while legacy.manifest_roles:
+            target = legacy.manifest_roles[0]
+            checked = legacy.decode_all_residual_checked(
+                list(legacy.manifest_roles), names, cb, refine_passes=8
+            )
+            idx = names.index(checked[target]["concept"])
+            legacy.surgical_redact(target, known_value=cb[idx])
+        legacy_residual = float(legacy.psi @ legacy.psi) / e0
+        self.assertGreater(legacy_residual, 1e-3)
+
+    def test_surgical_redact_known_amplitude(self):
+        d = 64
+        names = [f"sa{i}" for i in range(8)]
+        _, cb = sample_unitary_codebook(names, d, 7)
+        cap = HolographicThoughtCapsule(dim=d, namespace_seed=7)
+        cap.write_branch("keep", cb[1])
+        cap.write_branch("drop", cb[0])
+        cap.surgical_redact("drop", known_value=cb[0], known_amplitude=1.0)
+        self.assertEqual(cap.manifest_roles, ["keep"])
+        self.assertLess(np.linalg.norm(cap.read_branch("keep") - cb[1]), 1e-12)
+        with self.assertRaises(ValueError):
+            cap.surgical_redact("keep", known_value=cb[1], known_amplitude=True)
+        with self.assertRaises(ValueError):
+            cap.surgical_redact("keep", known_value=cb[1], known_amplitude=float("nan"))
+        with self.assertRaises(ValueError):
+            cap.surgical_redact("keep", known_amplitude=1.0)
+        with self.assertRaises(ValueError):
+            cap.surgical_redact(
+                "keep", known_value=cb[1], known_amplitude=1.0,
+                subspace_basis=np.eye(d, 1),
+            )
+
     def test_mcp_codebook_redaction(self):
         def call(name, args, req_id=1):
             return handle_jsonrpc_request({
