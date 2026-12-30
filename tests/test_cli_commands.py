@@ -149,6 +149,17 @@ class TestCliCommands(unittest.TestCase):
         self.assertEqual(back["format"], "uri")
         with open(uri_path, encoding="ascii") as fh:
             self.assertTrue(fh.read().startswith("ntp1://"))
+        g3_path = os.path.join(self.tmp, f"cli_conv_{tag}_g3.ntp")
+        self.files.append(g3_path)
+        g3 = self._run([
+            "convert", "--uri", src["uri"], "--out", g3_path,
+            "--out-format", "binary", "--bits", "g3",
+        ])
+        self.assertEqual(g3["quantization"], "g3")
+        with open(g3_path, "rb") as fh:
+            g3_cap, g3_meta = decode_ntp_bytes(fh.read())
+        self.assertEqual(g3_meta["q"], "g3")
+        self.assertEqual(g3_cap.dim, 128)
 
     def test_memory_cli_export_import_recall(self):
         tag = f"{os.getpid()}_{id(self)}"

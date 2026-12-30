@@ -120,7 +120,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 138 mathematical & MCP JSON-RPC unit tests
+# Run all 140 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -1006,6 +1006,22 @@ boundary (K=128) i4/g4 trail f16 (0.781/0.807 vs 0.897) with large per-trial
 variance (4-6 trials/cell); g4 helps on average but does not eliminate the
 boundary degradation. Results: `benchmarks/gauss4_quantization_results.jsonl`;
 pinned by `tests/test_capsule_quantized.py`.
+
+### Gaussian 3-bit `g3` wire option (2026-12-30)
+
+`encode_ntp_uri/-bytes(..., bits="g3")`, CLI `--bits g3`, and MCP
+`holo_compose_capsule` support an 8-level Lloyd-Max Gaussian quantizer packed
+3 indices per 24 bits (0.375 byte/coord, `meta["q"]="g3"`, `meta["sc"]=std`).
+At `d=1024` the vector payload is 384 B vs 512 B for `i4`/`g4` (128 B less
+raw frame; URI `ntp1://` is ~4-14% smaller than i4/g4 depending on metadata).
+Paired synthetic study (`benchmarks/gauss3_quantization.py`, d=1024, M=256):
+at K=112 (ratio 0.875) g3 cosine 0.9828 / MSE 2.14e-3 (i4 0.9898 / 1.29e-3,
+g4 0.9952 / 6.05e-4), greedy Top-1 drops to 0.683 (i4 0.871, g4 0.897) while
+refine8 is 1.000 for all formats; at K=128 refine8 is 0.704 (g4 0.744,
+i4 0.626, f16 0.910) with high per-trial variance. g3 is a bandwidth-first
+option requiring refinement; it is not a free precision gain. Full tables and
+limits: [`g3 quantization`](docs/gauss3_quantization.md); raw rows:
+`benchmarks/gauss3_quantization_results.jsonl`.
 
 ## Independent-codebook precision frontier (2026-12-30)
 

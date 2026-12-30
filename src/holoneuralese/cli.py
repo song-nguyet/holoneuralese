@@ -156,8 +156,8 @@ def compose_command(branches, dim=1024, bits=None, out=None, out_format="uri"):
             raise ValueError(f"unsupported out_format {out_format!r}")
     if bits is None:
         quantization = "f16"
-    elif bits == "g4":
-        quantization = "g4"
+    elif bits in ("g4", "g3"):
+        quantization = bits
     else:
         quantization = f"i{bits}"
     return {
@@ -275,8 +275,8 @@ def convert_command(capsule, out=None, out_format="uri", bits=None):
         raise ValueError(f"unsupported out_format {out_format!r}")
     if bits is None:
         quantization = "f16"
-    elif bits == "g4":
-        quantization = "g4"
+    elif bits in ("g4", "g3"):
+        quantization = bits
     else:
         quantization = f"i{bits}"
     return {"path": out, "format": out_format, "quantization": quantization, "bytes": size}
@@ -308,7 +308,7 @@ def main(argv=None):
     p_comp.add_argument("--branch", action="append", default=[],
                         help="role=concept (repeatable)")
     p_comp.add_argument("--dim", type=int, default=1024)
-    p_comp.add_argument("--bits", type=str, choices=("4", "8", "g4"), default=None)
+    p_comp.add_argument("--bits", type=str, choices=("4", "8", "g4", "g3"), default=None)
     p_comp.add_argument("--out", type=str, default=None, help="Write URI or binary to this path")
     p_comp.add_argument("--out-format", choices=("uri", "binary"), default="uri")
 
@@ -352,7 +352,7 @@ def main(argv=None):
     p_cv.add_argument("--file", type=str, default=None)
     p_cv.add_argument("--out", type=str, required=True)
     p_cv.add_argument("--out-format", choices=("uri", "binary", "binary-zlib"), default="uri")
-    p_cv.add_argument("--bits", type=str, choices=("4", "8", "g4"), default=None)
+    p_cv.add_argument("--bits", type=str, choices=("4", "8", "g4", "g3"), default=None)
 
     args = parser.parse_args(argv)
     try:
@@ -408,7 +408,7 @@ def main(argv=None):
             print(json.dumps(result, indent=2))
         elif args.cmd == "convert":
             cap, _ = _load_capsule_input(args.uri, args.file)
-            bits = args.bits if args.bits in (None, "g4") else int(args.bits)
+            bits = args.bits if args.bits in (None, "g4", "g3") else int(args.bits)
             result = convert_command(
                 cap, out=args.out, out_format=args.out_format, bits=bits,
             )
