@@ -252,6 +252,36 @@ def memory_recall_command(db_path=None, query=None, role=None, candidate_concept
     return {"query": query, "matches": matches}
 
 
+def convert_command(capsule, out=None, out_format="uri", bits=None):
+    """Re-encode a capsule as URI / raw binary / zlib binary, optionally re-quantized."""
+    if not isinstance(out, str) or not out:
+        raise ValueError("--out path is required")
+    if out_format == "uri":
+        payload = encode_ntp_uri(capsule, quantize_fp16=True, bits=bits)
+        with open(out, "w", encoding="ascii") as fh:
+            fh.write(payload)
+        size = len(payload)
+    elif out_format == "binary":
+        payload = encode_ntp_bytes(capsule, quantize_fp16=True, bits=bits)
+        with open(out, "wb") as fh:
+            fh.write(payload)
+        size = len(payload)
+    elif out_format == "binary-zlib":
+        payload = encode_ntp_bytes(capsule, quantize_fp16=True, bits=bits, compress=True)
+        with open(out, "wb") as fh:
+            fh.write(payload)
+        size = len(payload)
+    else:
+        raise ValueError(f"unsupported out_format {out_format!r}")
+    if bits is None:
+        quantization = "f16"
+    elif bits == "g4":
+        quantization = "g4"
+    else:
+        quantization = f"i{bits}"
+    return {"path": out, "format": out_format, "quantization": quantization, "bytes": size}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="HoloNeuralese CLI & MCP Server")
     sub = parser.add_subparsers(dest="cmd")
@@ -301,6 +331,13 @@ def main(argv=None):
     p_mrec.add_argument("--refine-passes", type=int, default=None)
     p_mrec.add_argument("--session-id", type=str, default=None)
 
+    p_cv = sub.add_parser("convert", help="Convert capsule URI/binary formats and optionally re-quantize")
+    p_cv.add_argument("--uri", type=str, default=None)
+    p_cv.add_argument("--file", type=str, default=None)
+    p_cv.add_argument("--out", type=str, required=True)
+    p_cv.add_argument("--out-format", choices=("uri", "binary", "binary-zlib"), default="uri")
+    p_cv.add_argument("--bits", type=str, choices=("4", "8", "g4"), default=None)
+
     args = parser.parse_args(argv)
     try:
         if args.cmd == "mcp":
@@ -348,6 +385,13 @@ def main(argv=None):
                 db_path=args.db, query=args.query, role=args.role,
                 candidate_concepts=args.concept, top_k=args.top_k,
                 refine_passes=args.refine_passes, session_id=args.session_id,
+            )
+            print(json.dumps(result, indent=2))
+        elif args.cmd == "convert":
+            cap, _ = _load_capsule_input(args.uri, args.file)
+            bits = args.bits if args.bits in (None, "g4") else int(args.bits)
+            result = convert_command(
+                cap, out=args.out, out_format=args.out_format, bits=bits,
             )
             print(json.dumps(result, indent=2))
         else:

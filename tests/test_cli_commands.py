@@ -120,6 +120,36 @@ class TestCliCommands(unittest.TestCase):
         insp2 = self._run(["inspect", res["uri"]])
         self.assertEqual(insp2["metadata"]["r"], ["only"])
 
+    def test_convert_command(self):
+        tag = f"{os.getpid()}_{id(self)}"
+        bin_path = os.path.join(self.tmp, f"cli_conv_{tag}.ntp")
+        uri_path = os.path.join(self.tmp, f"cli_conv_{tag}.uri")
+        self.files += [bin_path, uri_path]
+        src = self._run([
+            "compose", "--branch", "a=alpha", "--branch", "b=beta", "--dim", "128",
+        ])
+        conv = self._run([
+            "convert", "--uri", src["uri"], "--out", bin_path,
+            "--out-format", "binary-zlib", "--bits", "g4",
+        ])
+        self.assertEqual(conv["quantization"], "g4")
+        self.assertEqual(conv["format"], "binary-zlib")
+        with open(bin_path, "rb") as fh:
+            self.assertEqual(len(fh.read()), conv["bytes"])
+        dec = self._run([
+            "decode-all", "--file", bin_path, "--concepts", "alpha,beta,gamma",
+        ])
+        self.assertEqual(dec["decoded"]["a"]["concept"], "alpha")
+        self.assertEqual(dec["decoded"]["b"]["concept"], "beta")
+        back = self._run([
+            "convert", "--file", bin_path, "--out", uri_path,
+            "--out-format", "uri", "--bits", "8",
+        ])
+        self.assertEqual(back["quantization"], "i8")
+        self.assertEqual(back["format"], "uri")
+        with open(uri_path, encoding="ascii") as fh:
+            self.assertTrue(fh.read().startswith("ntp1://"))
+
     def test_memory_cli_export_import_recall(self):
         tag = f"{os.getpid()}_{id(self)}"
         db1 = os.path.join(self.tmp, f"cli_mem1_{tag}.sqlite")

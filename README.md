@@ -111,13 +111,14 @@ holoneuralese decode-all --uri "ntp1://..." --concepts ship_ft,timeout_bug,other
 holoneuralese compose --branch a=alpha --branch b=beta --dim 128 --bits 4 --out cap.ntp --out-format binary
 holoneuralese decode-all --file cap.ntp --concepts alpha,beta --winsorize 4.0
 holoneuralese inspect --file cap.ntp
+holoneuralese convert --uri "ntp1://..." --out cap.ntp --out-format binary-zlib --bits g4
 
 # Episodic memory CLI (export/import JSONL, filtered recall)
 holoneuralese memory-export --db mem.sqlite --out episodes.jsonl
 holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 
-# Run all 114 mathematical & MCP JSON-RPC unit tests
+# Run all 116 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
