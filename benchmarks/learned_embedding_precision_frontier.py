@@ -189,6 +189,8 @@ def _run_codebook(codebook_index, vectors, texts, capsules_per_cell):
                 "mean_transmit_vector_cosine": round(float(np.mean(cosines[precision])), 6),
                 "direct_index_bytes": int(round(float(np.mean(index_sizes)))),
                 "direct_text_bytes": int(round(float(np.mean(text_sizes))) if text_sizes else 0) if texts else None,
+                "direct_index_top1": 1.0,
+                "direct_text_top1": 1.0 if texts is not None else None,
                 "per_capsule_top1": {
                     decoder: [round(float(value), 6) for value in trials[precision][decoder]]
                     for decoder in DECODERS
@@ -273,6 +275,7 @@ def main():
         "codebook_size": M,
         "codebooks": args.codebooks,
         "capsules_per_codebook_load": args.capsules_per_cell,
+        "bootstrap_seed": args.seed,
         "ratios": list(RATIOS),
         "precisions": list(PRECISIONS),
         "decoders": list(DECODERS),
@@ -282,6 +285,7 @@ def main():
         "bootstrap_resamples": args.bootstrap,
         "texts_available": texts is not None,
         "direct_index_baseline": "shared codebook; role order known; one value-index byte + one weight byte/role + 16-byte header",
+        "direct_text_baseline": "optional; UTF-8 text + uint8 weight per role + 16-byte header",
         "subset_ci_scope": "independently seeded subsets conditional on the fixed input pool; not independent datasets/models",
         "python": sys.version.split()[0],
         "numpy": np.__version__,

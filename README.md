@@ -955,15 +955,16 @@ the frozen decision rule is in
 
 ## Learned-embedding precision probe (2026-12-30)
 
-`benchmarks/export_minilm_stsb_test_embeddings.py` now exports 2,552 × 384
-real sentence vectors from a pinned MiniLM ONNX checkpoint and the pinned
-STS-B test split, using the Android ONNX Runtime AAR and the C++ runner at
-`benchmarks/android_minilm_onnx_runner.cpp`. The benchmark uses no STS-B score
-labels. Its analysis-locked K=48 g4−i4 contrast is specified in
-[`docs/learned_embedding_stsb_preregistration.md`](docs/learned_embedding_stsb_preregistration.md).
-The generic f16/i4/g4 and direct index/UTF-8 byte harness is
-`benchmarks/learned_embedding_precision_frontier.py`; data and limitations are
-in [`docs/learned_embedding_precision_frontier_protocol.md`](docs/learned_embedding_precision_frontier_protocol.md).
+`benchmarks/export_minilm_stsb_test_embeddings.py` exported 2,552 × 384
+sentence vectors from a pinned MiniLM ONNX checkpoint and the pinned STS-B
+test split via the Android ONNX Runtime AAR/C++ runner. The benchmark used no
+STS-B score labels. At its analysis-locked K=48 boundary, g4−i4 refine8 Top-1
+was +1.80 pp [95% CI −2.32,+5.99], inconclusive and below the +2 pp materiality
+threshold; the +6.86 pp synthetic boundary effect did not transfer to this
+pool. A shared-codebook ID baseline uses 112 bytes at K=48 versus a 538-byte
+g4 frame and is exact by construction. Full table, UTF-8 baseline, checksums
+and limits: [`learned embedding report`](docs/learned_embedding_precision_frontier_stsb.md);
+raw aggregates: `benchmarks/learned_embedding_precision_frontier_stsb_results.jsonl`.
 
 ## Space-link receiver: MAD winsorization + joint residual decode (2026-12-30)
 

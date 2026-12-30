@@ -2,7 +2,7 @@
 
 **Android-native export and evaluation harness; protocol pinned for MiniLM + STS-B test.**
 
-## Why it is not a result yet / Vì sao chưa có kết quả
+## Export method / Phương pháp export
 
 Python ML wheels are not installed in this Termux environment. The model was
 therefore exported locally through the pinned ONNX Runtime Android ARM64 AAR
@@ -72,7 +72,8 @@ unequal payload sizes an equal-bit-budget comparison.
 
 The pinned exporter produced a local 2,552 × 384 NPZ from 1,379 STS-B test
 pairs; benchmark labels were not used to construct the vectors. The NPZ stays
-in temporary storage and is not committed. The learned-codebook precision
-sweep is now running; its result and limitations will be recorded in the
-linked report. This single model/split remains a bounded evaluation, not
-external replication.
+in temporary storage and is not committed. The 50-subset × 4-capsule sweep is
+complete; the analysis and raw aggregate artifact are in
+[`learned_embedding_precision_frontier_stsb.md`](learned_embedding_precision_frontier_stsb.md)
+and `benchmarks/learned_embedding_precision_frontier_stsb_results.jsonl`.
+This single model/split remains a bounded evaluation, not external replication.

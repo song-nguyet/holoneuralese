@@ -152,20 +152,26 @@ and should not be mistaken for independent replication.
 
 ### P2 — External scientific validation
 
-- Pre-register one capacity study on real sentence embeddings with held-out
-  codebooks, multiple model pairs, languages, and equal-byte text baselines.
+- A first analysis-locked learned-embedding probe is complete on one pinned
+  MiniLM checkpoint and the STS-B test split; at its boundary the g4−i4
+  refine8 estimate was +1.80 pp [95% CI −2.32,+5.99], while a shared-codebook
+  direct-ID baseline used fewer bytes and was exact by construction
+  ([report](learned_embedding_precision_frontier_stsb.md)). Expand to multiple
+  model pairs/languages and stronger matched-rate baselines before making a
+  broad application claim.
 - Invite an outside group to run the scripts without author-provided caches;
   record environment, exact artifact hashes and deviations.
 - Test the receiver winsorizer on real channel traces and diverse synthetic
   tails. Compare raw, MAD clipping, robust regression and standard FEC under
   matched bandwidth/latency budgets. Report clean-signal distortion as well
   as recovery.
-- A codebook-clustered precision study now includes an analysis-locked
+- A synthetic codebook-clustered precision study now includes an analysis-locked
   50-seed × 4-capsule follow-up. At K=128 its paired g4−i4 refine8 gain was
   +6.86 pp [95% CI +3.09,+10.64] in the synthetic unitary-codebook protocol
-  ([report](independent_codebook_precision_frontier_50x4.md)). The learned-
-  embedding harness is ready, but no vectors/model runtime were available, so
-  learned-codebook evidence and external reproduction remain open.
+  ([report](independent_codebook_precision_frontier_50x4.md)). A subsequent
+  learned-embedding probe did not reproduce that gain at its registered K=48
+  boundary; the estimate was +1.80 pp with CI crossing zero. Both findings
+  remain owner-run and bounded to their stated codebooks and protocols.
 
 ### P3 — Product/API correctness
 
