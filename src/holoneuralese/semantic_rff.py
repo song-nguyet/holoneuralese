@@ -145,11 +145,10 @@ class BochnerUnitaryEncoder:
 
     def tangent_cone_basis(self, text: str, custom_embedding: Optional[np.ndarray] = None) -> np.ndarray:
         """
-        Computes the orthonormal Riemannian tangent-bundle basis `Q in R^{dim x (d_emb + 1)}`
-        at `phi(e)` via analytical Jacobian `d phi(e) / d e = IRFFT(i * exp(i Omega e) * Omega)`.
-        Projecting out `Q Q^T` removes the encoded vector and selected local
-        Jacobian directions. It does not identify or guarantee removal of
-        natural-language paraphrases.
+        Return an orthonormal basis for the encoded vector and the range of
+        the Jacobian with respect to the unnormalized input embedding. The
+        number of columns depends on numerical rank. Removing this subspace
+        does not guarantee removal of natural-language paraphrases.
         """
         emb = custom_embedding if custom_embedding is not None else lightweight_text_embedding(text, self.d_emb)
         raw = np.asarray(emb, dtype=np.float64).ravel()
@@ -169,13 +168,11 @@ class BochnerUnitaryEncoder:
         d1_spec = np.zeros((self.dim // 2 + 1, self.d_emb), dtype=np.complex128)
         d1_spec[1:-1, :] = (1j * exp_ip)[:, None] * phase_jacobian
         j1 = np.fft.irfft(d1_spec, n=self.dim, axis=0)
-        # Retain the historical raw phase directions as a conservative cone: the
-        # normalized Jacobian is mathematically correct, while the raw columns
-        # improve paraphrase suppression under finite-difference embeddings.
+        # Keep the normalized Jacobian as the mathematical tangent block and
+        # include raw phase directions for conservative finite-difference coverage.
         raw_spec = np.zeros_like(d1_spec)
         raw_spec[1:-1, :] = (1j * exp_ip)[:, None] * self.omega
         raw_jacobian = np.fft.irfft(raw_spec, n=self.dim, axis=0)
-
         q_basis, _ = np.linalg.qr(np.column_stack([v0, j1, raw_jacobian]))
         return q_basis
 
