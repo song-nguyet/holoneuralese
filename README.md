@@ -910,6 +910,26 @@ variance (4-6 trials/cell); g4 helps on average but does not eliminate the
 boundary degradation. Results: `benchmarks/gauss4_quantization_results.jsonl`;
 pinned by `tests/test_capsule_quantized.py`.
 
+## Independent-codebook precision frontier (2026-12-30)
+
+The follow-up `benchmarks/independent_codebook_precision_frontier.py` holds
+the role namespace and capsule branch/weight draws fixed while varying 12
+independently seeded unitary codebooks. It compares f16, i4 and g4 over K=112,
+128, 144 and 160 (d=1024, M=256), using paired source capsules and
+codebook-cluster bootstrap intervals. For refine8, Top-1 was 1.000 for all
+precisions at K=112; at K=128 it was 0.863/0.786/0.815 (f16/i4/g4), at K=144
+0.377/0.349/0.348, and at K=160 0.263/0.246/0.267. The paired g4−i4
+difference was +2.93 pp at K=128 with a wide CI [−5.99,+12.99], −0.06 pp at
+K=144 [−2.72,+2.55], and +2.11 pp at K=160 [+0.23,+3.75]; the last is an
+exploratory uncorrected result from only 12 codebooks. g4's mean whole-vector
+cosine was about 0.995 versus i4's 0.990 at essentially equal wire size, but
+this fidelity gain did not produce a robust retrieval gain across loads.
+Intervals are conditional on two shared capsule draws per load; this is not
+external replication or evidence on learned embeddings. Protocol, full
+single/greedy/refine results and limits: [independent-codebook precision
+frontier](docs/independent_codebook_precision_frontier.md); raw rows:
+`benchmarks/independent_codebook_precision_frontier_results.jsonl`.
+
 ## Space-link receiver: MAD winsorization + joint residual decode (2026-12-30)
 
 `decode_capsule_robust(capsule, names, codebook, roles=None, sigma_limit=4.0)`

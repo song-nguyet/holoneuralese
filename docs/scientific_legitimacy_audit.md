@@ -160,9 +160,12 @@ and should not be mistaken for independent replication.
   tails. Compare raw, MAD clipping, robust regression and standard FEC under
   matched bandwidth/latency budgets. Report clean-signal distortion as well
   as recovery.
-- Add uncertainty across independently generated codebooks, not only repeated
-  branch draws from a fixed codebook; use bootstrap or binomial intervals with
-  clearly defined sampling units.
+- A first codebook-clustered precision frontier now uses 12 independently
+  seeded synthetic codebooks, paired f16/i4/g4 round-trips, fixed role vectors
+  and capsule draws, and bootstrap intervals over codebooks
+  ([protocol/results](independent_codebook_precision_frontier.md)). Expand it
+  to at least 50 seeds and more capsule draws, and repeat on learned embedding
+  codebooks; this owner-run result is not external replication.
 
 ### P3 — Product/API correctness
 

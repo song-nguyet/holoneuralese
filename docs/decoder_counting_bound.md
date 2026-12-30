@@ -100,6 +100,14 @@ M=4096/K=85 cell is 0.824 with per-trial values 0.412-1.000 (one trial
 than a sharp guarantee. Greedy degrades to 0.51-0.72 near the boundary while
 refine8 stays at 0.82-1.00.
 
+The precision follow-up uses 12 independently seeded M=256 codebooks, fixes
+the role namespace, and reuses the same two capsule assignment/weight draws
+across codebooks. It adds codebook-cluster bootstrap intervals and a paired
+f16/i4/g4 comparison; the full protocol and results are in
+[`independent_codebook_precision_frontier.md`](independent_codebook_precision_frontier.md).
+The intervals therefore cover codebook variation conditional on those fixed
+draws, not general capsule-sampling uncertainty.
+
 ## Reading the result honestly
 
 1. **Below the bound** (ratio ≤ 0.875, all six cells below the bound here),
