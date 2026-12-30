@@ -120,7 +120,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 136 mathematical & MCP JSON-RPC unit tests
+# Run all 138 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -1081,6 +1081,23 @@ SNR is far below 1. Un-denoised joint decode also degrades under bursts
 (0.392 at K=48) — the denoiser is essential for outliers. Both are synthetic
 controlled channels, not RF/spacecraft data. Results:
 `benchmarks/space_joint_receiver_results.jsonl`.
+
+**Energy-gated low-SNR fallback (2026-12-30).**
+`decode_capsule_robust(..., energy_fallback_margin=m)` optionally compares the
+joint decode's `explained_energy_fraction` with
+`min(1, K*log2(max(2,M))/dim + m)` and falls back to independent single-role
+decoding on the same winsorized vector when below; default `None` preserves
+the old behavior. In a calibration/validation synthetic study
+(`d=1024`, M=128/256, K=16/48, AWGN -10..+4 dB plus clean/impulse/burst/fade,
+15 trials/cell; calibration selected m=0.15), held-out validation AWGN mean
+Top-1 rose from **0.6150** (joint refine8) / **0.6283** (single) to **0.6481**
+and overall from 0.7550/0.7515 to **0.7760**, while non-AWGN controls stayed
+1.0000 with 0 fallback. Margins 0.10-0.12 were marginally better on held-out
+validation and avoided false fallback at M=256/K=48 AWGN 0 dB; the gate only
+restores the single-role baseline at low SNR and is not FEC or a universal
+receiver guarantee. Full tables/limits:
+[`adaptive energy receiver`](docs/adaptive_energy_receiver.md); raw rows:
+`benchmarks/adaptive_energy_receiver_results.jsonl`.
 
 ## Binary NTP1 wire API (2026-12-30)
 

@@ -124,6 +124,20 @@ Winsorization does nothing for AWGN; joint decoding is **worse** than
 single-role at -10 dB (0.079 vs 0.142) and degrades under bursts without the
 denoiser (0.392 at K=48). Synthetic controlled channels only.
 
+**Energy-gated low-SNR fallback.** `decode_capsule_robust(...,
+energy_fallback_margin=m)` optionally falls back to independent single-role
+decoding when the joint solution's `explained_energy_fraction` is below
+`min(1, K*log2(max(2,M))/dim + m)`. In
+`benchmarks/adaptive_energy_receiver.py` -> `adaptive_energy_receiver_results.jsonl`
+(calibration M=128/K=16,48; held-out validation M=128,256/K=16,48; AWGN
+-10..+4 dB plus clean/impulse/burst/fade; 15 trials/cell), calibration
+selected m=0.15; validation AWGN mean Top-1 went from 0.6150 joint / 0.6283
+single to 0.6481 adaptive and overall from 0.7550 / 0.7515 to 0.7760, with
+non-AWGN controls 1.0000 and zero fallback. Margins 0.10-0.12 were slightly
+better on held-out validation and avoided false fallback at M=256/K=48 AWGN
+0 dB. This is a heuristic selection rule (restores single-role baseline, not
+FEC); details and limits: `docs/adaptive_energy_receiver.md`.
+
 ### 2.6 Global explained-energy confidence
 
 `benchmarks/global_energy_confidence.py` -> `global_energy_confidence_results.jsonl`
@@ -232,6 +246,7 @@ PYTHONPATH=src python benchmarks/counting_bound_codebook_scaling.py
 PYTHONPATH=src python benchmarks/weight_skew_robustness.py
 PYTHONPATH=src python benchmarks/text_codebook_capacity.py
 PYTHONPATH=src python benchmarks/space_joint_receiver.py
+PYTHONPATH=src python benchmarks/adaptive_energy_receiver.py
 PYTHONPATH=src python benchmarks/global_energy_confidence.py
 PYTHONPATH=src python benchmarks/quantized_capsule.py
 PYTHONPATH=src python benchmarks/capsule_binary_wire.py
