@@ -29,7 +29,7 @@
 > **Reproducible experiments:** [HoloNeuralese Science Lab](https://github.com/song-nguyet/holoneuralese-science) — capacity, quantization, role-algebra ablations, adversarial probes, scripts and raw results.
 > **Scientific legitimacy audit (EN/VI):** [claims, evidence, limitations, and repair plan](docs/scientific_legitimacy_audit.md).
 > **Decoder v2 synthesis (EN/VI):** [joint decoding, counting-bound, weight-skew, channel and confidence studies](docs/decoder_v2_report.md).
-> **Evidence scope:** 0 independent external reproductions recorded. Results include algebraic tests, owner-run synthetic benchmarks, a bounded MiniLM→BGE sentence-embedding study, and two learned-codebook precision probes on one pinned MiniLM model. They do not demonstrate general latent-state communication between arbitrary LLMs or a safety guarantee. See the [bilingual scientific audit](docs/scientific_legitimacy_audit.md) and [raw experiments](https://github.com/song-nguyet/holoneuralese-science).
+> **Evidence scope:** 0 independent external reproductions recorded. Results include algebraic tests, owner-run synthetic benchmarks, a bounded MiniLM→BGE sentence-embedding study, and three learned-codebook precision probes across two pinned encoders. They do not demonstrate general latent-state communication between arbitrary LLMs or a safety guarantee. See the [bilingual scientific audit](docs/scientific_legitimacy_audit.md) and [raw experiments](https://github.com/song-nguyet/holoneuralese-science).
 
 ---
 
@@ -984,6 +984,15 @@ The direct-ID baseline remains 112 bytes versus 537.5 bytes for g4. Full
 results, checksums and limits:
 [`AG News follow-up`](docs/learned_embedding_precision_frontier_agnews.md);
 raw rows: `benchmarks/learned_embedding_precision_frontier_agnews_results.jsonl`.
+
+A preregistered second-encoder follow-up applied BGE-small's normalized CLS
+pooling to the same AG News text pool. At K=48, g4−i4 refine8 Top-1 was
++2.22 pp [95% CI −0.55,+5.08], also inconclusive; it does not establish a
+model-dependent quantization effect. BGE's secondary K=42 contrast is
+positive, while K=54 is slightly negative, so load-specific results remain
+descriptive. Full bilingual analysis, hashes and scope:
+[`BGE-small follow-up`](docs/learned_embedding_precision_frontier_bge_agnews.md);
+raw rows: `benchmarks/learned_embedding_precision_frontier_bge_agnews_results.jsonl`.
 
 ## Space-link receiver: MAD winsorization + joint residual decode (2026-12-30)
 

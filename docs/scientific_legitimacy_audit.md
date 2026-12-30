@@ -164,6 +164,11 @@ and should not be mistaken for independent replication.
   and the lower bound misses the +2 pp materiality rule
   ([report](learned_embedding_precision_frontier_agnews.md)). The two datasets
   provide domain variation, not model-family generality or outside replication.
+- A preregistered BGE-small run used the same AG News text pool and normalized
+  CLS embeddings; its K=48 estimate was +2.22 pp [95% CI −0.55,+5.08], also
+  inconclusive ([report](learned_embedding_precision_frontier_bge_agnews.md)).
+  The same-pool MiniLM and BGE intervals overlap, so these runs do not
+  establish a model-dependent precision effect.
 - Invite an outside group to run the scripts without author-provided caches;
   record environment, exact artifact hashes and deviations.
 - Test the receiver winsorizer on real channel traces and diverse synthetic
@@ -174,10 +179,11 @@ and should not be mistaken for independent replication.
   50-seed × 4-capsule follow-up. At K=128 its paired g4−i4 refine8 gain was
   +6.86 pp [95% CI +3.09,+10.64] in the synthetic unitary-codebook protocol
   ([report](independent_codebook_precision_frontier_50x4.md)). Subsequent
-  learned-embedding probes on STS-B and AG News returned K=48 point estimates
-  of +1.80 and +4.09 pp, respectively; both CIs cross zero. The synthetic gain
-  therefore remains unconfirmed on these two learned pools. All findings stay
-  owner-run and bounded to their stated codebooks and protocols.
+  learned-embedding probes across STS-B/AG News and MiniLM/BGE returned K=48
+  point estimates of +1.80, +4.09, and +2.22 pp; all three CIs cross zero.
+  The synthetic gain therefore remains unconfirmed on these learned pools.
+  All findings stay owner-run and bounded to their stated codebooks and
+  protocols.
 
 ### P3 — Product/API correctness
 

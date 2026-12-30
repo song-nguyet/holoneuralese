@@ -74,14 +74,19 @@ unequal payload sizes an equal-bit-budget comparison.
 ## Current status / Trạng thái
 
 The pinned exporter produced a local 2,552 × 384 NPZ from the STS-B test split
-and a separate 7,600 × 384 NPZ from AG News test. Neither dataset's labels
-were used to construct the benchmark codebooks. Both NPZ files stay in
-temporary storage and are not committed. The 50-subset × 4-capsule sweeps are
-complete; the STS-B analysis and raw aggregate artifact are in
+and a separate 7,600 × 384 NPZ from AG News test. The BGE-small follow-up
+produced another local 7,600 × 384 NPZ from the same AG News text pool, using
+CLS pooling and L2 normalization. Neither dataset's labels were used to
+construct the benchmark codebooks. All NPZ files stay in temporary storage
+and are not committed. The 50-subset × 4-capsule sweeps are complete; the STS-B
+analysis and raw aggregate artifact are in
 [`learned_embedding_precision_frontier_stsb.md`](learned_embedding_precision_frontier_stsb.md)
 and `benchmarks/learned_embedding_precision_frontier_stsb_results.jsonl`;
 the AG News follow-up is in
 [`learned_embedding_precision_frontier_agnews.md`](learned_embedding_precision_frontier_agnews.md)
 and `benchmarks/learned_embedding_precision_frontier_agnews_results.jsonl`.
-These are two bounded datasets on one model, not model-family coverage or
-external replication.
+The BGE-small same-pool model follow-up is in
+[`learned_embedding_precision_frontier_bge_agnews.md`](learned_embedding_precision_frontier_bge_agnews.md)
+and `benchmarks/learned_embedding_precision_frontier_bge_agnews_results.jsonl`.
+These are three bounded probes on two encoders and two dataset pools, not
+external replication or broad model-family coverage.
