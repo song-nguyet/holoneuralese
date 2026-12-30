@@ -137,6 +137,17 @@ denoiser (0.392 at K=48). Synthetic controlled channels only.
 The 0.99 tolerance is a heuristic, not a calibrated probability; tested only in
 this seeded synthetic setting.
 
+Channel caveat: `benchmarks/channel_energy_confidence.py` ->
+`channel_energy_confidence_results.jsonl` (d=1024, codebook 128, K=48, 20
+trials/cell, winsor4 + refine8): clean 20/20 consistent at 0.99; AWGN 0 dB
+accuracy 0.908 but energy 0.495-0.563 and 0/20 consistent at 0.99/0.65;
+cosmic impulse and 16-sample burst accuracy 1.000 but energy 0.913-0.990 /
+0.744-0.835 so **0/20 consistent at 0.99** while a lower 0.65 threshold
+accepts 20/20 of each and still rejects AWGN/noise (random noise energy
+0.321-0.377). Thus the default 0.99 energy gate is a clean-capsule exactness
+check, not a channel-quality gate; a lower threshold is an uncalibrated
+heuristic.
+
 ### 2.7 Compact wire precision
 
 `benchmarks/quantized_capsule.py`, `benchmarks/capsule_binary_wire.py`,

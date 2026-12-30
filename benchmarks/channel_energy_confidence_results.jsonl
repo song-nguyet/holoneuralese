@@ -1,0 +1,5 @@
+{"channel": "clean", "K": 48, "trials": 20, "dim": 1024, "codebook": 128, "mean_top1": 1.0, "min_energy": 1.0, "max_energy": 1.0, "consistent_at_0.99": 20, "consistent_at_0.65": 20}
+{"channel": "awgn0db", "K": 48, "trials": 20, "dim": 1024, "codebook": 128, "mean_top1": 0.9083, "min_energy": 0.4954, "max_energy": 0.5625, "consistent_at_0.99": 0, "consistent_at_0.65": 0}
+{"channel": "cosmic_impulse", "K": 48, "trials": 20, "dim": 1024, "codebook": 128, "mean_top1": 1.0, "min_energy": 0.9133, "max_energy": 0.9895, "consistent_at_0.99": 0, "consistent_at_0.65": 20}
+{"channel": "16sample_burst", "K": 48, "trials": 20, "dim": 1024, "codebook": 128, "mean_top1": 1.0, "min_energy": 0.7436, "max_energy": 0.8351, "consistent_at_0.99": 0, "consistent_at_0.65": 20}
+{"channel": "random_noise", "K": 48, "trials": 20, "dim": 1024, "codebook": 128, "mean_top1": 0.0, "min_energy": 0.3207, "max_energy": 0.3769, "consistent_at_0.99": 0, "consistent_at_0.65": 0}

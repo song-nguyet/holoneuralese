@@ -826,6 +826,25 @@ in (0, 1], default 0.99). `EpisodicMemoryStore.import_jsonl` additionally
 rejects records whose role map does not match the capsule manifest. Results:
 `benchmarks/global_energy_confidence_results.jsonl`.
 
+**Channel caveat (2027-02-07).** `benchmarks/channel_energy_confidence.py`
+(d=1024, codebook N=128, K=48, 20 trials/cell, 4-sigma winsorize + refine8)
+shows the 0.99 tolerance is a *clean-capsule exactness check*, not an
+accuracy or channel-quality gate:
+
+| channel | mean Top-1 | energy fraction range | consistent @0.99 | consistent @0.65 |
+|---|---|---|---|---|
+| clean | 1.000 | 1.000-1.000 | 20/20 | 20/20 |
+| AWGN 0 dB | 0.908 | 0.495-0.563 | 0/20 | 0/20 |
+| cosmic impulse | 1.000 | 0.913-0.990 | **0/20** | **20/20** |
+| 16-sample burst | 1.000 | 0.744-0.835 | **0/20** | **20/20** |
+| random noise | 0.000 | 0.321-0.377 | 0/20 | 0/20 |
+
+Winsorization-induced residual distortion keeps even 100%-correct impulse and
+burst decodes below the 0.99 energy tolerance. A lower heuristic tolerance
+(0.65) accepted those 40/40 clean-accuracy decodes and rejected the AWGN and
+noise capsules in this seeded set, but the threshold is uncalibrated and not a
+guarantee. Results: `benchmarks/channel_energy_confidence_results.jsonl`.
+
 ## Text-derived Bochner codebook capacity (2027-01-02)
 
 `benchmarks/text_codebook_capacity.py` checks whether the joint decoder's
