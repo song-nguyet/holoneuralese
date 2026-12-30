@@ -1,4 +1,4 @@
-"""Export a pinned MiniLM embedding pool from the held-out STS-B test split.
+"""Export a pinned MiniLM embedding pool from pinned text columns.
 
 No Python ML packages are required. This downloads the public ONNX model,
 vocabulary and Android ONNX Runtime AAR, uses the included C++ runner, and
@@ -18,8 +18,10 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 import urllib.parse
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -73,7 +75,8 @@ def _download(url: str, path: Path, expected_sha: str, expected_size: int | None
     os.replace(partial, path)
 
 
-def _fetch_stsb_test() -> tuple[list[str], int, str]:
+def _fetch_text_pool(dataset_id: str, revision: str, config: str, split: str,
+                     text_columns: list[str]) -> tuple[list[str], int, str]:
     texts = []
     seen = set()
     offset = 0
@@ -81,35 +84,53 @@ def _fetch_stsb_test() -> tuple[list[str], int, str]:
     response_hash = hashlib.sha256()
     while total is None or offset < total:
         query = urllib.parse.urlencode({
-            "dataset": DATASET_ID,
-            "config": "default",
-            "split": "test",
-            "revision": DATASET_REVISION,
+            "dataset": dataset_id,
+            "config": config,
+            "split": split,
+            "revision": revision,
             "offset": offset,
             "length": PAGE_SIZE,
         })
         url = "https://datasets-server.huggingface.co/rows?" + query
         request = urllib.request.Request(url, headers={"User-Agent": "HoloNeuralese-embedding-study/1"})
-        with urllib.request.urlopen(request, timeout=60) as response:
-            payload = response.read()
+        for attempt in range(7):
+            try:
+                with urllib.request.urlopen(request, timeout=60) as response:
+                    payload = response.read()
+                break
+            except urllib.error.HTTPError as error:
+                if error.code not in {429, 503} or attempt == 6:
+                    raise
+                retry_after = error.headers.get("Retry-After")
+                try:
+                    delay = float(retry_after) if retry_after else min(60.0, 2.0 ** attempt)
+                except ValueError:
+                    delay = min(60.0, 2.0 ** attempt)
+                time.sleep(max(1.0, min(delay, 60.0)))
         response_hash.update(payload)
         page = json.loads(payload)
         if total is None:
             total = int(page["num_rows_total"])
         for item in page["rows"]:
             row = item["row"]
-            # Scores are deliberately ignored: this is an identity-retrieval
-            # codebook, not a semantic-similarity prediction benchmark.
-            for field in ("sentence1", "sentence2"):
-                text = str(row[field])
+            # Only the explicitly selected text columns enter the embedding
+            # pool. Any labels or scores in the source row are ignored.
+            for field in text_columns:
+                if field not in row or not isinstance(row[field], str):
+                    raise RuntimeError(f"requested text column {field!r} is missing or not a string")
+                text = row[field]
                 if text not in seen:
                     seen.add(text)
                     texts.append(text)
         offset += len(page["rows"])
         if not page["rows"]:
             break
+        if offset % 1000 < PAGE_SIZE or offset >= total:
+            print(json.dumps({"dataset_rows_fetched": min(offset, total),
+                              "dataset_rows_total": total}), flush=True)
+        time.sleep(3.0)
     if total is None or not texts:
-        raise RuntimeError("STS-B test split returned no sentence rows")
+        raise RuntimeError("pinned dataset split returned no text rows")
     return texts, total, response_hash.hexdigest()
 
 
@@ -197,17 +218,19 @@ def _tokenize(text: str, vocab: dict[str, int]) -> list[int]:
     return pieces
 
 
-def _write_token_file(texts: list[str], vocab_path: Path, path: Path) -> tuple[int, float]:
+def _tokenize_texts(texts: list[str], vocab_path: Path) -> list[list[int]]:
     with vocab_path.open("r", encoding="utf-8") as source:
         vocab = {line.rstrip("\n\r"): index for index, line in enumerate(source)}
     required = {"[PAD]", "[UNK]", "[CLS]", "[SEP]"}
     if not required.issubset(vocab):
         raise RuntimeError("vocabulary is missing required BERT special tokens")
-    tokenized = [_tokenize(text, vocab) for text in texts]
-    # Dynamic global padding keeps the same token positions and masked mean,
-    # but avoids paying attention/FFN cost for 256 pads on every short sentence.
+    return [_tokenize(text, vocab) for text in texts]
+
+
+def _write_global_token_file(tokenized: list[list[int]], path: Path) -> tuple[int, float]:
+    # Preserve the original STS-B path: one dynamically padded matrix.
     length = max(len(sequence) for sequence in tokenized)
-    ids = np.zeros((len(texts), length), dtype="<i8")
+    ids = np.zeros((len(tokenized), length), dtype="<i8")
     mask = np.zeros_like(ids)
     for index, sequence in enumerate(tokenized):
         ids[index, :len(sequence)] = sequence
@@ -215,11 +238,48 @@ def _write_token_file(texts: list[str], vocab_path: Path, path: Path) -> tuple[i
     types = np.zeros_like(ids)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("wb") as target:
-        target.write(struct.pack("<II", len(texts), length))
+        target.write(struct.pack("<II", len(tokenized), length))
         target.write(ids.tobytes(order="C"))
         target.write(mask.tobytes(order="C"))
         target.write(types.tobytes(order="C"))
     return length, float(np.mean([len(sequence) for sequence in tokenized]))
+
+
+def _write_token_groups(texts: list[str], vocab_path: Path, work: Path,
+                       safe_dataset: str, safe_split: str):
+    tokenized = _tokenize_texts(texts, vocab_path)
+    # Bucket by right-padding length. Attention-mask mean pooling is invariant
+    # to extra right pads; this avoids running every short row at the longest
+    # sequence length in the full dataset.
+    buckets = {length: [] for length in (32, 64, 128, 256)}
+    for index, sequence in enumerate(tokenized):
+        bucket = next((length for length in buckets if len(sequence) <= length), None)
+        if bucket is None:
+            raise RuntimeError("token sequence exceeded the pinned 256-token limit")
+        buckets[bucket].append(index)
+
+    batches = []
+    work.mkdir(parents=True, exist_ok=True)
+    for length, indices in buckets.items():
+        if not indices:
+            continue
+        ids = np.zeros((len(indices), length), dtype="<i8")
+        mask = np.zeros_like(ids)
+        for row, index in enumerate(indices):
+            sequence = tokenized[index]
+            ids[row, :len(sequence)] = sequence
+            mask[row, :len(sequence)] = 1
+        types = np.zeros_like(ids)
+        path = work / f"{safe_dataset}_{safe_split}_tokens_{length}.bin"
+        with path.open("wb") as target:
+            target.write(struct.pack("<II", len(indices), length))
+            target.write(ids.tobytes(order="C"))
+            target.write(mask.tobytes(order="C"))
+            target.write(types.tobytes(order="C"))
+        batches.append((path, indices, length))
+    maximum_length = max(len(sequence) for sequence in tokenized)
+    mean_tokens = float(np.mean([len(sequence) for sequence in tokenized]))
+    return batches, maximum_length, mean_tokens
 
 
 def _ensure_ort(aar_path: Path, runtime_root: Path) -> tuple[Path, Path]:
@@ -243,6 +303,12 @@ def _run() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", default=os.path.join(tempfile.gettempdir(), "minilm_stsb_test_embeddings.npz"))
     parser.add_argument("--work-dir", default=os.path.join(tempfile.gettempdir(), "holoneuralese-minilm-stsb"))
+    parser.add_argument("--dataset-id", default=DATASET_ID)
+    parser.add_argument("--dataset-revision", default=DATASET_REVISION)
+    parser.add_argument("--dataset-config", default="default")
+    parser.add_argument("--split", default="test")
+    parser.add_argument("--text-columns", nargs="+", default=["sentence1", "sentence2"])
+    parser.add_argument("--padding-mode", choices=("global", "buckets"), default="global")
     args = parser.parse_args()
     if os.uname().machine not in {"aarch64", "arm64"}:
         raise RuntimeError("this pinned ONNX Runtime AAR runner is for Android ARM64")
@@ -271,15 +337,34 @@ def _run() -> None:
     ]
     subprocess.run(command, check=True)
 
-    texts, row_count, dataset_response_hash = _fetch_stsb_test()
-    token_path = work / "stsb_test_tokens.bin"
-    embedding_path = work / "stsb_test_embeddings.bin"
-    seq_len, mean_tokens = _write_token_file(texts, vocab_path, token_path)
-    subprocess.run([str(runner), str(model_path), str(token_path), str(embedding_path)], check=True)
-    with embedding_path.open("rb") as source_file:
-        header = source_file.read(8)
-        count, dimension = struct.unpack("<II", header)
-        vectors = np.frombuffer(source_file.read(), dtype="<f4").reshape(count, dimension).copy()
+    texts, row_count, dataset_response_hash = _fetch_text_pool(
+        args.dataset_id, args.dataset_revision, args.dataset_config,
+        args.split, args.text_columns,
+    )
+    safe_dataset = re.sub(r"[^a-zA-Z0-9_-]+", "_", args.dataset_id.rsplit("/", 1)[-1])
+    safe_split = re.sub(r"[^a-zA-Z0-9_-]+", "_", args.split)
+    if args.padding_mode == "global":
+        tokenized = _tokenize_texts(texts, vocab_path)
+        token_path = work / f"{safe_dataset}_{safe_split}_tokens_global.bin"
+        seq_len, mean_tokens = _write_global_token_file(tokenized, token_path)
+        batches = [(token_path, list(range(len(texts))), seq_len)]
+    else:
+        batches, seq_len, mean_tokens = _write_token_groups(
+            texts, vocab_path, work, safe_dataset, safe_split,
+        )
+    vectors = np.empty((len(texts), 384), dtype="<f4")
+    for batch_number, (token_path, indices, padded_length) in enumerate(batches):
+        embedding_path = work / f"{safe_dataset}_{safe_split}_embeddings_{padded_length}.bin"
+        subprocess.run([str(runner), str(model_path), str(token_path), str(embedding_path)], check=True)
+        with embedding_path.open("rb") as source_file:
+            count, dimension = struct.unpack("<II", source_file.read(8))
+            batch_vectors = np.frombuffer(source_file.read(), dtype="<f4").reshape(count, dimension)
+        if count != len(indices) or dimension != 384:
+            raise RuntimeError(f"unexpected output in padding group {padded_length}: {batch_vectors.shape}")
+        vectors[np.asarray(indices, dtype=np.intp)] = batch_vectors
+        print(json.dumps({"padding_group": padded_length, "rows_done": count,
+                          "groups_done": batch_number + 1, "groups_total": len(batches)}), flush=True)
+    count, dimension = vectors.shape
     if count != len(texts) or dimension != 384 or not np.isfinite(vectors).all():
         raise RuntimeError(f"unexpected embedding output shape or values: {vectors.shape}")
     if not np.allclose(np.linalg.norm(vectors, axis=1), 1.0, atol=2e-5):
@@ -293,17 +378,21 @@ def _run() -> None:
         "output": str(output),
         "embedding_shape": list(vectors.shape),
         "unique_texts": len(texts),
-        "source_pair_rows": row_count,
+        "source_rows": row_count,
         "sequence_length": seq_len,
+        "padding_buckets": [length for _, _, length in batches],
+        "padding_mode": args.padding_mode,
         "mean_token_count_including_specials": round(mean_tokens, 3),
         "model_id": MODEL_ID,
         "model_revision": MODEL_REVISION,
         "model_sha256": _sha256(model_path),
         "runtime": f"onnxruntime-android {ORT_VERSION} C++ API / arm64-v8a",
         "runtime_aar_sha256": _sha256(aar_path),
-        "dataset_id": DATASET_ID,
-        "dataset_revision": DATASET_REVISION,
-        "dataset_split": "test",
+        "dataset_id": args.dataset_id,
+        "dataset_revision": args.dataset_revision,
+        "dataset_config": args.dataset_config,
+        "dataset_split": args.split,
+        "text_columns": args.text_columns,
         "dataset_response_sha256": dataset_response_hash,
         "scores_used": False,
     }, indent=2))

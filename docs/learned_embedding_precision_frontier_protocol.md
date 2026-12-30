@@ -1,6 +1,6 @@
 # Learned-embedding precision probe / Protocol đo trên embedding học được
 
-**Android-native export and evaluation harness; protocol pinned for MiniLM + STS-B test.**
+**Android-native export and evaluation harness; protocol used on pinned MiniLM sentence pools.**
 
 ## Export method / Phương pháp export
 
@@ -26,7 +26,10 @@ Create an NPZ containing:
 The command also requires a pinned model identifier/revision and dataset
 identifier/split. Those identifiers are recorded with the NPZ SHA-256. The
 precision harness never downloads a model and never infers provenance from
-vector shape; the pinned exporter is a separate script.
+vector shape; the pinned exporter is a separate script. Its dataset ID,
+revision, config, split, and text columns are command-line parameters. The
+default `global` padding preserves the original STS-B export path; `buckets`
+groups rows by right-padding length while keeping the same masked mean pooling.
 
 ```sh
 PYTHONPATH=src python benchmarks/learned_embedding_precision_frontier.py \
@@ -70,10 +73,15 @@ unequal payload sizes an equal-bit-budget comparison.
 
 ## Current status / Trạng thái
 
-The pinned exporter produced a local 2,552 × 384 NPZ from 1,379 STS-B test
-pairs; benchmark labels were not used to construct the vectors. The NPZ stays
-in temporary storage and is not committed. The 50-subset × 4-capsule sweep is
-complete; the analysis and raw aggregate artifact are in
+The pinned exporter produced a local 2,552 × 384 NPZ from the STS-B test split
+and a separate 7,600 × 384 NPZ from AG News test. Neither dataset's labels
+were used to construct the benchmark codebooks. Both NPZ files stay in
+temporary storage and are not committed. The 50-subset × 4-capsule sweeps are
+complete; the STS-B analysis and raw aggregate artifact are in
 [`learned_embedding_precision_frontier_stsb.md`](learned_embedding_precision_frontier_stsb.md)
-and `benchmarks/learned_embedding_precision_frontier_stsb_results.jsonl`.
-This single model/split remains a bounded evaluation, not external replication.
+and `benchmarks/learned_embedding_precision_frontier_stsb_results.jsonl`;
+the AG News follow-up is in
+[`learned_embedding_precision_frontier_agnews.md`](learned_embedding_precision_frontier_agnews.md)
+and `benchmarks/learned_embedding_precision_frontier_agnews_results.jsonl`.
+These are two bounded datasets on one model, not model-family coverage or
+external replication.

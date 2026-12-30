@@ -29,7 +29,7 @@
 > **Reproducible experiments:** [HoloNeuralese Science Lab](https://github.com/song-nguyet/holoneuralese-science) — capacity, quantization, role-algebra ablations, adversarial probes, scripts and raw results.
 > **Scientific legitimacy audit (EN/VI):** [claims, evidence, limitations, and repair plan](docs/scientific_legitimacy_audit.md).
 > **Decoder v2 synthesis (EN/VI):** [joint decoding, counting-bound, weight-skew, channel and confidence studies](docs/decoder_v2_report.md).
-> **Evidence scope:** 0 independent external reproductions recorded. Results include algebraic tests, owner-run synthetic benchmarks, and a bounded MiniLM→BGE sentence-embedding study. They do not demonstrate general latent-state communication between arbitrary LLMs or a safety guarantee. See the [bilingual scientific audit](docs/scientific_legitimacy_audit.md) and [raw experiments](https://github.com/song-nguyet/holoneuralese-science).
+> **Evidence scope:** 0 independent external reproductions recorded. Results include algebraic tests, owner-run synthetic benchmarks, a bounded MiniLM→BGE sentence-embedding study, and two learned-codebook precision probes on one pinned MiniLM model. They do not demonstrate general latent-state communication between arbitrary LLMs or a safety guarantee. See the [bilingual scientific audit](docs/scientific_legitimacy_audit.md) and [raw experiments](https://github.com/song-nguyet/holoneuralese-science).
 
 ---
 
@@ -975,6 +975,15 @@ pool. A shared-codebook ID baseline uses 112 bytes at K=48 versus a 538-byte
 g4 frame and is exact by construction. Full table, UTF-8 baseline, checksums
 and limits: [`learned embedding report`](docs/learned_embedding_precision_frontier_stsb.md);
 raw aggregates: `benchmarks/learned_embedding_precision_frontier_stsb_results.jsonl`.
+
+A second, analysis-locked dataset-domain follow-up used the full AG News test
+split with the same pinned MiniLM encoder. At K=48, g4−i4 refine8 Top-1 was
++4.09 pp [95% CI −0.20,+8.45], still inconclusive and below the materiality
+rule. This does not settle whether g4 has a real learned-codebook benefit.
+The direct-ID baseline remains 112 bytes versus 537.5 bytes for g4. Full
+results, checksums and limits:
+[`AG News follow-up`](docs/learned_embedding_precision_frontier_agnews.md);
+raw rows: `benchmarks/learned_embedding_precision_frontier_agnews_results.jsonl`.
 
 ## Space-link receiver: MAD winsorization + joint residual decode (2026-12-30)
 
