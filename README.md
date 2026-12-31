@@ -120,7 +120,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 144 mathematical & MCP JSON-RPC unit tests
+# Run all 145 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -1161,7 +1161,11 @@ validation and avoided false fallback at M=256/K=48 AWGN 0 dB; the gate only
 restores the single-role baseline at low SNR and is not FEC or a universal
 receiver guarantee. Full tables/limits:
 [`adaptive energy receiver`](docs/adaptive_energy_receiver.md); raw rows:
-`benchmarks/adaptive_energy_receiver_results.jsonl`.
+`benchmarks/adaptive_energy_receiver_results.jsonl`. The same optional gate is
+available through CLI `decode-all --energy-fallback-margin M` and MCP
+`holo_decode_all` `energy_fallback_margin` (0-1), with
+`used_single_role_fallback` in responses; default `None` preserves old
+behavior.
 
 ## Binary NTP1 wire API (2026-12-30)
 

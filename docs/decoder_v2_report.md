@@ -136,7 +136,11 @@ single to 0.6481 adaptive and overall from 0.7550 / 0.7515 to 0.7760, with
 non-AWGN controls 1.0000 and zero fallback. Margins 0.10-0.12 were slightly
 better on held-out validation and avoided false fallback at M=256/K=48 AWGN
 0 dB. This is a heuristic selection rule (restores single-role baseline, not
-FEC); details and limits: `docs/adaptive_energy_receiver.md`.
+FEC); it is exposed via `decode_capsule_robust`, CLI
+`decode-all --energy-fallback-margin`, and MCP `holo_decode_all`
+`energy_fallback_margin` through the shared helper
+`decode_roles_with_energy_fallback`. Details and limits:
+`docs/adaptive_energy_receiver.md`.
 
 ### 2.6 Global explained-energy confidence
 

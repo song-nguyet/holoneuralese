@@ -22,7 +22,10 @@ from .unitary_hrr import (
 from .semantic_rff import BochnerUnitaryEncoder
 from .episodic_memory import EpisodicMemoryStore, default_memory_db_path
 from .stego_firewall import HolographicStegoFirewall
-from .channel_robust import winsorize_channel_impulses
+from .channel_robust import (
+    winsorize_channel_impulses,
+    decode_roles_with_energy_fallback,
+)
 from .capsule import encode_ntp_uri, decode_ntp_uri
 
 TOOLS_SCHEMA: List[Dict[str, Any]] = [
@@ -139,6 +142,12 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                     "maximum": 1,
                     "default": 0.99,
                     "description": "Threshold on explained_energy_fraction for globally_consistent; heuristic, not a calibrated probability.",
+                },
+                "energy_fallback_margin": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Optional energy-gated low-SNR fallback margin: if the joint fit's explained energy is below min(1, K*log2(M)/dim + margin), fall back to independent single-role ranking on the (optionally winsorized) vector. Heuristic, not FEC; validate per codebook/channel.",
                 },
             },
             "required": ["ntp_uri", "candidate_concepts"],
@@ -334,7 +343,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         "holo_surgical_redact": {"ntp_uri", "role", "specific_concept", "semantic_rff"},
         "holo_redact_codebook": {"ntp_uri", "role", "candidate_concepts", "refine_passes", "min_cosine", "min_explained_energy", "semantic_rff"},
         "holo_firewall_audit": {"ntp_uri", "sanitize"},
-        "holo_decode_all": {"ntp_uri", "roles", "candidate_concepts", "min_cosine", "semantic_rff", "refine_passes", "restarts", "winsorize_sigma", "energy_tolerance"},
+        "holo_decode_all": {"ntp_uri", "roles", "candidate_concepts", "min_cosine", "semantic_rff", "refine_passes", "restarts", "winsorize_sigma", "energy_tolerance", "energy_fallback_margin"},
         "holo_resonator_demo": {"actors", "actions", "targets", "true_triple_indices", "dim"},
         "holo_memory_commit": {"session_id", "topic", "branches"},
         "holo_memory_recall": {"query_text", "role_to_unbind", "candidate_concepts", "top_k", "refine_passes", "session_id"},
@@ -401,6 +410,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         if "restarts" in args and (type(args["restarts"]) is not int or not 0 <= args["restarts"] <= 64): raise ValueError("invalid restarts")
         if "winsorize_sigma" in args and (isinstance(args["winsorize_sigma"], bool) or not isinstance(args["winsorize_sigma"], (int, float)) or not np.isfinite(float(args["winsorize_sigma"])) or not 0.0 < float(args["winsorize_sigma"]) <= 1e6): raise ValueError("invalid winsorize_sigma")
         if "energy_tolerance" in args and (isinstance(args["energy_tolerance"], bool) or not isinstance(args["energy_tolerance"], (int, float)) or not np.isfinite(float(args["energy_tolerance"])) or not 0.0 < float(args["energy_tolerance"]) <= 1.0): raise ValueError("invalid energy_tolerance")
+        if "energy_fallback_margin" in args and (isinstance(args["energy_fallback_margin"], bool) or not isinstance(args["energy_fallback_margin"], (int, float)) or not np.isfinite(float(args["energy_fallback_margin"])) or not 0.0 <= float(args["energy_fallback_margin"]) <= 1.0): raise ValueError("invalid energy_fallback_margin")
     elif name == "holo_resonator_demo":
         arr("actors", strings=True); arr("actions", strings=True); arr("targets", strings=True); arr("true_triple_indices", ints=True, min_len=3, max_len=3)
         if any(i < 0 or i >= len(args["actors"]) for i in [args["true_triple_indices"][0]]) or any(i < 0 or i >= len(args["actions"]) for i in [args["true_triple_indices"][1]]) or any(i < 0 or i >= len(args["targets"]) for i in [args["true_triple_indices"][2]]): raise ValueError("index out of range")
@@ -548,18 +558,15 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         roles = list(args.get("roles") or cap.manifest_roles)
         sem = bool(args.get("semantic_rff", False))
         cb = _concept_codebook(cands, cap.dim, cap.namespace_seed, sem)
-        checked = cap.decode_all_residual_checked(
-            roles, cands, cb,
+        margin = args.get("energy_fallback_margin")
+        checked, energy, used_fallback = decode_roles_with_energy_fallback(
+            cap, cands, cb, roles,
             min_cosine=float(args.get("min_cosine", 0.5)),
             refine_passes=int(args.get("refine_passes", 0)),
             restarts=int(args.get("restarts", 0)),
+            energy_fallback_margin=margin,
         )
         tol = float(args.get("energy_tolerance", 0.99))
-        energy = 0.0
-        if roles and all(checked[r]["concept"] is not None for r in roles):
-            energy = cap.explained_energy_fraction(
-                roles, cands, cb, [checked[r]["concept"] for r in roles]
-            )
         return {
             "dim": cap.dim,
             "roles": roles,
@@ -568,6 +575,8 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             "restarts": int(args.get("restarts", 0)),
             "winsorize_sigma": float(args["winsorize_sigma"]) if "winsorize_sigma" in args else None,
             "energy_tolerance": tol,
+            "energy_fallback_margin": float(margin) if margin is not None else None,
+            "used_single_role_fallback": bool(used_fallback),
             "explained_energy_fraction": round(float(energy), 6),
             "globally_consistent": bool(energy >= tol),
             "decoded": checked,

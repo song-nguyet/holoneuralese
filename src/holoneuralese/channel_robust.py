@@ -32,6 +32,83 @@ def winsorize_channel_impulses(vector: np.ndarray, sigma_limit: float = 4.0) -> 
                    center + sigma_limit * robust_sigma)
 
 
+def validate_energy_fallback_margin(margin) -> None:
+    """Validate an optional energy-fallback margin (None or finite in [0, 1])."""
+    if margin is not None:
+        if (isinstance(margin, bool)
+                or not isinstance(margin, (int, float))
+                or not math.isfinite(float(margin))
+                or not 0.0 <= float(margin) <= 1.0):
+            raise ValueError("energy_fallback_margin must be finite and in [0, 1]")
+
+
+def decode_roles_with_energy_fallback(
+    capsule,
+    names,
+    codebook,
+    roles,
+    *,
+    min_cosine: float = 0.5,
+    refine_passes: int = 0,
+    restarts: int = 0,
+    energy_fallback_margin=None,
+):
+    """Decode checked roles with the optional energy-gated single-role fallback.
+
+    Returns ``(checked, explained_energy_fraction, used_single_role_fallback)``.
+    The capsule must already be winsorized/prepared by the caller. When the
+    margin is set and the joint decode's explained-energy fraction is below
+    ``min(1, K*log2(max(2,M))/dim + margin)``, every role is ranked
+    independently on the same capsule vector; ``explained_energy_fraction`` is
+    then recomputed for the returned single-role concepts. This helper is
+    shared by the robust receiver and the CLI/MCP decode-all paths so the gate
+    behaves identically across interfaces.
+    """
+    validate_energy_fallback_margin(energy_fallback_margin)
+    role_list = list(roles)
+    names_list = list(names)
+    checked = capsule.decode_all_residual_checked(
+        role_list, names_list, codebook,
+        min_cosine=min_cosine, refine_passes=refine_passes, restarts=restarts,
+    )
+    energy = 0.0
+    if role_list and all(checked[r]["concept"] is not None for r in role_list):
+        energy = capsule.explained_energy_fraction(
+            role_list, names_list, codebook,
+            [checked[r]["concept"] for r in role_list],
+        )
+    if energy_fallback_margin is None:
+        return checked, float(energy), False
+    noise_floor = 0.0
+    if role_list and names_list:
+        noise_floor = min(
+            1.0,
+            len(role_list) * math.log2(max(2, len(names_list))) / capsule.dim,
+        )
+    threshold = min(1.0, noise_floor + float(energy_fallback_margin))
+    if not role_list or float(energy) >= threshold:
+        return checked, float(energy), False
+    checked_min = float(min_cosine)
+    single = {}
+    for role in role_list:
+        items = capsule.decode_against_codebook(role, names_list, codebook)
+        name, cos = items[0] if items else (None, 0.0)
+        single[role] = {
+            "concept": name,
+            "cosine": float(cos),
+            "accepted": bool(abs(cos) >= checked_min),
+            "runner_up": items[1][0] if len(items) > 1 else None,
+            "runner_up_cosine": float(items[1][1]) if len(items) > 1 else None,
+        }
+    energy = 0.0
+    if role_list and all(single[r]["concept"] is not None for r in role_list):
+        energy = capsule.explained_energy_fraction(
+            role_list, names_list, codebook,
+            [single[r]["concept"] for r in role_list],
+        )
+    return single, float(energy), True
+
+
 def decode_capsule_robust(
     capsule,
     names,
@@ -75,12 +152,7 @@ def decode_capsule_robust(
     """
     from .unitary_hrr import HolographicThoughtCapsule
 
-    if energy_fallback_margin is not None:
-        if (isinstance(energy_fallback_margin, bool)
-                or not isinstance(energy_fallback_margin, (int, float))
-                or not math.isfinite(float(energy_fallback_margin))
-                or not 0.0 <= float(energy_fallback_margin) <= 1.0):
-            raise ValueError("energy_fallback_margin must be finite and in [0, 1]")
+    validate_energy_fallback_margin(energy_fallback_margin)
     clean = HolographicThoughtCapsule(dim=capsule.dim, namespace_seed=capsule.namespace_seed)
     clean.psi = winsorize_channel_impulses(capsule.psi, sigma_limit)
     clean.manifest_roles = list(capsule.manifest_roles)
@@ -95,45 +167,15 @@ def decode_capsule_robust(
             refine_passes=refine_passes, restarts=restarts,
         )
 
-    fallback_margin = float(energy_fallback_margin)
     checked_min = float(min_cosine) if min_cosine is not None else 0.0
-    report = clean.decode_all_residual_report(
-        role_list, names, codebook,
-        min_cosine=checked_min,
-        refine_passes=refine_passes,
-        restarts=restarts,
-        energy_tolerance=0.99,
+    checked, _energy, _used_fallback = decode_roles_with_energy_fallback(
+        clean, names, codebook, role_list,
+        min_cosine=checked_min, refine_passes=refine_passes,
+        restarts=restarts, energy_fallback_margin=energy_fallback_margin,
     )
-    names_list = list(names)
-    noise_floor = 0.0
-    if role_list and names_list:
-        noise_floor = min(
-            1.0,
-            len(role_list) * math.log2(max(2, len(names_list))) / clean.dim,
-        )
-    threshold = min(1.0, noise_floor + fallback_margin)
-    use_single = bool(role_list) and report["explained_energy_fraction"] < threshold
-    if not use_single:
-        joint = report["decoded"]
-        if min_cosine is None:
-            return {
-                role: (joint[role]["concept"], joint[role]["cosine"])
-                for role in role_list
-            }
-        return joint
-
-    single_out = {}
-    for role in role_list:
-        items = clean.decode_against_codebook(role, names, codebook)
-        if min_cosine is None:
-            single_out[role] = items[0] if items else (None, 0.0)
-            continue
-        name, cos = items[0] if items else (None, 0.0)
-        single_out[role] = {
-            "concept": name,
-            "cosine": float(cos),
-            "accepted": bool(abs(cos) >= checked_min),
-            "runner_up": items[1][0] if len(items) > 1 else None,
-            "runner_up_cosine": float(items[1][1]) if len(items) > 1 else None,
+    if min_cosine is None:
+        return {
+            role: (checked[role]["concept"], checked[role]["cosine"])
+            for role in role_list
         }
-    return single_out
+    return checked

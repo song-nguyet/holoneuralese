@@ -132,6 +132,100 @@ class TestChannelRobust(unittest.TestCase):
         )
         self.assertEqual(out_checked, {})
 
+    def test_cli_and_mcp_decode_all_expose_energy_fallback(self):
+        import io
+        import json
+        from contextlib import redirect_stdout
+        from holoneuralese.cli import decode_all_command, main as cli_main
+        from holoneuralese.mcp_server import handle_jsonrpc_request
+        from holoneuralese import encode_ntp_uri
+
+        d = 256
+        concepts = [f"c{i}" for i in range(4)]
+        _, cb = sample_unitary_codebook(
+            [f"concept::{c}" for c in concepts], d
+        )
+        roles = [f"r{j}" for j in range(8)]
+        cap = HolographicThoughtCapsule(dim=d)
+        cap.psi = np.random.default_rng(7).normal(size=d)
+        cap.manifest_roles = list(roles)
+        single = {
+            role: cap.decode_against_codebook(role, concepts, cb)[0]
+            for role in roles
+        }
+        prog = decode_all_command(
+            cap, concepts, energy_fallback_margin=0.10
+        )
+        self.assertTrue(prog["used_single_role_fallback"])
+        self.assertEqual(prog["energy_fallback_margin"], 0.10)
+        for role in roles:
+            self.assertEqual(
+                (prog["decoded"][role]["concept"],
+                 prog["decoded"][role]["cosine"]),
+                single[role],
+            )
+        no_fallback = decode_all_command(cap, concepts)
+        self.assertFalse(no_fallback["used_single_role_fallback"])
+        self.assertIsNone(no_fallback["energy_fallback_margin"])
+
+        uri = encode_ntp_uri(cap, quantize_fp16=True)
+        from holoneuralese import decode_ntp_uri
+        cap_uri, _ = decode_ntp_uri(uri)
+        single_uri = {
+            role: cap_uri.decode_against_codebook(role, concepts, cb)[0]
+            for role in roles
+        }
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            cli_main([
+                "decode-all", "--uri", uri, "--concepts", ",".join(concepts),
+                "--energy-fallback-margin", "0.1",
+            ])
+        parsed = json.loads(buf.getvalue())
+        self.assertTrue(parsed["used_single_role_fallback"])
+        for role in roles:
+            self.assertEqual(
+                parsed["decoded"][role]["concept"],
+                single_uri[role][0],
+            )
+
+        def call(name, args, req_id=1):
+            return handle_jsonrpc_request({
+                "jsonrpc": "2.0", "id": req_id, "method": "tools/call",
+                "params": {"name": name, "arguments": args},
+            })
+
+        resp = call("holo_decode_all", {
+            "ntp_uri": uri, "candidate_concepts": concepts,
+            "energy_fallback_margin": 0.1,
+        }, 2)
+        self.assertFalse(resp["result"]["isError"])
+        payload = json.loads(resp["result"]["content"][0]["text"])
+        self.assertTrue(payload["used_single_role_fallback"])
+        self.assertEqual(payload["energy_fallback_margin"], 0.1)
+        for role in roles:
+            self.assertEqual(
+                (payload["decoded"][role]["concept"],
+                 payload["decoded"][role]["cosine"]),
+                single_uri[role],
+            )
+        normal = call("holo_decode_all", {
+            "ntp_uri": uri, "candidate_concepts": concepts,
+        }, 3)
+        out = json.loads(normal["result"]["content"][0]["text"])
+        self.assertFalse(out["used_single_role_fallback"])
+        self.assertIsNone(out["energy_fallback_margin"])
+        for bad in (1.1, -0.1, True, "0.1"):
+            bad_resp = call("holo_decode_all", {
+                "ntp_uri": uri, "candidate_concepts": concepts,
+                "energy_fallback_margin": bad,
+            }, 4)
+            self.assertIn("error", bad_resp)
+        with self.assertRaises(ValueError):
+            decode_all_command(
+                cap, concepts, energy_fallback_margin=1.1
+            )
+
     def test_mcp_decode_all_accepts_winsorize_sigma(self):
         import json
         from holoneuralese.mcp_server import handle_jsonrpc_request

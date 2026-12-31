@@ -31,6 +31,15 @@ for the energy that greedy/refined joint selection can fit from noise alone,
 not a theorem). The fallback restores the single-role baseline; it does not
 add FEC or recover SNR.
 
+The same gate is exposed through the shared helper
+`decode_roles_with_energy_fallback` (used by `decode_capsule_robust`), the CLI
+`holoneuralese decode-all --energy-fallback-margin M`, and MCP
+`holo_decode_all` argument `energy_fallback_margin` (0..1, optional). The CLI
+and MCP responses include `energy_fallback_margin` and
+`used_single_role_fallback`; `explained_energy_fraction` is recomputed for the
+returned single-role concepts when fallback triggers. Default `None` leaves
+existing behavior unchanged.
+
 ## Protocol
 
 - Synthetic owner-run experiment, `d=1024`, unit-unitary codebook
