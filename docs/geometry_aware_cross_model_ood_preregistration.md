@@ -59,5 +59,7 @@ then taking the SVD of the reduced cross-product. When anchors are fewer than
 the embedding dimension, a deterministic QR completion pairs the
 unidentified nullspaces. This is one explicit orthogonal Procrustes optimum;
 the 512-anchor primary cell is full rank and has no nullspace completion. The
-partial JSONL was discarded and the complete 50-replicate sweep is rerun from
-replicate 0.
+partial JSONL from the failed implementation was overwritten before the
+full sweep. The revised runner supports deterministic resume from complete
+replicate checkpoints; any incomplete replicate is discarded and recomputed
+with the amended QR method.

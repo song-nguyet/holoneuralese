@@ -453,6 +453,8 @@ def main() -> None:
     parser.add_argument("--sst2-e5", required=True)
     parser.add_argument("--bootstrap", type=int, default=10000)
     parser.add_argument("--bootstrap-seed", type=int, default=BOOTSTRAP_SEED)
+    parser.add_argument("--resume", action="store_true",
+                        help="continue after the last complete deterministic replicate")
     parser.add_argument("--output", default=os.path.join(
         os.path.dirname(__file__), "geometry_aware_cross_model_ood_results.jsonl"))
     args = parser.parse_args()
@@ -533,11 +535,27 @@ def main() -> None:
     }
 
     os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
-    started = time.perf_counter()
     raw = []
+    start_replicate = 0
+    if args.resume and os.path.exists(args.output):
+        with open(args.output, "r", encoding="utf-8") as source:
+            existing = [json.loads(line) for line in source if line.strip()]
+        if not existing or existing[0] != metadata:
+            raise ValueError("resume metadata differs from the current pinned inputs/protocol")
+        saved_cells = [row for row in existing[1:] if row.get("record_type") == "cell"]
+        counts = {}
+        for row in saved_cells:
+            counts[row["replicate"]] = counts.get(row["replicate"], 0) + 1
+        expected_cells_per_replicate = 100
+        while start_replicate < REPLICATES and counts.get(start_replicate, 0) == expected_cells_per_replicate:
+            start_replicate += 1
+        raw = [row for row in saved_cells if row["replicate"] < start_replicate]
+    started = time.perf_counter()
     with open(args.output, "w", encoding="utf-8") as handle:
         handle.write(json.dumps(metadata, sort_keys=True) + "\n")
-        for replicate in range(REPLICATES):
+        for row in raw:
+            handle.write(json.dumps(row, sort_keys=True) + "\n")
+        for replicate in range(start_replicate, REPLICATES):
             for dataset, receiver_name in PAIRS:
                 minilm = pools[(dataset, "minilm")][0]
                 receiver = pools[(dataset, receiver_name)][0]
