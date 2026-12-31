@@ -87,12 +87,16 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
     },
     {
         "name": "holo_redact_codebook",
-        "description": "Decode a role jointly against candidate_concepts, subtract the decoded branch when |cosine| >= min_cosine, and return the redacted capsule. Optional semantic_rff matches capsules composed with the experimental text-feature encoder. Requires an authoritative codebook; not intent detection or a safety guarantee.",
+        "description": "Decode jointly against candidate_concepts and subtract the decoded branch(es) when |cosine| >= min_cosine. Provide either `role` (one target) or `roles` (batch: one joint decode/fit, all-or-nothing gate). Returns the redacted capsule. Optional semantic_rff matches capsules composed with the experimental text-feature encoder. Requires an authoritative codebook; not intent detection or a safety guarantee.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "ntp_uri": {"type": "string"},
-                "role": {"type": "string"},
+                "role": {"type": "string", "description": "Single target role; mutually exclusive with `roles`."},
+                "roles": {
+                    "type": "array", "items": {"type": "string"},
+                    "description": "Batch target roles: one joint decode/fit, all-or-nothing validation, simultaneous subtraction; mutually exclusive with `role`.",
+                },
                 "candidate_concepts": {"type": "array", "items": {"type": "string"}},
                 "refine_passes": {"type": "integer", "minimum": 0, "maximum": 256, "default": 8},
                 "min_cosine": {"type": "number", "default": 0.5},
@@ -102,7 +106,7 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                 },
                 "semantic_rff": {"type": "boolean", "default": False},
             },
-            "required": ["ntp_uri", "role", "candidate_concepts"],
+            "required": ["ntp_uri", "candidate_concepts"],
         },
     },
     {
@@ -341,7 +345,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         "holo_compose_capsule": {"branches", "dim", "semantic_rff", "bits"},
         "holo_query_branch": {"ntp_uri", "role", "candidate_concepts", "semantic_rff"},
         "holo_surgical_redact": {"ntp_uri", "role", "specific_concept", "semantic_rff"},
-        "holo_redact_codebook": {"ntp_uri", "role", "candidate_concepts", "refine_passes", "min_cosine", "min_explained_energy", "semantic_rff"},
+        "holo_redact_codebook": {"ntp_uri", "role", "roles", "candidate_concepts", "refine_passes", "min_cosine", "min_explained_energy", "semantic_rff"},
         "holo_firewall_audit": {"ntp_uri", "sanitize"},
         "holo_decode_all": {"ntp_uri", "roles", "candidate_concepts", "min_cosine", "semantic_rff", "refine_passes", "restarts", "winsorize_sigma", "energy_tolerance", "energy_fallback_margin"},
         "holo_resonator_demo": {"actors", "actions", "targets", "true_triple_indices", "dim"},
@@ -393,7 +397,17 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         text("ntp_uri", True); text("role", True); text("specific_concept")
         if "semantic_rff" in args and type(args["semantic_rff"]) is not bool: raise ValueError("invalid flag")
     elif name == "holo_redact_codebook":
-        text("ntp_uri", True); text("role", True); arr("candidate_concepts", strings=True)
+        text("ntp_uri", True); arr("candidate_concepts", strings=True)
+        has_role = "role" in args
+        has_roles = "roles" in args
+        if has_role == has_roles:
+            raise ValueError("provide exactly one of role or roles")
+        if has_role:
+            text("role", True)
+        else:
+            arr("roles", strings=True)
+            if len(set(args["roles"])) != len(args["roles"]):
+                raise ValueError("duplicate roles")
         if "refine_passes" in args and (type(args["refine_passes"]) is not int or not 0 <= args["refine_passes"] <= 256): raise ValueError("invalid refine_passes")
         if "min_cosine" in args and (isinstance(args["min_cosine"], bool) or not isinstance(args["min_cosine"], (int, float)) or not np.isfinite(float(args["min_cosine"])) or not -1.0 <= float(args["min_cosine"]) <= 1.0): raise ValueError("invalid min_cosine")
         if "min_explained_energy" in args and (isinstance(args["min_explained_energy"], bool) or not isinstance(args["min_explained_energy"], (int, float)) or not np.isfinite(float(args["min_explained_energy"])) or not 0.0 < float(args["min_explained_energy"]) <= 1.0): raise ValueError("invalid min_explained_energy")
@@ -534,11 +548,44 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         sem = bool(args.get("semantic_rff", False))
         cb = _concept_codebook(candidates, cap.dim, cap.namespace_seed, sem)
         min_energy = args.get("min_explained_energy")
+        min_energy_arg = float(min_energy) if min_energy is not None else None
+        if "roles" in args:
+            info = cap.redact_roles_codebook(
+                list(args["roles"]), candidates, cb,
+                min_cosine=float(args.get("min_cosine", 0.5)),
+                refine_passes=int(args.get("refine_passes", 8)),
+                min_explained_energy=min_energy_arg,
+            )
+            return {
+                "redacted_ntp_uri": encode_ntp_uri(cap, quantize_fp16=True),
+                "semantic_rff": sem,
+                "redactions": [
+                    {
+                        "role": item["role"],
+                        "decoded_concept": item["concept"],
+                        "decoded_cosine": round(float(item["cosine"]), 4),
+                        "removed_energy_fraction": round(
+                            float(item["removed_energy_fraction"]), 4
+                        ),
+                    }
+                    for item in info["redactions"]
+                ],
+                "explained_energy_fraction": round(
+                    float(info["explained_energy_fraction"]), 6
+                ),
+                "removed_energy_fraction": round(
+                    float(info["removed_energy_fraction"]), 4
+                ),
+                "residual_energy_fraction_after": round(
+                    float(info["residual_energy_fraction_after"]), 6
+                ),
+                "remaining_roles": cap.manifest_roles,
+            }
         info = cap.redact_role_codebook(
             args["role"], candidates, cb,
             min_cosine=float(args.get("min_cosine", 0.5)),
             refine_passes=int(args.get("refine_passes", 8)),
-            min_explained_energy=(float(min_energy) if min_energy is not None else None),
+            min_explained_energy=min_energy_arg,
         )
         return {
             "redacted_ntp_uri": encode_ntp_uri(cap, quantize_fp16=True),
