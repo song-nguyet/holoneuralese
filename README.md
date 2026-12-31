@@ -754,6 +754,17 @@ synthetic seeded experiments, not independent replications, and the reported
 cosine is a reconstruction similarity, not a probability. Results:
 `benchmarks/decoder_capacity_frontier_results.jsonl`.
 
+**Early-stop restarts at the counting boundary (2026-12-31).** During the
+`restarts=R` random-start loop, the decoder now stops as soon as an improving
+start reaches the near-exact energy threshold. On the fixed K=128 / d=1024 /
+M=256 fp16 set (12 trials, refine8), mean Top-1 rose 0.8262 (R=0) → 0.8685
+(R=4) → 0.9154 (R=8) → **0.9434** (R=16); early stop cut R=16 time from
+1296.2 to 958.3 ms (**1.35x**) with identical concepts/cosines and max cosine
+diff 0.0. R≤4 savings were within timing noise. Owner-run synthetic timings
+on one Android/Termux VM, not independent replication. Details:
+[`restart early stop`](docs/restart_early_stop.md); raw rows:
+`benchmarks/restart_early_stop_results.jsonl`.
+
 ## Reusable shared-codebook decoder and vectorized scoring (2026-12-30)
 
 `JointCodebookDecoder(names, codebook, dim=None, namespace_seed=2026,

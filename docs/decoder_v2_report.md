@@ -314,6 +314,16 @@ in the refinement loop gives **1.15x** at K=112 and **1.33x** at K=128 with
 identical concepts and max cosine diff 0.0; K=48/96 are within timing noise
 (0.97x/1.01x). Details/limits: `docs/incremental_refine_gram.md`.
 
+### 2.17 Early-stop restarts at K=128 boundary
+
+`benchmarks/restart_early_stop.py` -> `restart_early_stop_results.jsonl`
+(d=1024/M=256/K=128, refine8, fp16 round-trip, 12 fixed-seed trials): once an
+improving random start reaches the near-exact threshold the restart loop stops
+early. Mean Top-1 rose 0.8262 (R=0) → 0.8685 (R=4) → 0.9154 (R=8) → 0.9434
+(R=16); R=16 mean time fell 1296.2 → 958.3 ms (1.35x) with identical
+concepts/cosines (max diff 0.0); R≤4 savings were timing noise. Details:
+`docs/restart_early_stop.md`.
+
 ## 3. What is still not established
 
 1. **No real learned-embedding decoder study.** The text codebook uses hashed
@@ -359,5 +369,6 @@ PYTHONPATH=src python benchmarks/robust_procrustes_bridge.py
 PYTHONPATH=src python benchmarks/joint_decoder_prepared.py
 PYTHONPATH=src python benchmarks/memory_recall_cache.py
 PYTHONPATH=src python benchmarks/batch_codebook_redaction.py
+PYTHONPATH=src python benchmarks/restart_early_stop.py
 (cd rust && cargo test --release && cargo run --release --bin holo-bench)
 ```

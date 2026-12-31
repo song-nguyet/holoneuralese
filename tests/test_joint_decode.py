@@ -133,11 +133,21 @@ class TestJointResidualDecode(unittest.TestCase):
         m_acc = sum(restarted[roles[i]][0] == names[idx[i]] for i in range(k)) / k
         self.assertLess(r_acc, 0.6)
         self.assertEqual(m_acc, 1.0)
-        # deterministic
+        # deterministic, and early stop preserves the full-scan solution
         self.assertEqual(
             restarted,
             cap.decode_all_residual(roles, names, cb, refine_passes=8, restarts=4),
         )
+        from holoneuralese import unitary_hrr as uhrr
+        previous = uhrr._EARLY_STOP_RESTARTS
+        uhrr._EARLY_STOP_RESTARTS = False
+        try:
+            full_scan = cap.decode_all_residual(
+                roles, names, cb, refine_passes=8, restarts=4
+            )
+        finally:
+            uhrr._EARLY_STOP_RESTARTS = previous
+        self.assertEqual(restarted, full_scan)
 
     def test_mcp_holo_decode_all_tool(self):
         dim, k, m = 1024, 12, 256

@@ -20,6 +20,9 @@ import math
 import numpy as np
 
 
+_EARLY_STOP_RESTARTS = True
+
+
 def _seed_from_name(name: str, base_seed: int = 2026) -> int:
     digest = hashlib.blake2b(f"{base_seed}:{name}".encode("utf-8"), digest_size=8).digest()
     return int.from_bytes(digest, "little")
@@ -277,6 +280,13 @@ def _joint_decode_scores_prepared(
                     cand = solve_from_order(rng.permutation(n_roles))
                     if cand[3] > best_solution[3]:
                         best_solution = cand
+                        # Mathematically, energy cannot exceed ||psi||^2;
+                        # once a restart reaches the near-exact threshold no
+                        # remaining start can materially improve the fit.
+                        if _EARLY_STOP_RESTARTS and best_solution[3] >= (
+                            1.0 - 1e-6
+                        ) * total_energy:
+                            break
         picks_arr = best_solution[0]
         amps_arr = best_solution[1]
         f_bound = best_solution[2]
