@@ -247,8 +247,9 @@ trials/cell, refine_passes=8): `redact_roles_codebook` full-cleans K=48/96/112
 capsules 33.4x/43.1x/36.9x faster than sequential single-role redaction, with
 zero wrong concepts, residual energy ~1e-18 for both, and max final psi
 difference ~2.8e-15; partial 24-of-96 removal is 18.4x faster with unchanged
-remaining-role Top-1 1.0000. Random-noise refusal gate: 10/10 refused. Details
-and limits: `docs/batch_codebook_redaction.md`.
+remaining-role Top-1 1.0000. Random-noise refusal gate: 10/10 refused. MCP
+`holo_redact_codebook` exposes batch mode via `roles` (mutually exclusive with
+`role`). Details and limits: `docs/batch_codebook_redaction.md`.
 
 ## 3. What is still not established
 

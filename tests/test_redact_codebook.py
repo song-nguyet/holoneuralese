@@ -338,6 +338,72 @@ class TestRedactRoleCodebook(unittest.TestCase):
         }, 7)
         self.assertIn("error", bad2)
 
+    def test_mcp_batch_codebook_redaction(self):
+        def call(name, args, req_id=1):
+            return handle_jsonrpc_request({
+                "jsonrpc": "2.0", "id": req_id, "method": "tools/call",
+                "params": {"name": name, "arguments": args},
+            })
+
+        tools = handle_jsonrpc_request({
+            "jsonrpc": "2.0", "id": 100, "method": "tools/list",
+        })
+        tool = next(
+            t for t in tools["result"]["tools"]
+            if t["name"] == "holo_redact_codebook"
+        )
+        self.assertIn("roles", tool["inputSchema"]["properties"])
+        self.assertNotIn("role", tool["inputSchema"]["required"])
+        concepts = ["ship_ft", "timeout_bug", "deploy", "monitor", "other"]
+        comp = call("holo_compose_capsule", {
+            "branches": [
+                {"role": "goal", "concept": "ship_ft"},
+                {"role": "risk", "concept": "timeout_bug"},
+                {"role": "plan", "concept": "deploy"},
+                {"role": "extra", "concept": "monitor"},
+            ],
+            "dim": 256,
+        })
+        uri = json.loads(comp["result"]["content"][0]["text"])["ntp_uri"]
+        red = call("holo_redact_codebook", {
+            "ntp_uri": uri, "roles": ["risk", "plan"],
+            "candidate_concepts": concepts,
+        }, 2)
+        self.assertFalse(red["result"]["isError"])
+        payload = json.loads(red["result"]["content"][0]["text"])
+        self.assertEqual(
+            [r["role"] for r in payload["redactions"]], ["risk", "plan"]
+        )
+        self.assertEqual(
+            [r["decoded_concept"] for r in payload["redactions"]],
+            ["timeout_bug", "deploy"],
+        )
+        self.assertEqual(payload["remaining_roles"], ["goal", "extra"])
+        self.assertGreater(payload["removed_energy_fraction"], 0.0)
+        self.assertLessEqual(payload["removed_energy_fraction"], 1.0)
+        self.assertGreaterEqual(payload["residual_energy_fraction_after"], 0.0)
+        self.assertLessEqual(payload["residual_energy_fraction_after"], 1.0)
+        dec = call("holo_decode_all", {
+            "ntp_uri": payload["redacted_ntp_uri"],
+            "candidate_concepts": concepts,
+        }, 3)
+        out = json.loads(dec["result"]["content"][0]["text"])
+        self.assertEqual(out["roles"], ["goal", "extra"])
+        self.assertEqual(out["decoded"]["goal"]["concept"], "ship_ft")
+        self.assertEqual(out["decoded"]["extra"]["concept"], "monitor")
+        # Role/roles selection and validation errors are rejected.
+        for bad_args in (
+            {"ntp_uri": uri, "candidate_concepts": concepts},
+            {"ntp_uri": uri, "role": "risk", "roles": ["plan"],
+             "candidate_concepts": concepts},
+            {"ntp_uri": uri, "roles": ["risk", "risk"],
+             "candidate_concepts": concepts},
+            {"ntp_uri": uri, "roles": ["missing"],
+             "candidate_concepts": concepts},
+        ):
+            bad = call("holo_redact_codebook", bad_args, 4)
+            self.assertIn("error", bad)
+
     def test_mcp_codebook_redaction(self):
         def call(name, args, req_id=1):
             return handle_jsonrpc_request({

@@ -31,6 +31,13 @@ min_explained_energy=None)`:
   removed_energy_fraction}` in target order), `remaining_roles`,
   `explained_energy_fraction`, top-level actual `removed_energy_fraction`
   (capsule energy drop) and `residual_energy_fraction_after`.
+- MCP `holo_redact_codebook` exposes the same batch path via a `roles` array
+  (mutually exclusive with single `role`; one of the two is required). Its
+  batch response contains `redacted_ntp_uri`, `semantic_rff`, `redactions`
+  with `decoded_concept`/`decoded_cosine`/`removed_energy_fraction` per role,
+  `explained_energy_fraction`, `removed_energy_fraction`,
+  `residual_energy_fraction_after`, and `remaining_roles`; duplicate or
+  unknown roles and missing/dual role arguments are rejected.
 
 ## Protocol
 
