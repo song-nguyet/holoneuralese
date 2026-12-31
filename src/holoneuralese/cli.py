@@ -21,6 +21,7 @@ from .channel_robust import (
     validate_energy_fallback_margin,
 )
 from .episodic_memory import EpisodicMemoryStore
+from .integrity import reconstruct_from_decoded
 from .capsule import (
     encode_ntp_uri,
     decode_ntp_uri,
@@ -288,6 +289,87 @@ def convert_command(capsule, out=None, out_format="uri", bits=None):
     return {"path": out, "format": out_format, "quantization": quantization, "bytes": size}
 
 
+def reconstruct_command(capsule, concepts, roles=None, joint=True,
+                        refine_passes=0, restarts=0, fit_amplitudes=False,
+                        bits=None, out=None, out_format="uri"):
+    """Decode and rebuild a capsule from the deterministic concept codebook."""
+    if not concepts:
+        raise ValueError("at least one candidate concept is required")
+    concept_list = list(concepts)
+    if roles is not None:
+        roles_list = list(roles)
+        if (not roles_list or len(set(roles_list)) != len(roles_list)
+                or any(r not in capsule.manifest_roles for r in roles_list)):
+            raise ValueError("roles must be a nonempty unique subset of manifest_roles")
+        work = HolographicThoughtCapsule(
+            dim=capsule.dim, namespace_seed=capsule.namespace_seed
+        )
+        work.psi = capsule.psi.copy()
+        work.manifest_roles = roles_list
+    else:
+        work = capsule
+    _, cb = sample_unitary_codebook(
+        [f"concept::{c}" for c in concept_list],
+        capsule.dim, capsule.namespace_seed,
+    )
+    rebuilt, decoded = reconstruct_from_decoded(
+        work, concept_list, cb,
+        joint=bool(joint), refine_passes=int(refine_passes),
+        restarts=int(restarts), fit_amplitudes=bool(fit_amplitudes),
+    )
+    uri = encode_ntp_uri(rebuilt, quantize_fp16=True, bits=bits)
+    if bits is None:
+        quantization = "f16"
+    elif bits in ("g4", "g3"):
+        quantization = bits
+    else:
+        quantization = f"i{bits}"
+    result = {
+        "rebuilt_ntp_uri": uri,
+        "byte_length": len(uri),
+        "dim": rebuilt.dim,
+        "quantization": quantization,
+        "joint": bool(joint),
+        "fit_amplitudes": bool(fit_amplitudes),
+        "refine_passes": int(refine_passes),
+        "restarts": int(restarts),
+        "roles": list(rebuilt.manifest_roles),
+        "decoded": {
+            role: {
+                "concept": name,
+                "cosine": round(float(cos), 4),
+            }
+            for role, (name, cos) in decoded.items()
+        },
+    }
+    if out is not None:
+        if not isinstance(out, str) or not out:
+            raise ValueError("invalid out path")
+        if out_format == "uri":
+            payload = uri
+            with open(out, "w", encoding="ascii") as fh:
+                fh.write(payload)
+            size = len(payload)
+        elif out_format == "binary":
+            payload = encode_ntp_bytes(rebuilt, quantize_fp16=True, bits=bits)
+            with open(out, "wb") as fh:
+                fh.write(payload)
+            size = len(payload)
+        elif out_format == "binary-zlib":
+            payload = encode_ntp_bytes(
+                rebuilt, quantize_fp16=True, bits=bits, compress=True
+            )
+            with open(out, "wb") as fh:
+                fh.write(payload)
+            size = len(payload)
+        else:
+            raise ValueError(f"unsupported out_format {out_format!r}")
+        result.update({
+            "path": out, "format": out_format, "bytes": size,
+        })
+    return result
+
+
 def memory_delete_command(db_path=None, episode_ids=None):
     """Delete episodes by id from the episodic memory store."""
     if not episode_ids:
@@ -364,6 +446,24 @@ def main(argv=None):
     p_cv.add_argument("--out-format", choices=("uri", "binary", "binary-zlib"), default="uri")
     p_cv.add_argument("--bits", type=str, choices=("4", "8", "g4", "g3"), default=None)
 
+    p_rec = sub.add_parser(
+        "reconstruct",
+        help="Decode and rebuild a capsule from candidate concepts (structural projection)",
+    )
+    p_rec.add_argument("--uri", type=str, default=None)
+    p_rec.add_argument("--file", type=str, default=None)
+    p_rec.add_argument("--concepts", type=str, required=True,
+                       help="Comma-separated candidate concept names")
+    p_rec.add_argument("--roles", type=str, default=None,
+                       help="Optional comma-separated manifest role subset")
+    p_rec.add_argument("--refine", type=int, default=0)
+    p_rec.add_argument("--restarts", type=int, default=0)
+    p_rec.add_argument("--joint", action=argparse.BooleanOptionalAction, default=True)
+    p_rec.add_argument("--fit-amplitudes", action="store_true")
+    p_rec.add_argument("--bits", type=str, choices=("4", "8", "g4", "g3"), default=None)
+    p_rec.add_argument("--out", type=str, default=None)
+    p_rec.add_argument("--out-format", choices=("uri", "binary", "binary-zlib"), default="uri")
+
     args = parser.parse_args(argv)
     try:
         if args.cmd == "mcp":
@@ -422,6 +522,21 @@ def main(argv=None):
             bits = args.bits if args.bits in (None, "g4", "g3") else int(args.bits)
             result = convert_command(
                 cap, out=args.out, out_format=args.out_format, bits=bits,
+            )
+            print(json.dumps(result, indent=2))
+        elif args.cmd == "reconstruct":
+            cap, _ = _load_capsule_input(args.uri, args.file)
+            concepts = [c.strip() for c in args.concepts.split(",") if c.strip()]
+            roles = (
+                [r.strip() for r in args.roles.split(",") if r.strip()]
+                if args.roles else None
+            )
+            bits = args.bits if args.bits in (None, "g4", "g3") else int(args.bits)
+            result = reconstruct_command(
+                cap, concepts, roles=roles, joint=args.joint,
+                refine_passes=args.refine, restarts=args.restarts,
+                fit_amplitudes=args.fit_amplitudes, bits=bits,
+                out=args.out, out_format=args.out_format,
             )
             print(json.dumps(result, indent=2))
         else:

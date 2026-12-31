@@ -30,6 +30,10 @@ refine_passes=0, restarts=0, fit_amplitudes=False)`:
   (default false), and output `bits` (`4/8/"g4"/"g3"`). Response includes
   `rebuilt_ntp_uri`, `quantization`, `fit_amplitudes`, `joint`, `decoded`
   concepts/cosines, and `remaining_roles`.
+- CLI `holoneuralese reconstruct --uri ... --concepts a,b,c` supports
+  `--roles`, `--refine`, `--restarts`, `--[no-]joint`, `--fit-amplitudes`,
+  `--bits 4/8/g4/g3`, and optional `--out/--out-format
+  uri/binary/binary-zlib`.
 
 ## Protocol
 

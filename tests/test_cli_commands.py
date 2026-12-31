@@ -161,6 +161,67 @@ class TestCliCommands(unittest.TestCase):
         self.assertEqual(g3_meta["q"], "g3")
         self.assertEqual(g3_cap.dim, 128)
 
+    def test_reconstruct_command_weighted_subset_and_binary(self):
+        from holoneuralese import (
+            HolographicThoughtCapsule,
+            cosine_similarity,
+            decode_ntp_uri,
+            encode_ntp_uri,
+            sample_unitary_codebook,
+        )
+
+        d = 256
+        concepts = ["ca", "cb", "cc", "other"]
+        _, cb = sample_unitary_codebook(
+            [f"concept::{c}" for c in concepts], d
+        )
+        cap = HolographicThoughtCapsule(dim=d)
+        for role, concept, weight in (
+            ("a", "ca", 1.0), ("b", "cb", 0.5), ("c", "cc", -0.4)
+        ):
+            cap.write_branch(role, cb[concepts.index(concept)], weight=weight)
+        uri = encode_ntp_uri(cap, quantize_fp16=True)
+        original, _ = decode_ntp_uri(uri)
+
+        fitted = self._run([
+            "reconstruct", "--uri", uri, "--concepts", ",".join(concepts),
+            "--refine", "8", "--fit-amplitudes",
+        ])
+        self.assertTrue(fitted["fit_amplitudes"])
+        self.assertEqual(fitted["roles"], ["a", "b", "c"])
+        self.assertEqual(
+            {r: v["concept"] for r, v in fitted["decoded"].items()},
+            {"a": "ca", "b": "cb", "c": "cc"},
+        )
+        rebuilt_fit, _ = decode_ntp_uri(fitted["rebuilt_ntp_uri"])
+        cos_fit = cosine_similarity(original.psi, rebuilt_fit.psi)
+        self.assertGreater(cos_fit, 0.999)
+
+        default = self._run([
+            "reconstruct", "--uri", uri, "--concepts", ",".join(concepts),
+            "--refine", "8",
+        ])
+        rebuilt_default, _ = decode_ntp_uri(default["rebuilt_ntp_uri"])
+        cos_default = cosine_similarity(original.psi, rebuilt_default.psi)
+        self.assertGreater(cos_fit, cos_default + 0.05)
+
+        path = os.path.join(self.tmp, f"cli_reconstruct_{os.getpid()}.ntp")
+        self.files.append(path)
+        subset = self._run([
+            "reconstruct", "--uri", uri, "--concepts", ",".join(concepts),
+            "--roles", "a,c", "--refine", "8", "--fit-amplitudes",
+            "--bits", "g3", "--out", path, "--out-format", "binary",
+        ])
+        self.assertEqual(subset["roles"], ["a", "c"])
+        self.assertEqual(set(subset["decoded"]), {"a", "c"})
+        self.assertEqual(subset["quantization"], "g3")
+        with open(path, "rb") as fh:
+            raw = fh.read()
+        self.assertEqual(len(raw), subset["bytes"])
+        rebuilt_subset, meta = decode_ntp_bytes(raw)
+        self.assertEqual(meta["q"], "g3")
+        self.assertEqual(rebuilt_subset.manifest_roles, ["a", "c"])
+
     def test_memory_cli_export_import_recall(self):
         tag = f"{os.getpid()}_{id(self)}"
         db1 = os.path.join(self.tmp, f"cli_mem1_{tag}.sqlite")
