@@ -49,6 +49,12 @@ result = decode_capsule_diverse(
   full metadata (no hidden header compression). Latency/channel-use count is
   `r` times one transmit. Diversity assumes independent channel realizations
   per copy; correlated errors negate the gain.
+- Wire-layer compression (`encode_ntp_bytes(..., compress=True)` /
+  `encode_diversity_frames(..., compress=True)` / `decode_diversity_frames`)
+  is lossless and independently decodable per frame. With zlib frames g3×2 is
+  0.53–0.68× one f16 zlib frame and g3×3 is 0.79–1.02× (K=16/48/112); see
+  [`g3 diversity wire`](g3_diversity_wire.md). Accuracy results below are
+  unchanged because compression is lossless.
 
 ## Protocol
 

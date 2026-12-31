@@ -123,7 +123,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 151 mathematical & MCP JSON-RPC unit tests
+# Run all 152 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -1237,13 +1237,19 @@ sample bursts while f16 collapses to 0.2056/0.0486; it also exposes the
 failure modes: at copy-noise correlation rho=0.9/1.0 x2 mean drops to
 0.8458/0.8639 versus f16 0.8958/0.8889 (−5.0/−2.5 pp), and identical coherent
 bursts reduce x2/x3 exactly to g3×1 (0.7056). Owner-run synthetic studies, not
-RF data, FEC comparison or independent replication. Full tables/CIs and
-limits: [`g3 diversity receiver`](docs/g3_diversity_receiver.md),
-[`g3 diversity envelope`](docs/g3_diversity_envelope.md); raw rows:
+RF data, FEC comparison or independent replication. Losslessly zlib-compressed
+frames shrink wire cost further without shared-header assumptions
+(`encode_diversity_frames` / `decode_diversity_frames`): g3×2 is 0.53–0.68× one
+f16-zlib frame and g3×3 is 0.79×/0.89×/1.02× at K=16/48/112 (K=48 values:
+x2 1274 B, x3 1911 B vs f16-zlib 2151 B). Full tables/CIs and limits:
+[`g3 diversity receiver`](docs/g3_diversity_receiver.md),
+[`g3 diversity envelope`](docs/g3_diversity_envelope.md),
+[`g3 diversity wire`](docs/g3_diversity_wire.md); raw rows:
 `benchmarks/g3_diversity_receiver_results.jsonl`,
-`benchmarks/g3_diversity_envelope_results.jsonl`. MCP `holo_decode_all`
-exposes the receiver path via `ntp_uris` + `diversity_method` (mutually
-exclusive with single `ntp_uri`) and `winsorize_each_sigma`.
+`benchmarks/g3_diversity_envelope_results.jsonl`,
+`benchmarks/g3_diversity_wire_results.jsonl`. MCP `holo_decode_all` exposes
+the receiver path via `ntp_uris` + `diversity_method` (mutually exclusive with
+single `ntp_uri`) and `winsorize_each_sigma`.
 
 ## Binary NTP1 wire API (2026-12-30)
 

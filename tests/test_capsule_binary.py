@@ -10,8 +10,10 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..",
 from holoneuralese import (
     HolographicThoughtCapsule,
     cosine_similarity,
+    decode_diversity_frames,
     decode_ntp_bytes,
     decode_ntp_uri,
+    encode_diversity_frames,
     encode_ntp_bytes,
     encode_ntp_uri,
     sample_unitary_codebook,
@@ -87,6 +89,45 @@ class TestBinaryCapsule(unittest.TestCase):
         badc[-1] ^= 0x01
         with self.assertRaises(ValueError):
             decode_ntp_bytes(bytes(badc))
+
+    def test_diversity_frames_compressed_roundtrip_and_sizes(self):
+        cap, _, _, _ = self._cap(d=1024, k=48, m=192)
+        frames = encode_diversity_frames(cap, copies=3, bits="g3")
+        self.assertEqual(len(frames), 3)
+        self.assertEqual(len(set(frames)), 1)
+        decoded = decode_diversity_frames(frames)
+        self.assertEqual(len(decoded), 3)
+        meta = decoded[0][1]
+        self.assertEqual(meta["q"], "g3")
+        for c, _ in decoded:
+            np.testing.assert_allclose(c.psi, decoded[0][0].psi)
+            self.assertEqual(c.manifest_roles, cap.manifest_roles)
+        f16_compressed = len(encode_ntp_bytes(cap, compress=True))
+        g3_compressed = len(frames[0])
+        g3_raw = len(encode_ntp_bytes(cap, bits="g3"))
+        self.assertLess(g3_compressed, g3_raw)
+        self.assertLess(2 * g3_compressed, f16_compressed)
+        self.assertLess(3 * g3_compressed, f16_compressed)
+        raw_frames = encode_diversity_frames(
+            cap, copies=2, bits="g3", compress=False
+        )
+        self.assertEqual(len(raw_frames[0]), g3_raw)
+        raw_decoded = decode_diversity_frames(raw_frames)
+        np.testing.assert_allclose(raw_decoded[0][0].psi, decoded[0][0].psi)
+        for bad_copies in (0, 65, True, "3", 2.0):
+            with self.assertRaises(ValueError):
+                encode_diversity_frames(cap, copies=bad_copies)
+        with self.assertRaises(ValueError):
+            encode_diversity_frames(cap, compress="yes")
+        with self.assertRaises(ValueError):
+            encode_diversity_frames(cap, bits=5)
+        for bad_frames in ([], "abc", [frames[0]] * 65, [b"garbage"]):
+            with self.assertRaises(ValueError):
+                decode_diversity_frames(bad_frames)
+        tampered = bytearray(frames[0])
+        tampered[-1] ^= 1
+        with self.assertRaises(ValueError):
+            decode_diversity_frames([bytes(tampered)])
 
     def test_bad_inputs_are_rejected(self):
         cap, _, _, _ = self._cap()

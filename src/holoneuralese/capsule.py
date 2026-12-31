@@ -30,7 +30,7 @@ import json
 import math
 import struct
 import zlib
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
 import numpy as np
 
@@ -371,3 +371,39 @@ def decode_ntp_uri(uri: str) -> Tuple[HolographicThoughtCapsule, dict]:
     data = decode_base64url(uri[7:], max_bytes=_MAX_COMPRESSED_BYTES)
     framed = decompress_frame(data, max_bytes=_MAX_FRAME_BYTES)
     return _decode_frame(framed)
+
+
+def encode_diversity_frames(
+    capsule: HolographicThoughtCapsule,
+    copies: int = 3,
+    *,
+    bits: object = "g3",
+    compress: bool = True,
+) -> List[bytes]:
+    """Encode ``copies`` identical independent NTP1 frames for diversity.
+
+    Each returned frame is a complete, independently decodable NTP1 (or
+    zlib-compressed NTP1) frame; transmit each copy over a separate channel
+    use. ``bits="g3"`` with ``compress=True`` is the flagship compact
+    repetition-diversity setting (lossless zlib compression of each frame, no
+    shared-header assumption). ``copies`` must be an integer in [1, 64].
+    """
+    if type(copies) is not int or not 1 <= copies <= 64:
+        raise ValueError("copies must be an integer in [1, 64]")
+    if type(compress) is not bool:
+        raise ValueError("compress must be a bool")
+    frame = encode_ntp_bytes(capsule, bits=bits, compress=compress)
+    return [frame for _ in range(copies)]
+
+
+def decode_diversity_frames(
+    frames,
+) -> List[Tuple[HolographicThoughtCapsule, dict]]:
+    """Decode a nonempty list/tuple of 1-64 NTP1/compressed frames.
+
+    Returns ``[(capsule, metadata), ...]`` in input order; CRC/format/zlib
+    checks apply per frame via ``decode_ntp_bytes``.
+    """
+    if not isinstance(frames, (list, tuple)) or not 1 <= len(frames) <= 64:
+        raise ValueError("frames must be a list or tuple of 1-64 frames")
+    return [decode_ntp_bytes(frame) for frame in frames]

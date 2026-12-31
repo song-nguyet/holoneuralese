@@ -274,7 +274,12 @@ f16 0.2056/0.0486, but correlated AWGN rho=0.9/1.0 makes x2 mean 0.8458/0.8639
 vs f16 0.8958/0.8889 (−5.0/−2.5 pp), and identical coherent bursts collapse
 x2/x3 to g3×1 (0.7056). MCP `holo_decode_all` exposes the diversity path via
 `ntp_uris` (mutually exclusive with `ntp_uri`), `diversity_method` mean/median,
-and `winsorize_each_sigma`. Details: `docs/g3_diversity_envelope.md`.
+and `winsorize_each_sigma`. Lossless zlib frames (`encode_diversity_frames` /
+`decode_diversity_frames`, `benchmarks/g3_diversity_wire.py` ->
+`g3_diversity_wire_results.jsonl`) lower wire bytes further: at K=16/48/112,
+g3×2 is 0.53×/0.59×/0.68× one f16-zlib frame and g3×3 is 0.79×/0.89×/1.02×
+(K=48: 1274/1911 B vs 2151 B); decoded vectors match raw g3 exactly. Details:
+`docs/g3_diversity_envelope.md`, `docs/g3_diversity_wire.md`.
 
 ### 2.14 Weight-preserving reconstruction tradeoff
 
@@ -326,6 +331,7 @@ PYTHONPATH=src python benchmarks/space_joint_receiver.py
 PYTHONPATH=src python benchmarks/adaptive_energy_receiver.py
 PYTHONPATH=src python benchmarks/g3_diversity_receiver.py
 PYTHONPATH=src python benchmarks/g3_diversity_envelope.py
+PYTHONPATH=src python benchmarks/g3_diversity_wire.py
 PYTHONPATH=src python benchmarks/weight_preserving_reconstruction.py
 PYTHONPATH=src python benchmarks/report_fit_reuse.py
 PYTHONPATH=src python benchmarks/global_energy_confidence.py

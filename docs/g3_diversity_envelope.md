@@ -20,8 +20,10 @@ per-copy 4-sigma winsorization:
   100% of copy 1's burst interval and coherent sign pattern.
 
 Receivers: `f16_x1`, `g3_x1`, `g3_x2_mean`, `g3_x3_median`. Repeated-frame wire
-sizes are unchanged from the flagship study (K=48: f16 2855 B, g3 1215 B,
-x2 2430 B, x3 3645 B).
+sizes are unchanged from the flagship raw-frame study (K=48: f16 2855 B,
+g3 1215 B, x2 2430 B, x3 3645 B). Losslessly zlib-compressed frames lower
+these totals to f16 2151 B, g3 637 B, x2 1274 B, x3 1911 B (same decoded
+vectors); see [`g3 diversity wire`](g3_diversity_wire.md).
 
 ## Results
 
