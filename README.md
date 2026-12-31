@@ -31,6 +31,7 @@
 > **Scientific legitimacy audit (EN/VI):** [claims, evidence, limitations, and repair plan](docs/scientific_legitimacy_audit.md).
 > **Decoder v2 synthesis (EN/VI):** [joint decoding, counting-bound, weight-skew, channel and confidence studies](docs/decoder_v2_report.md).
 > **Evidence scope:** 0 independent external reproductions recorded. Results include algebraic tests, owner-run synthetic benchmarks, bounded MiniLM→BGE sentence-vector alignment, two learned-codebook precision probes on one pinned MiniLM model, and preregistered capsule-transfer studies. In the AG News transfer study, alignment improved over unaligned MiniLM but reached only 9.28% Top-1 versus 99.67% for BGE self-space. In the SST-2→E5 geometry follow-up, whitening reduced Top-1 by 4.09 pp versus centered Procrustes (5.03% versus 9.13%). These results do not demonstrate general latent-state communication between arbitrary LLMs or a safety guarantee. See the [bilingual scientific audit](docs/scientific_legitimacy_audit.md) and [raw experiments](https://github.com/song-nguyet/holoneuralese-science).
+> **Reverse-codebook result:** on preregistered SST-2/E5 at 512 anchors and K=32, mapping the receiver codebook back into MiniLM scored 7.94% Top-1 versus 9.13% for centered forward mapping (paired change −1.188 pp, 95% CI −2.141 to −0.250). It beat unaligned transfer but remained far below E5 self-space (86.83%); see the [bilingual report](docs/reverse_codebook_transfer.md) and [protocol](docs/reverse_codebook_transfer_preregistration.md).
 
 ---
 
@@ -1120,6 +1121,12 @@ The registered MiniLM→E5 test on the held-out SST-2 sentence pool asked whethe
 The same direction appeared in the AG News secondary pairs: whitening was 3.19 pp below centered Procrustes for BGE and 5.16 pp below for E5. E5 self-space reached 86.83% on the primary cell, far above the cross-model conditions. Results are owner-run and conditional on fixed English text pools; this falsifies this shrinkage-whitening repair under the tested protocol, not every possible learned map.
 
 Full bilingual analysis, pinned revisions, numerical amendment and reproduction steps: [`geometry-aware report`](docs/geometry_aware_cross_model_ood.md); frozen protocol: [`preregistration`](docs/geometry_aware_cross_model_ood_preregistration.md); code and aggregate rows: `benchmarks/geometry_aware_cross_model_ood.py` and `benchmarks/geometry_aware_cross_model_ood_results.jsonl`.
+
+## Reverse-codebook capsule transfer (2026-12-31)
+
+The registered MiniLM→E5 SST-2 test kept sender capsule vectors in MiniLM space and mapped only the receiver codebook backward using the transpose of the centered anchor Procrustes rotation. At 512 anchors/K=32/g4, reverse-codebook Top-1 was **7.94%**, below centered forward Procrustes at **9.13%**. The paired change was **−1.188 pp [95% CI −2.141, −0.250]**, so the reverse placement did not improve on the forward baseline. It did outperform unaligned MiniLM by **5.172 pp [4.391, 5.906]**, but remained **78.891 pp** below E5 self-space. This rejects the tested reverse-map placement as a better transfer method under this protocol, not all receiver-side or learned adaptations.
+
+Full bilingual report, pinned inputs, wire accounting and reproduction: [`reverse-codebook report`](docs/reverse_codebook_transfer.md); frozen protocol: [`preregistration`](docs/reverse_codebook_transfer_preregistration.md); runner and aggregate-only JSONL: `benchmarks/reverse_codebook_cross_model_transfer.py` and `benchmarks/reverse_codebook_cross_model_transfer_results.jsonl`.
 
 ## Space-link receiver: MAD winsorization + joint residual decode (2026-12-30)
 

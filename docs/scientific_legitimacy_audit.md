@@ -182,6 +182,15 @@ and should not be mistaken for independent replication.
   establish that all nonlinear or learned maps fail
   ([bilingual report](geometry_aware_cross_model_ood.md),
   [preregistration](geometry_aware_cross_model_ood_preregistration.md)).
+- A subsequent registered experiment moved the centered Procrustes transform
+  to the receiver codebook while keeping MiniLM capsules native. On SST-2→E5,
+  512 anchors, K=32, reverse-codebook Top-1 was 7.94%, below centered-forward
+  at 9.13%; paired change −1.188 pp [95% CI −2.141,−0.250]. Reverse mapping
+  exceeded unaligned transfer by +5.172 pp, but stayed 78.891 pp below E5
+  self-space. This rejects that tested placement as an improvement over the
+  forward map; it does not rule out other receiver-side or learned methods
+  ([report](reverse_codebook_transfer.md),
+  [preregistration](reverse_codebook_transfer_preregistration.md)).
 - Invite an outside group to run the scripts without author-provided caches;
   record environment, exact artifact hashes and deviations.
 - Test the receiver winsorizer on real channel traces and diverse synthetic
