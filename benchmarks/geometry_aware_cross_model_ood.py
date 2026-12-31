@@ -529,7 +529,7 @@ def main() -> None:
         "capsule_seed_formula": f"{CAPSULE_SEED_BASE} + {CAPSULE_SEED_STRIDE} * replicate",
         "role_namespace_seed": ROLE_NAMESPACE_SEED,
         "subset_ci_scope": "50 paired replicates conditional on each fixed pool; candidate subsets overlap across replicates",
-        "map_setup_bytes": DIMENSION * DIMENSION * 4 + DIMENSION * 4,
+        "map_setup_bytes": DIMENSION * DIMENSION * 4 + 2 * DIMENSION * 4,
         "python": sys.version.split()[0],
         "numpy": np.__version__,
     }

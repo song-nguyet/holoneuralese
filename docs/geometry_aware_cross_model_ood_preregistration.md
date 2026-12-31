@@ -57,9 +57,11 @@ computed or inspected. The benchmark now computes the same whitened
 orthogonal Procrustes objective by QR-reducing the two whitened anchor matrices,
 then taking the SVD of the reduced cross-product. When anchors are fewer than
 the embedding dimension, a deterministic QR completion pairs the
-unidentified nullspaces. This is one explicit orthogonal Procrustes optimum;
-the 512-anchor primary cell is full rank and has no nullspace completion. The
-partial JSONL from the failed implementation was overwritten before the
+unidentified nullspaces. This is one explicit orthogonal Procrustes optimum. At 512 anchors the raw
+paired cross-product has rank 382/384, leaving two directions completed by
+the reduced SVD; the 256-anchor condition has the larger ambient nullspace and
+uses the deterministic QR completion. The partial JSONL from the failed
+implementation was overwritten before the
 full sweep. The revised runner supports deterministic resume from complete
 replicate checkpoints; any incomplete replicate is discarded and recomputed
 with the amended QR method.

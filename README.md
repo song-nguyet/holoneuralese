@@ -29,7 +29,7 @@
 > **Reproducible experiments:** [HoloNeuralese Science Lab](https://github.com/song-nguyet/holoneuralese-science) — capacity, quantization, role-algebra ablations, adversarial probes, scripts and raw results.
 > **Scientific legitimacy audit (EN/VI):** [claims, evidence, limitations, and repair plan](docs/scientific_legitimacy_audit.md).
 > **Decoder v2 synthesis (EN/VI):** [joint decoding, counting-bound, weight-skew, channel and confidence studies](docs/decoder_v2_report.md).
-> **Evidence scope:** 0 independent external reproductions recorded. Results include algebraic tests, owner-run synthetic benchmarks, a bounded MiniLM→BGE sentence-embedding study, two learned-codebook precision probes on one pinned MiniLM model, and a preregistered MiniLM→BGE capsule-transfer stress test. Alignment improved Top-1 over an unaligned control, but the aligned capsule reached only 9.28% at its primary setting versus 99.67% in BGE self-space. These results do not demonstrate general latent-state communication between arbitrary LLMs or a safety guarantee. See the [bilingual scientific audit](docs/scientific_legitimacy_audit.md) and [raw experiments](https://github.com/song-nguyet/holoneuralese-science).
+> **Evidence scope:** 0 independent external reproductions recorded. Results include algebraic tests, owner-run synthetic benchmarks, bounded MiniLM→BGE sentence-vector alignment, two learned-codebook precision probes on one pinned MiniLM model, and preregistered capsule-transfer studies. In the AG News transfer study, alignment improved over unaligned MiniLM but reached only 9.28% Top-1 versus 99.67% for BGE self-space. In the SST-2→E5 geometry follow-up, whitening reduced Top-1 by 4.09 pp versus centered Procrustes (5.03% versus 9.13%). These results do not demonstrate general latent-state communication between arbitrary LLMs or a safety guarantee. See the [bilingual scientific audit](docs/scientific_legitimacy_audit.md) and [raw experiments](https://github.com/song-nguyet/holoneuralese-science).
 
 ---
 
@@ -1111,6 +1111,14 @@ preregistration:
 [`protocol`](docs/cross_model_capsule_transfer_agnews_preregistration.md);
 raw aggregate rows:
 `benchmarks/cross_model_capsule_transfer_agnews_results.jsonl`.
+
+## Geometry-aware cross-model capsule transfer (2026-12-31)
+
+The registered MiniLM→E5 test on the held-out SST-2 sentence pool asked whether covariance whitening repairs cross-model superposition. At 512 anchors/K=32/g4, whitened Procrustes scored **5.03% Top-1** versus **9.13%** for centered orthogonal Procrustes; the paired difference was **−4.09 pp [95% CI −4.94,−3.25]**. This reverses the preregistered +5 pp improvement hypothesis. Whitening also reduced isolated fp16-vector identity Top-1 from 99.80% to 93.39%, despite raising mean paired cosine from 0.7799 to 0.8484.
+
+The same direction appeared in the AG News secondary pairs: whitening was 3.19 pp below centered Procrustes for BGE and 5.16 pp below for E5. E5 self-space reached 86.83% on the primary cell, far above the cross-model conditions. Results are owner-run and conditional on fixed English text pools; this falsifies this shrinkage-whitening repair under the tested protocol, not every possible learned map.
+
+Full bilingual analysis, pinned revisions, numerical amendment and reproduction steps: [`geometry-aware report`](docs/geometry_aware_cross_model_ood.md); frozen protocol: [`preregistration`](docs/geometry_aware_cross_model_ood_preregistration.md); code and aggregate rows: `benchmarks/geometry_aware_cross_model_ood.py` and `benchmarks/geometry_aware_cross_model_ood_results.jsonl`.
 
 ## Space-link receiver: MAD winsorization + joint residual decode (2026-12-30)
 

@@ -172,6 +172,16 @@ and should not be mistaken for independent replication.
   criterion by a wide margin ([report](cross_model_capsule_transfer_agnews.md)).
   Individual-vector Procrustes success therefore did not preserve reliable
   multi-role superposition in this setting.
+- A prospective geometry-aware follow-up added E5-small-v2 and SST-2 movie-
+  review text. At the registered SST-2→E5 cell, whitened Procrustes scored
+  5.03% versus 9.13% for centered orthogonal Procrustes; paired change
+  −4.09 pp [95% CI −4.94,−3.25], opposite the registered +5 pp benefit claim.
+  Whitening also reduced direct fp16-vector Top-1 despite a higher mean paired
+  cosine. AG News→BGE and AG News→E5 secondary comparisons had the same
+  direction. This rejects the tested covariance-whitening repair and does not
+  establish that all nonlinear or learned maps fail
+  ([bilingual report](geometry_aware_cross_model_ood.md),
+  [preregistration](geometry_aware_cross_model_ood_preregistration.md)).
 - Invite an outside group to run the scripts without author-provided caches;
   record environment, exact artifact hashes and deviations.
 - Test the receiver winsorizer on real channel traces and diverse synthetic
