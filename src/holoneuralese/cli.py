@@ -15,7 +15,11 @@ from .unitary_hrr import (
 )
 from .procrustes_bridge import ProcrustesHeterogeneousBridge
 from .stego_firewall import HolographicStegoFirewall
-from .channel_robust import winsorize_channel_impulses
+from .channel_robust import (
+    winsorize_channel_impulses,
+    decode_roles_with_energy_fallback,
+    validate_energy_fallback_margin,
+)
 from .episodic_memory import EpisodicMemoryStore
 from .capsule import (
     encode_ntp_uri,
@@ -171,7 +175,8 @@ def compose_command(branches, dim=1024, bits=None, out=None, out_format="uri"):
 
 
 def decode_all_command(capsule, concepts, roles=None, refine_passes=0, restarts=0,
-                       winsorize=None, min_cosine=0.5, energy_tolerance=0.99):
+                       winsorize=None, min_cosine=0.5, energy_tolerance=0.99,
+                       energy_fallback_margin=None):
     """Programmatic decode-all against the deterministic concept codebook."""
     if not concepts:
         raise ValueError("at least one candidate concept is required")
@@ -180,6 +185,7 @@ def decode_all_command(capsule, concepts, roles=None, refine_passes=0, restarts=
             or not np.isfinite(float(energy_tolerance))
             or not 0.0 < float(energy_tolerance) <= 1.0):
         raise ValueError("energy_tolerance must be in (0, 1]")
+    validate_energy_fallback_margin(energy_fallback_margin)
     if winsorize is not None:
         capsule.psi = winsorize_channel_impulses(capsule.psi, float(winsorize))
     role_list = list(roles) if roles else list(capsule.manifest_roles)
@@ -187,16 +193,11 @@ def decode_all_command(capsule, concepts, roles=None, refine_passes=0, restarts=
     _, cb = sample_unitary_codebook(
         [f"concept::{c}" for c in concept_list], capsule.dim, capsule.namespace_seed
     )
-    checked = capsule.decode_all_residual_checked(
-        role_list, concept_list, cb,
+    checked, energy, used_fallback = decode_roles_with_energy_fallback(
+        capsule, concept_list, cb, role_list,
         min_cosine=float(min_cosine), refine_passes=int(refine_passes),
-        restarts=int(restarts),
+        restarts=int(restarts), energy_fallback_margin=energy_fallback_margin,
     )
-    energy = 0.0
-    if role_list and all(checked[r]["concept"] is not None for r in role_list):
-        energy = capsule.explained_energy_fraction(
-            role_list, concept_list, cb, [checked[r]["concept"] for r in role_list]
-        )
     return {
         "dim": capsule.dim,
         "roles": role_list,
@@ -204,6 +205,11 @@ def decode_all_command(capsule, concepts, roles=None, refine_passes=0, restarts=
         "restarts": int(restarts),
         "winsorize_sigma": float(winsorize) if winsorize is not None else None,
         "energy_tolerance": float(energy_tolerance),
+        "energy_fallback_margin": (
+            float(energy_fallback_margin)
+            if energy_fallback_margin is not None else None
+        ),
+        "used_single_role_fallback": bool(used_fallback),
         "explained_energy_fraction": round(float(energy), 6),
         "globally_consistent": bool(energy >= float(energy_tolerance)),
         "decoded": checked,
@@ -323,6 +329,10 @@ def main(argv=None):
     p_dec.add_argument("--winsorize", type=float, default=None)
     p_dec.add_argument("--min-cosine", type=float, default=0.5)
     p_dec.add_argument("--energy-tolerance", type=float, default=0.99)
+    p_dec.add_argument(
+        "--energy-fallback-margin", type=float, default=None,
+        help="Optional energy-gated low-SNR single-role fallback margin in [0,1] (heuristic).",
+    )
 
     p_mexp = sub.add_parser("memory-export", help="Export episodic memory to JSONL")
     p_mexp.add_argument("--db", type=str, default=None, help="SQLite DB path (default ~/.holoneuralese/...)")
@@ -386,6 +396,7 @@ def main(argv=None):
                 cap, concepts, roles=roles, refine_passes=args.refine,
                 restarts=args.restarts, winsorize=args.winsorize,
                 min_cosine=args.min_cosine, energy_tolerance=args.energy_tolerance,
+                energy_fallback_margin=args.energy_fallback_margin,
             )
             print(json.dumps(result, indent=2))
         elif args.cmd == "memory-export":
