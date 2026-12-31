@@ -29,6 +29,7 @@ hidden-state tổng quát, capacity trên LLM thật hay bảo đảm an toàn.
 | Alignment | robust trimmed Procrustes (`fit(..., robust=True)`) | `procrustes_bridge.py` |
 | Rust core | half-size real FFT (`rfft_real`/`irfft_real`), bind/unbind ~1.5x faster | `rust/src/lib.rs` |
 | Shared-codebook speed | `JointCodebookDecoder` spectral/role cache; batched final scoring; top-1/checked skip full ranked lists; 1.36-2.54x faster with 0 mismatches | `unitary_hrr.py`, `docs/joint_decoder_prepared.md` |
+| Flagship diversity receiver | `combine_diverse_capsules` / `decode_capsule_diverse`: repeated g3 frames with per-copy winsorization + mean/median; fewer bytes than f16 with large AWGN/burst gains | `channel_robust.py`, `docs/g3_diversity_receiver.md` |
 
 ## 2. Claim-by-claim evidence
 
@@ -251,6 +252,22 @@ remaining-role Top-1 1.0000. Random-noise refusal gate: 10/10 refused. MCP
 `holo_redact_codebook` exposes batch mode via `roles` (mutually exclusive with
 `role`). Details and limits: `docs/batch_codebook_redaction.md`.
 
+### 2.13 Flagship g3 repetition-diversity receiver
+
+`benchmarks/g3_diversity_receiver.py` ->
+`g3_diversity_receiver_results.jsonl` (d=1024, M=128, K=16/48, 20 trials/cell,
+per-copy 4-sigma winsorize, refine8): send a g3-quantized capsule over r
+independent channel uses, combine copies coordinate-wise (mean/median), then
+decode. At K=48, g3×2 mean uses 2430 B vs f16 2855 B (0.85x, 6 vs 16
+bits/coord) and raises Top-1: AWGN 0 dB 0.9135→0.9990, AWGN -6 dB
+0.2260→0.4115, AWGN -10 dB 0.0604→0.1406, 64-sample burst 0.6594→0.9823
+(paired 95% CIs exclude zero); g3×3 median reaches 1.0000 on 64-sample burst
+but costs 3645 B (1.28x f16). At K=16, g3×2 uses 1406 B vs f16 2343 B and
+raises AWGN -10 dB 0.3375→0.7094; g3×3 median uses 2109 B (0.90x) and reaches
+0.7375. Latency/channel uses scale with r and copies must see independent
+channel draws; owner-run synthetic only (details/limits:
+`docs/g3_diversity_receiver.md`).
+
 ## 3. What is still not established
 
 1. **No real learned-embedding decoder study.** The text codebook uses hashed
@@ -277,6 +294,7 @@ PYTHONPATH=src python benchmarks/weight_skew_robustness.py
 PYTHONPATH=src python benchmarks/text_codebook_capacity.py
 PYTHONPATH=src python benchmarks/space_joint_receiver.py
 PYTHONPATH=src python benchmarks/adaptive_energy_receiver.py
+PYTHONPATH=src python benchmarks/g3_diversity_receiver.py
 PYTHONPATH=src python benchmarks/global_energy_confidence.py
 PYTHONPATH=src python benchmarks/quantized_capsule.py
 PYTHONPATH=src python benchmarks/capsule_binary_wire.py

@@ -84,6 +84,11 @@ At `K=128` per-trial refine8 values were highly variable (e.g. g3
   0.7751 vs g4 0.8604 (paired −8.53 pp [−16.24, −0.23]) and i4 0.8158
   (−4.07 pp, CI includes 0). See
   [`g3 independent codebooks`](g3_independent_codebooks.md).
+- Repetition-diversity receiver follows the same low-bit tradeoff: two g3
+  frames can use fewer wire bytes than one f16 frame and, with per-copy
+  winsorization and coordinate mean/median, substantially outperform f16 on
+  AWGN and 64-sample bursts. See
+  [`g3 diversity receiver`](g3_diversity_receiver.md).
 
 ## Caveats
 

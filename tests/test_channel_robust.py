@@ -5,6 +5,8 @@ import numpy as np
 from holoneuralese import (
     HolographicThoughtCapsule,
     bind,
+    combine_diverse_capsules,
+    decode_capsule_diverse,
     decode_capsule_robust,
     sample_unitary_codebook,
     winsorize_channel_impulses,
@@ -224,6 +226,110 @@ class TestChannelRobust(unittest.TestCase):
         with self.assertRaises(ValueError):
             decode_all_command(
                 cap, concepts, energy_fallback_margin=1.1
+            )
+
+    def test_diverse_combine_mean_median_and_validation(self):
+        d, seed = 256, 7
+        rng = np.random.default_rng(seed)
+        base = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        base.psi = rng.normal(size=d)
+        base.manifest_roles = ["r0", "r1"]
+        plus = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        plus.psi = base.psi + 0.5
+        plus.manifest_roles = list(base.manifest_roles)
+        minus = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        minus.psi = base.psi - 0.5
+        minus.manifest_roles = list(base.manifest_roles)
+        corrupted = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        corrupted.psi = base.psi.copy()
+        corrupted.psi[:8] += 1000.0
+        corrupted.manifest_roles = list(base.manifest_roles)
+
+        mean = combine_diverse_capsules([base, plus, minus], method="mean")
+        np.testing.assert_allclose(mean.psi, base.psi, atol=1e-12)
+        self.assertEqual(mean.dim, d)
+        self.assertEqual(mean.namespace_seed, seed)
+        self.assertEqual(mean.manifest_roles, base.manifest_roles)
+        median = combine_diverse_capsules(
+            [base, base, corrupted], method="median"
+        )
+        np.testing.assert_allclose(median.psi, base.psi, atol=0.0)
+        # Per-copy winsorization happens before combining.
+        clipped = combine_diverse_capsules(
+            [base, corrupted], method="mean", winsorize_each_sigma=4.0
+        )
+        manual = (
+            winsorize_channel_impulses(base.psi, 4.0)
+            + winsorize_channel_impulses(corrupted.psi, 4.0)
+        ) / 2.0
+        np.testing.assert_allclose(clipped.psi, manual, atol=1e-12)
+        # Inputs are not mutated.
+        self.assertAlmostEqual(float(corrupted.psi[0] - base.psi[0]), 1000.0)
+
+        with self.assertRaises(ValueError):
+            combine_diverse_capsules([])
+        with self.assertRaises(ValueError):
+            combine_diverse_capsules([base], method="max")
+        with self.assertRaises(ValueError):
+            combine_diverse_capsules([base, object()])
+        wrong_dim = HolographicThoughtCapsule(dim=128, namespace_seed=seed)
+        wrong_dim.psi = np.zeros(128)
+        wrong_dim.manifest_roles = list(base.manifest_roles)
+        with self.assertRaises(ValueError):
+            combine_diverse_capsules([base, wrong_dim])
+        wrong_seed = HolographicThoughtCapsule(dim=d, namespace_seed=seed + 1)
+        wrong_seed.psi = base.psi.copy()
+        wrong_seed.manifest_roles = list(base.manifest_roles)
+        with self.assertRaises(ValueError):
+            combine_diverse_capsules([base, wrong_seed])
+        wrong_roles = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        wrong_roles.psi = base.psi.copy()
+        wrong_roles.manifest_roles = ["r0"]
+        with self.assertRaises(ValueError):
+            combine_diverse_capsules([base, wrong_roles])
+        with self.assertRaises(ValueError):
+            combine_diverse_capsules([base], winsorize_each_sigma=0)
+
+    def test_decode_capsule_diverse_median_rejects_corrupted_copy(self):
+        import math
+        from holoneuralese.unitary_hrr import deterministic_role_vector
+
+        d, n, k, seed = 512, 64, 8, 7
+        names = [f"c{i}" for i in range(n)]
+        _, cb = sample_unitary_codebook(names, d, seed)
+        roles = [f"r{i}" for i in range(k)]
+        rng = np.random.default_rng(seed)
+        ids = rng.choice(n, k, replace=False)
+        clean = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        for j in range(k):
+            clean.write_branch(roles[j], cb[int(ids[j])])
+        bad = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        bad.psi = clean.psi.copy()
+        bad.psi[:128] += 50.0 * (np.linalg.norm(clean.psi) / math.sqrt(d))
+        bad.manifest_roles = list(clean.manifest_roles)
+        out = decode_capsule_diverse(
+            [clean, clean, bad], names, cb, roles,
+            method="median", winsorize_each_sigma=None, refine_passes=8,
+        )
+        for j in range(k):
+            self.assertEqual(out[roles[j]][0], names[int(ids[j])])
+        checked = decode_capsule_diverse(
+            [clean, clean, bad], names, cb, roles,
+            method="median", winsorize_each_sigma=None, refine_passes=8,
+            min_cosine=0.5,
+        )
+        for j in range(k):
+            self.assertEqual(checked[roles[j]]["concept"], names[int(ids[j])])
+            self.assertTrue(checked[roles[j]]["accepted"])
+        fallback = decode_capsule_diverse(
+            [clean, clean, bad], names, cb, roles,
+            method="median", winsorize_each_sigma=None, refine_passes=8,
+            energy_fallback_margin=0.1,
+        )
+        self.assertIsInstance(fallback, dict)
+        with self.assertRaises(ValueError):
+            decode_capsule_diverse(
+                [clean], names, cb, roles, energy_fallback_margin=1.1
             )
 
     def test_mcp_decode_all_accepts_winsorize_sigma(self):
