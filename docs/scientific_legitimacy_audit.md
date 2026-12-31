@@ -191,6 +191,15 @@ and should not be mistaken for independent replication.
   forward map; it does not rule out other receiver-side or learned methods
   ([report](reverse_codebook_transfer.md),
   [preregistration](reverse_codebook_transfer_preregistration.md)).
+- A registered CCA subspace sweep on SST-2→E5 failed its fixed r=128 primary:
+  6.92% versus 9.13% for centered-forward Procrustes; paired change −2.203 pp
+  [95% CI −3.141,−1.234]. A fixed r=32 secondary rank reached 16.41% and was
+  +7.281 pp above the baseline at this cell; it also had positive point
+  estimates in all 18 pool/anchor/load cells. The rank sweep was not adjusted
+  for multiplicity and r=32 needs a separate confirmatory run. Higher ranks
+  declined sharply, and even r=32 remained far below receiver self-space
+  ([bilingual report](canonical_cca_subspace_transfer.md),
+  [preregistration and numerical amendment](canonical_cca_subspace_transfer_preregistration.md)).
 - Invite an outside group to run the scripts without author-provided caches;
   record environment, exact artifact hashes and deviations.
 - Test the receiver winsorizer on real channel traces and diverse synthetic
