@@ -25,6 +25,7 @@ from .stego_firewall import HolographicStegoFirewall
 from .channel_robust import (
     winsorize_channel_impulses,
     decode_roles_with_energy_fallback,
+    combine_diverse_capsules,
 )
 from .capsule import encode_ntp_uri, decode_ntp_uri
 
@@ -111,11 +112,24 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
     },
     {
         "name": "holo_decode_all",
-        "description": "Decode all roles of an NTP capsule jointly against one codebook using residual cross-talk cancellation. Each role's cosine is measured after cancelling the other decoded branches; accuracy still depends on load, weights and codebook.",
+        "description": "Decode all roles of an NTP capsule jointly against one codebook using residual cross-talk cancellation. Provide either `ntp_uri` (single capsule) or `ntp_uris` (2+ independently received diversity copies combined coordinate-wise mean/median before decoding). Each role's cosine is measured after cancelling the other decoded branches; accuracy still depends on load, weights and codebook.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "ntp_uri": {"type": "string"},
+                "ntp_uri": {"type": "string", "description": "Single capsule URI; mutually exclusive with ntp_uris."},
+                "ntp_uris": {
+                    "type": "array", "items": {"type": "string"},
+                    "maxItems": 64,
+                    "description": "Diversity copies: matching-metadata URIs independently received, combined with diversity_method before decoding; mutually exclusive with ntp_uri.",
+                },
+                "diversity_method": {
+                    "enum": ["mean", "median"], "default": "mean",
+                    "description": "Coordinate-wise combining for ntp_uris (median rejects sparse outliers when fewer than half copies are corrupted at a coordinate).",
+                },
+                "winsorize_each_sigma": {
+                    "type": "number", "exclusiveMinimum": 0, "maximum": 1_000_000, "default": 4.0,
+                    "description": "Per-copy MAD winsorization threshold applied before diversity combining (ntp_uris path).",
+                },
                 "roles": {"type": "array", "items": {"type": "string"}},
                 "candidate_concepts": {"type": "array", "items": {"type": "string"}},
                 "min_cosine": {"type": "number", "default": 0.5},
@@ -138,7 +152,7 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                     "type": "number",
                     "exclusiveMinimum": 0,
                     "maximum": 1_000_000,
-                    "description": "Optional receiver-side MAD winsorization threshold (e.g. 4.0) applied to psi before decoding; helps sparse impulses/bursts, not diffuse noise.",
+                    "description": "Optional receiver-side MAD winsorization threshold (e.g. 4.0) applied to psi before decoding; helps sparse impulses/bursts, not diffuse noise. Single-uri path.",
                 },
                 "energy_tolerance": {
                     "type": "number",
@@ -154,7 +168,7 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                     "description": "Optional energy-gated low-SNR fallback margin: if the joint fit's explained energy is below min(1, K*log2(M)/dim + margin), fall back to independent single-role ranking on the (optionally winsorized) vector. Heuristic, not FEC; validate per codebook/channel.",
                 },
             },
-            "required": ["ntp_uri", "candidate_concepts"],
+            "required": ["candidate_concepts"],
         },
     },
     {
@@ -347,7 +361,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         "holo_surgical_redact": {"ntp_uri", "role", "specific_concept", "semantic_rff"},
         "holo_redact_codebook": {"ntp_uri", "role", "roles", "candidate_concepts", "refine_passes", "min_cosine", "min_explained_energy", "semantic_rff"},
         "holo_firewall_audit": {"ntp_uri", "sanitize"},
-        "holo_decode_all": {"ntp_uri", "roles", "candidate_concepts", "min_cosine", "semantic_rff", "refine_passes", "restarts", "winsorize_sigma", "energy_tolerance", "energy_fallback_margin"},
+        "holo_decode_all": {"ntp_uri", "ntp_uris", "diversity_method", "winsorize_each_sigma", "roles", "candidate_concepts", "min_cosine", "semantic_rff", "refine_passes", "restarts", "winsorize_sigma", "energy_tolerance", "energy_fallback_margin"},
         "holo_resonator_demo": {"actors", "actions", "targets", "true_triple_indices", "dim"},
         "holo_memory_commit": {"session_id", "topic", "branches"},
         "holo_memory_recall": {"query_text", "role_to_unbind", "candidate_concepts", "top_k", "refine_passes", "session_id"},
@@ -416,7 +430,22 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         text("ntp_uri", True)
         if "sanitize" in args and type(args["sanitize"]) is not bool: raise ValueError("invalid flag")
     elif name == "holo_decode_all":
-        text("ntp_uri", True); arr("candidate_concepts", strings=True)
+        arr("candidate_concepts", strings=True)
+        has_uri = "ntp_uri" in args
+        has_uris = "ntp_uris" in args
+        if has_uri == has_uris:
+            raise ValueError("provide exactly one of ntp_uri or ntp_uris")
+        if has_uri:
+            text("ntp_uri", True)
+            if "diversity_method" in args or "winsorize_each_sigma" in args:
+                raise ValueError("diversity options require ntp_uris")
+        else:
+            arr("ntp_uris", strings=True, min_len=1, max_len=64)
+            if "winsorize_sigma" in args:
+                raise ValueError("use winsorize_each_sigma with ntp_uris")
+        if "diversity_method" in args and args["diversity_method"] not in ("mean", "median"):
+            raise ValueError("invalid diversity_method")
+        if "winsorize_each_sigma" in args and (isinstance(args["winsorize_each_sigma"], bool) or not isinstance(args["winsorize_each_sigma"], (int, float)) or not np.isfinite(float(args["winsorize_each_sigma"])) or not 0.0 < float(args["winsorize_each_sigma"]) <= 1e6): raise ValueError("invalid winsorize_each_sigma")
         if "roles" in args: arr("roles", strings=True)
         if "min_cosine" in args and (isinstance(args["min_cosine"], bool) or not isinstance(args["min_cosine"], (int, float)) or not np.isfinite(float(args["min_cosine"])) or not -1.0 <= float(args["min_cosine"]) <= 1.0): raise ValueError("invalid min_cosine")
         if "semantic_rff" in args and type(args["semantic_rff"]) is not bool: raise ValueError("invalid flag")
@@ -598,14 +627,54 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         }
 
     if name == "holo_decode_all":
+        cands = list(args["candidate_concepts"])
+        sem = bool(args.get("semantic_rff", False))
+        tol = float(args.get("energy_tolerance", 0.99))
+        margin = args.get("energy_fallback_margin")
+        if "ntp_uris" in args:
+            copies = []
+            for uri in args["ntp_uris"]:
+                cap_copy, _ = decode_ntp_uri(uri)
+                copies.append(cap_copy)
+            method = args.get("diversity_method", "mean")
+            winsor_each = float(args.get("winsorize_each_sigma", 4.0))
+            combined = combine_diverse_capsules(
+                copies, method=method, winsorize_each_sigma=winsor_each
+            )
+            roles = list(args.get("roles") or combined.manifest_roles)
+            cb = _concept_codebook(
+                cands, combined.dim, combined.namespace_seed, sem
+            )
+            checked, energy, used_fallback = decode_roles_with_energy_fallback(
+                combined, cands, cb, roles,
+                min_cosine=float(args.get("min_cosine", 0.5)),
+                refine_passes=int(args.get("refine_passes", 0)),
+                restarts=int(args.get("restarts", 0)),
+                energy_fallback_margin=margin,
+            )
+            return {
+                "dim": combined.dim,
+                "roles": roles,
+                "semantic_rff": sem,
+                "refine_passes": int(args.get("refine_passes", 0)),
+                "restarts": int(args.get("restarts", 0)),
+                "winsorize_sigma": None,
+                "diversity_copies": len(copies),
+                "diversity_method": method,
+                "winsorize_each_sigma": winsor_each,
+                "energy_tolerance": tol,
+                "energy_fallback_margin": float(margin) if margin is not None else None,
+                "used_single_role_fallback": bool(used_fallback),
+                "explained_energy_fraction": round(float(energy), 6),
+                "globally_consistent": bool(energy >= tol),
+                "decoded": checked,
+                "accepted_roles": [r for r in roles if checked[r]["accepted"]],
+            }
         cap, _ = decode_ntp_uri(args["ntp_uri"])
         if "winsorize_sigma" in args:
             cap.psi = winsorize_channel_impulses(cap.psi, float(args["winsorize_sigma"]))
-        cands = list(args["candidate_concepts"])
         roles = list(args.get("roles") or cap.manifest_roles)
-        sem = bool(args.get("semantic_rff", False))
         cb = _concept_codebook(cands, cap.dim, cap.namespace_seed, sem)
-        margin = args.get("energy_fallback_margin")
         checked, energy, used_fallback = decode_roles_with_energy_fallback(
             cap, cands, cb, roles,
             min_cosine=float(args.get("min_cosine", 0.5)),
@@ -613,7 +682,6 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             restarts=int(args.get("restarts", 0)),
             energy_fallback_margin=margin,
         )
-        tol = float(args.get("energy_tolerance", 0.99))
         return {
             "dim": cap.dim,
             "roles": roles,

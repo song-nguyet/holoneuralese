@@ -58,6 +58,11 @@ class TestReviewRegressions(unittest.TestCase):
         ]
         self.assertEqual(fallback_schema.get("minimum"), 0)
         self.assertEqual(fallback_schema.get("maximum"), 1)
+        self.assertIn("ntp_uris", tool["inputSchema"]["properties"])
+        self.assertEqual(
+            tool["inputSchema"]["properties"]["diversity_method"]["enum"],
+            ["mean", "median"],
+        )
 
     def test_pypi_workflow_uses_pinned_trusted_publishing(self):
         workflow = (
@@ -131,7 +136,7 @@ class TestReviewRegressions(unittest.TestCase):
             'name = "holoneuralese-rs"\nversion = "2.1.0"', cargo_lock
         )
         self.assertIn(
-            "Run all 148 mathematical & MCP JSON-RPC unit tests", readme
+            "Run all 149 mathematical & MCP JSON-RPC unit tests", readme
         )
         self.assertIn("Exposes **13 live MCP tools (`v2.1.0`)**", readme)
         self.assertIn("MCP%20Server-13%20Tools", readme)

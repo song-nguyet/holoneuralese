@@ -271,7 +271,9 @@ channel draws; owner-run synthetic only (details/limits:
 15 trials/cell): x3 median reaches 0.8361/0.6611 at 128/256-sample bursts vs
 f16 0.2056/0.0486, but correlated AWGN rho=0.9/1.0 makes x2 mean 0.8458/0.8639
 vs f16 0.8958/0.8889 (−5.0/−2.5 pp), and identical coherent bursts collapse
-x2/x3 to g3×1 (0.7056). Details: `docs/g3_diversity_envelope.md`.
+x2/x3 to g3×1 (0.7056). MCP `holo_decode_all` exposes the diversity path via
+`ntp_uris` (mutually exclusive with `ntp_uri`), `diversity_method` mean/median,
+and `winsorize_each_sigma`. Details: `docs/g3_diversity_envelope.md`.
 
 ## 3. What is still not established
 

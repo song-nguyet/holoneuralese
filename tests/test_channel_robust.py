@@ -332,6 +332,71 @@ class TestChannelRobust(unittest.TestCase):
                 [clean], names, cb, roles, energy_fallback_margin=1.1
             )
 
+    def test_mcp_decode_all_diversity_ntp_uris(self):
+        import json
+        from holoneuralese import encode_ntp_uri
+        from holoneuralese.mcp_server import handle_jsonrpc_request
+
+        def call(name, args, req_id=1):
+            return handle_jsonrpc_request({
+                "jsonrpc": "2.0", "id": req_id, "method": "tools/call",
+                "params": {"name": name, "arguments": args},
+            })
+
+        d, seed = 256, 7
+        concepts = [f"c{i}" for i in range(8)]
+        _, cb = sample_unitary_codebook(
+            [f"concept::{c}" for c in concepts], d, seed
+        )
+        roles = [f"r{j}" for j in range(6)]
+        rng = np.random.default_rng(seed)
+        ids = rng.choice(len(concepts), len(roles), replace=False)
+        clean = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        for j, role in enumerate(roles):
+            clean.write_branch(role, cb[int(ids[j])])
+        bad = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        bad.psi = clean.psi.copy()
+        bad.psi[:64] += 100.0 * (
+            np.linalg.norm(clean.psi) / np.sqrt(d)
+        )
+        bad.manifest_roles = list(clean.manifest_roles)
+        uris = [
+            encode_ntp_uri(clean, quantize_fp16=True),
+            encode_ntp_uri(clean, quantize_fp16=True),
+            encode_ntp_uri(bad, quantize_fp16=True),
+        ]
+        resp = call("holo_decode_all", {
+            "ntp_uris": uris, "diversity_method": "median",
+            "winsorize_each_sigma": 4.0,
+            "candidate_concepts": concepts, "refine_passes": 8,
+        }, 2)
+        self.assertFalse(resp["result"]["isError"])
+        payload = json.loads(resp["result"]["content"][0]["text"])
+        self.assertEqual(payload["diversity_copies"], 3)
+        self.assertEqual(payload["diversity_method"], "median")
+        self.assertEqual(payload["winsorize_each_sigma"], 4.0)
+        self.assertEqual(payload["roles"], roles)
+        for j, role in enumerate(roles):
+            self.assertEqual(
+                payload["decoded"][role]["concept"],
+                concepts[int(ids[j])],
+            )
+            self.assertTrue(payload["decoded"][role]["accepted"])
+        for bad_args in (
+            {"candidate_concepts": concepts},
+            {"ntp_uri": uris[0], "ntp_uris": uris,
+             "candidate_concepts": concepts},
+            {"ntp_uris": [], "candidate_concepts": concepts},
+            {"ntp_uris": uris, "diversity_method": "max",
+             "candidate_concepts": concepts},
+            {"ntp_uris": uris, "winsorize_each_sigma": 0,
+             "candidate_concepts": concepts},
+            {"ntp_uris": uris, "winsorize_sigma": 4.0,
+             "candidate_concepts": concepts},
+        ):
+            bad_resp = call("holo_decode_all", bad_args, 3)
+            self.assertIn("error", bad_resp)
+
     def test_mcp_decode_all_accepts_winsorize_sigma(self):
         import json
         from holoneuralese.mcp_server import handle_jsonrpc_request

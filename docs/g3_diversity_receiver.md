@@ -39,6 +39,12 @@ result = decode_capsule_diverse(
 - `decode_capsule_diverse(...)` is the receiver convenience wrapper: combine
   then `decode_all_residual` (or the checked/energy-fallback path when
   `min_cosine`/`energy_fallback_margin` is supplied).
+- MCP `holo_decode_all` exposes the same path with `ntp_uris` (1-64 URIs,
+  mutually exclusive with single `ntp_uri`), `diversity_method` (`mean` or
+  `median`), and `winsorize_each_sigma` (default 4.0). It validates matching
+  metadata, combines, then decodes; responses include `diversity_copies`,
+  `diversity_method`, and `winsorize_each_sigma`. Using `winsorize_sigma` with
+  `ntp_uris` is rejected (use `winsorize_each_sigma`).
 - `wire_bytes` below is `r * len(raw_frame)`; every repeated frame carries its
   full metadata (no hidden header compression). Latency/channel-use count is
   `r` times one transmit. Diversity assumes independent channel realizations

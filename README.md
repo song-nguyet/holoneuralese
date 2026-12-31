@@ -123,7 +123,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 148 mathematical & MCP JSON-RPC unit tests
+# Run all 149 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -143,7 +143,7 @@ cd rust && cargo test --release && cargo run --release
 ```
 Exposes **13 live MCP tools (`v2.1.0`)**:
 - `holo_compose_capsule`, `holo_query_branch`, `holo_surgical_redact`, `holo_redact_codebook` *(single `role` or batch `roles`; experimental semantic-RFF option; codebook-guided redaction requires an authoritative codebook; redaction quality depends on codebook and target distribution and is not a safety guarantee)*
-- `holo_firewall_audit`, `holo_decode_all` (joint residual decoding of every role), `holo_resonator_demo`
+- `holo_firewall_audit`, `holo_decode_all` (joint residual decoding of every role; optional `ntp_uris` + `diversity_method` mean/median repetition-diversity path and `energy_fallback_margin`), `holo_resonator_demo`
 - **Persistent SQLite episodic memory bus:** `holo_memory_commit`, `holo_memory_recall`, `holo_memory_merge`, `holo_memory_export`, `holo_memory_import`, and `holo_memory_delete` — store/retrieve/backup/delete compressed records across sessions (validated, idempotent JSON records, max 200 per call); semantic usefulness depends on the stored representation and recall query.
 - **Optional Rust C-ABI FFI (`native_accel.py`):** Python `fast_bind` / `fast_unbind` can load a compiled `libholoneuralese_rs` via `ctypes`; performance depends on the host and may be slower than NumPy.
 
@@ -1218,7 +1218,9 @@ RF data, FEC comparison or independent replication. Full tables/CIs and
 limits: [`g3 diversity receiver`](docs/g3_diversity_receiver.md),
 [`g3 diversity envelope`](docs/g3_diversity_envelope.md); raw rows:
 `benchmarks/g3_diversity_receiver_results.jsonl`,
-`benchmarks/g3_diversity_envelope_results.jsonl`.
+`benchmarks/g3_diversity_envelope_results.jsonl`. MCP `holo_decode_all`
+exposes the receiver path via `ntp_uris` + `diversity_method` (mutually
+exclusive with single `ntp_uri`) and `winsorize_each_sigma`.
 
 ## Binary NTP1 wire API (2026-12-30)
 
