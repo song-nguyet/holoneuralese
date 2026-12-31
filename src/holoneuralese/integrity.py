@@ -169,6 +169,7 @@ def reconstruct_from_decoded(
     joint: bool = True,
     refine_passes: int = 0,
     restarts: int = 0,
+    fit_amplitudes: bool = False,
 ) -> Tuple[HolographicThoughtCapsule, Dict[str, Tuple[str, float]]]:
     """Project psi onto the valid branch subspace at the receiving boundary.
 
@@ -188,7 +189,19 @@ def reconstruct_from_decoded(
     ``joint=False`` for the legacy independent per-role decode. The optional
     ``refine_passes`` / ``restarts`` are forwarded to the joint decoder (see
     ``decode_all_residual``); they are ignored when ``joint=False``.
+
+    ``fit_amplitudes=False`` (default) rebuilds every selected branch with
+    unit weight, matching the original structural-projection behavior.
+    ``fit_amplitudes=True`` jointly least-squares-fits branch amplitudes over
+    all selected manifest branches (shared ``_fit_chosen_branches`` fit) and
+    writes those weights, preserving unequal or negative branch weights on
+    clean capsules. This is an explicit tradeoff: fitting amplitudes can also
+    absorb a small component of an additive payload into the rebuilt branch
+    subspace, so measure the steganography/redaction tradeoff before enabling
+    it in a sanitization pipeline.
     """
+    if type(fit_amplitudes) is not bool:
+        raise ValueError("fit_amplitudes must be a bool")
     rebuilt = HolographicThoughtCapsule(
         dim=capsule.dim, namespace_seed=capsule.namespace_seed
     )
@@ -208,7 +221,19 @@ def reconstruct_from_decoded(
             ranked = capsule.decode_against_codebook(role, names, codebook)
             name, sim = ranked[0]
             decoded[role] = (name, sim)
-    for role in roles:
-        name = decoded[role][0]
-        rebuilt.write_branch(role, codebook[index[name]])
+    if fit_amplitudes and roles:
+        chosen = [decoded[role][0] for role in roles]
+        coef, _rhs, cb, picks = capsule._fit_chosen_branches(
+            roles, names, codebook, chosen
+        )
+        for pos, role in enumerate(roles):
+            row = cb[int(picks[pos])]
+            row_norm = float(np.linalg.norm(row))
+            rebuilt.write_branch(
+                role, row, float(coef[pos] * row_norm)
+            )
+    else:
+        for role in roles:
+            name = decoded[role][0]
+            rebuilt.write_branch(role, codebook[index[name]])
     return rebuilt, decoded

@@ -123,7 +123,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 149 mathematical & MCP JSON-RPC unit tests
+# Run all 150 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -605,6 +605,18 @@ to 1.000 (joint); at K=32 both are 1.000. The stage-1 spread-spectrum erasure
 gate still passes, and the reported cosine is the residual-adjusted cosine.
 Script/results: `benchmarks/joint_reconstruct.py`,
 `benchmarks/joint_reconstruct_results.jsonl`.
+
+`reconstruct_from_decoded(..., fit_amplitudes=True)` optionally fits branch
+amplitudes jointly by least squares and writes those weights. In a synthetic
+study (d=512, M=64, K=16, 10 trials/mode), signed-weight reconstruction cosine
+rose from **−0.148** (default unit-weight rebuild) to **1.000** with fitted
+amplitudes; positive-unequal rose 0.906→1.000; unit weights were unchanged.
+The tradeoff is honest: amplitude fitting projects ~17–19% of an additive
+spread-spectrum payload into the rebuilt branch subspace and raises probe bit
+match to ~0.83–0.86 in the Stage-1 probe, so it remains **opt-in** and the
+default structural projection is unchanged. Details/limits:
+[`weight-preserving reconstruction`](docs/weight_preserving_reconstruction.md);
+raw rows: `benchmarks/weight_preserving_reconstruction_results.jsonl`.
 
 `surgical_redact()` now removes the redacted role from `manifest_roles` (the
 branch is gone from `psi`), so a re-encoded capsule and the MCP

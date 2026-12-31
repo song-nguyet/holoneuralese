@@ -85,6 +85,48 @@ class TestStructuralProjection(unittest.TestCase):
             self.assertLess(recovered / total, 0.60, f"amp={amp}")
             self.assertGreater(correct / branches, 0.95, f"amp={amp}")
 
+    def test_weight_preserving_reconstruction_option(self):
+        from holoneuralese import cosine_similarity
+        rng = np.random.default_rng(11)
+        d, k, m = 256, 8, 64
+        names = [f"wc{i}" for i in range(m)]
+        _, cb = sample_unitary_codebook(names, d, 7)
+        roles = [f"wr{j}" for j in range(k)]
+        ids = rng.choice(m, k, replace=False)
+        weights = np.array([-1.0, 0.4, 1.7, -0.6, 0.9, 2.0, 0.2, -1.4])
+        cap = HolographicThoughtCapsule(dim=d, namespace_seed=7)
+        for j in range(k):
+            cap.write_branch(roles[j], cb[int(ids[j])], float(weights[j]))
+        old, old_dec = reconstruct_from_decoded(
+            cap, names, cb, refine_passes=8
+        )
+        new, new_dec = reconstruct_from_decoded(
+            cap, names, cb, refine_passes=8, fit_amplitudes=True
+        )
+        self.assertEqual(old_dec, new_dec)
+        for j in range(k):
+            self.assertEqual(new_dec[roles[j]][0], names[int(ids[j])])
+        self.assertLess(
+            cosine_similarity(cap.psi, old.psi), 0.5
+        )
+        self.assertGreater(
+            cosine_similarity(cap.psi, new.psi), 0.999999
+        )
+        self.assertLess(
+            float(np.linalg.norm(cap.psi - new.psi)), 1e-7
+        )
+        with self.assertRaises(ValueError):
+            reconstruct_from_decoded(
+                cap, names, cb, fit_amplitudes="yes"
+            )
+        empty = HolographicThoughtCapsule(dim=d, namespace_seed=7)
+        rebuilt, decoded = reconstruct_from_decoded(
+            empty, names, cb, fit_amplitudes=True
+        )
+        self.assertEqual(decoded, {})
+        self.assertEqual(rebuilt.manifest_roles, [])
+        self.assertEqual(float(np.linalg.norm(rebuilt.psi)), 0.0)
+
     def test_quantization_alone_is_insufficient_at_int4(self):
         # Honest limit pinned: int4 projection does NOT erase the payload.
         rng = np.random.default_rng(20261227)

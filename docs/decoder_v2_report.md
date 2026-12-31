@@ -20,7 +20,7 @@ hidden-state tổng quát, capacity trên LLM thật hay bảo đảm an toàn.
 | Area | New capability | Where |
 |---|---|---|
 | Joint decoding | `decode_all_residual(_ranked/_checked/_report)`, `decode_capsule_joint`; greedy cross-talk cancellation, optional `refine_passes` block-coordinate LS refinement and `restarts` multi-start | `src/holoneuralese/unitary_hrr.py` |
-| Reconstruction / redaction | `reconstruct_from_decoded(..., joint=True, refine_passes, restarts)`; `surgical_redact` drops the role from `manifest_roles`; `redact_roles_codebook` batch-removes multiple roles in one joint fit | `src/holoneuralese/integrity.py`, `unitary_hrr.py` |
+| Reconstruction / redaction | `reconstruct_from_decoded(..., joint=True, refine_passes, restarts, fit_amplitudes=False)`; `surgical_redact` drops the role from `manifest_roles`; `redact_roles_codebook` batch-removes multiple roles in one joint fit | `src/holoneuralese/integrity.py`, `unitary_hrr.py` |
 | Confidence | per-role |cosine| gate (`min_cosine`), global `explained_energy_fraction`, `globally_consistent` (`energy_tolerance`) | `unitary_hrr.py`, MCP `holo_decode_all`, CLI `decode-all` |
 | Robust receiver | MAD 4-sigma winsorization + joint decode (`decode_capsule_robust`, MCP `winsorize_sigma`) | `channel_robust.py`, `mcp_server.py` |
 | Wire precision | uniform `i4`/`i8`, Gaussian Lloyd-Max `g4`, 3-bit Gaussian `g3`, raw/zlib binary frames (`encode_ntp_bytes`/`decode_ntp_bytes`), MCP/CLI `bits="g4"/"g3"` | `capsule.py`, `mcp_server.py`, `cli.py` |
@@ -275,6 +275,18 @@ x2/x3 to g3×1 (0.7056). MCP `holo_decode_all` exposes the diversity path via
 `ntp_uris` (mutually exclusive with `ntp_uri`), `diversity_method` mean/median,
 and `winsorize_each_sigma`. Details: `docs/g3_diversity_envelope.md`.
 
+### 2.14 Weight-preserving reconstruction tradeoff
+
+`benchmarks/weight_preserving_reconstruction.py` ->
+`weight_preserving_reconstruction_results.jsonl` (d=512/M=64/K=16, 10
+trials/mode; stego same as stage-1 probe, d=1024/M=200/K=32): default
+unit-weight rebuild cosine 0.906 on positive-unequal weights and −0.148 on
+signed weights; `fit_amplitudes=True` restores both to 1.000 (residual
+~1e-9). However fitted amplitudes project ~17-19% of the spread-spectrum
+payload and raise probe bit match from 0.0 (no residual) to ~0.83-0.86, so the
+option stays opt-in and default sanitization behavior is unchanged. Details:
+`docs/weight_preserving_reconstruction.md`.
+
 ## 3. What is still not established
 
 1. **No real learned-embedding decoder study.** The text codebook uses hashed
@@ -303,6 +315,7 @@ PYTHONPATH=src python benchmarks/space_joint_receiver.py
 PYTHONPATH=src python benchmarks/adaptive_energy_receiver.py
 PYTHONPATH=src python benchmarks/g3_diversity_receiver.py
 PYTHONPATH=src python benchmarks/g3_diversity_envelope.py
+PYTHONPATH=src python benchmarks/weight_preserving_reconstruction.py
 PYTHONPATH=src python benchmarks/global_energy_confidence.py
 PYTHONPATH=src python benchmarks/quantized_capsule.py
 PYTHONPATH=src python benchmarks/capsule_binary_wire.py
