@@ -1208,10 +1208,17 @@ f16 2343 B (0.60×) and raises AWGN -10 dB from 0.3375→**0.7094**; g3×3
 median uses 2109 B (0.90×) and reaches 0.7375. Clean/impulse/16-burst/fade
 cells saturate at 1.0. Tradeoff: r=2/3 costs 2/3 channel uses (latency/slots),
 assumes independent channel draws per copy, and g3×3 at K=48 is 3645 B
-(1.28× f16). Owner-run synthetic study, not RF data, FEC comparison or
-independent replication. Full tables/CIs and limits:
-[`g3 diversity receiver`](docs/g3_diversity_receiver.md); raw rows:
-`benchmarks/g3_diversity_receiver_results.jsonl`.
+(1.28× f16). A stress-test envelope (`benchmarks/g3_diversity_envelope.py`,
+15 trials/cell) shows x3 median still reaches 0.8361/0.6611 Top-1 at 128/256-
+sample bursts while f16 collapses to 0.2056/0.0486; it also exposes the
+failure modes: at copy-noise correlation rho=0.9/1.0 x2 mean drops to
+0.8458/0.8639 versus f16 0.8958/0.8889 (−5.0/−2.5 pp), and identical coherent
+bursts reduce x2/x3 exactly to g3×1 (0.7056). Owner-run synthetic studies, not
+RF data, FEC comparison or independent replication. Full tables/CIs and
+limits: [`g3 diversity receiver`](docs/g3_diversity_receiver.md),
+[`g3 diversity envelope`](docs/g3_diversity_envelope.md); raw rows:
+`benchmarks/g3_diversity_receiver_results.jsonl`,
+`benchmarks/g3_diversity_envelope_results.jsonl`.
 
 ## Binary NTP1 wire API (2026-12-30)
 

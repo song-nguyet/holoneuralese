@@ -266,7 +266,12 @@ but costs 3645 B (1.28x f16). At K=16, g3×2 uses 1406 B vs f16 2343 B and
 raises AWGN -10 dB 0.3375→0.7094; g3×3 median uses 2109 B (0.90x) and reaches
 0.7375. Latency/channel uses scale with r and copies must see independent
 channel draws; owner-run synthetic only (details/limits:
-`docs/g3_diversity_receiver.md`).
+`docs/g3_diversity_receiver.md`). Stress-test envelope
+(`benchmarks/g3_diversity_envelope.py` -> `g3_diversity_envelope_results.jsonl`,
+15 trials/cell): x3 median reaches 0.8361/0.6611 at 128/256-sample bursts vs
+f16 0.2056/0.0486, but correlated AWGN rho=0.9/1.0 makes x2 mean 0.8458/0.8639
+vs f16 0.8958/0.8889 (−5.0/−2.5 pp), and identical coherent bursts collapse
+x2/x3 to g3×1 (0.7056). Details: `docs/g3_diversity_envelope.md`.
 
 ## 3. What is still not established
 
@@ -295,6 +300,7 @@ PYTHONPATH=src python benchmarks/text_codebook_capacity.py
 PYTHONPATH=src python benchmarks/space_joint_receiver.py
 PYTHONPATH=src python benchmarks/adaptive_energy_receiver.py
 PYTHONPATH=src python benchmarks/g3_diversity_receiver.py
+PYTHONPATH=src python benchmarks/g3_diversity_envelope.py
 PYTHONPATH=src python benchmarks/global_energy_confidence.py
 PYTHONPATH=src python benchmarks/quantized_capsule.py
 PYTHONPATH=src python benchmarks/capsule_binary_wire.py

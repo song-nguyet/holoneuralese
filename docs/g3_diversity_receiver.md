@@ -120,6 +120,17 @@ than f16 and reaches 0.9969 / 0.7375 at -6 / -10 dB.
   accuracy there; the measured gains are concentrated in AWGN and 64-sample
   burst cells.
 
+## Operating envelope and failure modes
+
+A follow-up stress test (`benchmarks/g3_diversity_envelope.py`,
+`g3_diversity_envelope_results.jsonl`) maps burst length/amplitude, correlated
+AWGN, and overlapping bursts at K=48 (15 trials/cell). Highlights: x3 median
+reaches 0.8361/0.6611 Top-1 at 128/256-sample bursts vs f16 0.2056/0.0486;
+but at copy-noise correlation rho=0.9/1.0, x2 mean falls to 0.8458/0.8639 vs
+f16 0.8958/0.8889 (−5.0/−2.5 pp), and identical coherent bursts make x2/x3
+equal g3×1 (0.7056). Details:
+[`g3 diversity envelope`](g3_diversity_envelope.md).
+
 ## Caveats
 
 Owner-run synthetic study on one Android/Termux VM, 20 trials/cell, one
