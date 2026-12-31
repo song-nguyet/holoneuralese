@@ -27,6 +27,7 @@ from .channel_robust import (
     decode_roles_with_energy_fallback,
     combine_diverse_capsules,
 )
+from .integrity import reconstruct_from_decoded
 from .capsule import encode_ntp_uri, decode_ntp_uri
 
 TOOLS_SCHEMA: List[Dict[str, Any]] = [
@@ -169,6 +170,25 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                 },
             },
             "required": ["candidate_concepts"],
+        },
+    },
+    {
+        "name": "holo_reconstruct",
+        "description": "Decode manifest roles against candidate_concepts and rebuild a clean capsule from the selected codebook values (structural projection). Optional roles subset; joint decoding + refinement; semantic_rff matching compose; opt-in fit_amplitudes preserves unequal/negative weights but weakens spread-spectrum erasure (see docs/weight_preserving_reconstruction.md). Requires an authoritative codebook; not a universal sanitization or safety guarantee.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "ntp_uri": {"type": "string"},
+                "candidate_concepts": {"type": "array", "items": {"type": "string"}},
+                "roles": {"type": "array", "items": {"type": "string"}},
+                "semantic_rff": {"type": "boolean", "default": False},
+                "joint": {"type": "boolean", "default": True},
+                "refine_passes": {"type": "integer", "minimum": 0, "maximum": 256, "default": 0},
+                "restarts": {"type": "integer", "minimum": 0, "maximum": 64, "default": 0},
+                "fit_amplitudes": {"type": "boolean", "default": False},
+                "bits": {"enum": [4, 8, "g4", "g3"]},
+            },
+            "required": ["ntp_uri", "candidate_concepts"],
         },
     },
     {
@@ -362,6 +382,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         "holo_redact_codebook": {"ntp_uri", "role", "roles", "candidate_concepts", "refine_passes", "min_cosine", "min_explained_energy", "semantic_rff"},
         "holo_firewall_audit": {"ntp_uri", "sanitize"},
         "holo_decode_all": {"ntp_uri", "ntp_uris", "diversity_method", "winsorize_each_sigma", "roles", "candidate_concepts", "min_cosine", "semantic_rff", "refine_passes", "restarts", "winsorize_sigma", "energy_tolerance", "energy_fallback_margin"},
+        "holo_reconstruct": {"ntp_uri", "candidate_concepts", "roles", "semantic_rff", "joint", "refine_passes", "restarts", "fit_amplitudes", "bits"},
         "holo_resonator_demo": {"actors", "actions", "targets", "true_triple_indices", "dim"},
         "holo_memory_commit": {"session_id", "topic", "branches"},
         "holo_memory_recall": {"query_text", "role_to_unbind", "candidate_concepts", "top_k", "refine_passes", "session_id"},
@@ -426,6 +447,18 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         if "min_cosine" in args and (isinstance(args["min_cosine"], bool) or not isinstance(args["min_cosine"], (int, float)) or not np.isfinite(float(args["min_cosine"])) or not -1.0 <= float(args["min_cosine"]) <= 1.0): raise ValueError("invalid min_cosine")
         if "min_explained_energy" in args and (isinstance(args["min_explained_energy"], bool) or not isinstance(args["min_explained_energy"], (int, float)) or not np.isfinite(float(args["min_explained_energy"])) or not 0.0 < float(args["min_explained_energy"]) <= 1.0): raise ValueError("invalid min_explained_energy")
         if "semantic_rff" in args and type(args["semantic_rff"]) is not bool: raise ValueError("invalid flag")
+    elif name == "holo_reconstruct":
+        text("ntp_uri", True); arr("candidate_concepts", strings=True)
+        if "roles" in args: arr("roles", strings=True)
+        for flag in ("semantic_rff", "joint", "fit_amplitudes"):
+            if flag in args and type(args[flag]) is not bool:
+                raise ValueError("invalid flag")
+        if "refine_passes" in args and (type(args["refine_passes"]) is not int or not 0 <= args["refine_passes"] <= 256): raise ValueError("invalid refine_passes")
+        if "restarts" in args and (type(args["restarts"]) is not int or not 0 <= args["restarts"] <= 64): raise ValueError("invalid restarts")
+        if "bits" in args and not (
+            args["bits"] in ("g4", "g3")
+            or (type(args["bits"]) is int and args["bits"] in (4, 8))
+        ): raise ValueError("invalid bits")
     elif name == "holo_firewall_audit":
         text("ntp_uri", True)
         if "sanitize" in args and type(args["sanitize"]) is not bool: raise ValueError("invalid flag")
@@ -696,6 +729,61 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             "globally_consistent": bool(energy >= tol),
             "decoded": checked,
             "accepted_roles": [r for r in roles if checked[r]["accepted"]],
+        }
+
+    if name == "holo_reconstruct":
+        cap, _ = decode_ntp_uri(args["ntp_uri"])
+        candidates = list(args["candidate_concepts"])
+        sem = bool(args.get("semantic_rff", False))
+        cb = _concept_codebook(candidates, cap.dim, cap.namespace_seed, sem)
+        if "roles" in args:
+            roles = list(args["roles"])
+            if any(role not in cap.manifest_roles for role in roles):
+                raise ValueError("roles must be a subset of capsule manifest_roles")
+            if len(set(roles)) != len(roles):
+                raise ValueError("roles must not contain duplicates")
+            work = HolographicThoughtCapsule(
+                dim=cap.dim, namespace_seed=cap.namespace_seed
+            )
+            work.psi = cap.psi.copy()
+            work.manifest_roles = roles
+        else:
+            work = cap
+        joint = bool(args.get("joint", True))
+        fit = bool(args.get("fit_amplitudes", False))
+        rebuilt, decoded = reconstruct_from_decoded(
+            work, candidates, cb,
+            joint=joint,
+            refine_passes=int(args.get("refine_passes", 0)),
+            restarts=int(args.get("restarts", 0)),
+            fit_amplitudes=fit,
+        )
+        bits = args.get("bits")
+        rebuilt_uri = encode_ntp_uri(rebuilt, quantize_fp16=True, bits=bits)
+        if bits is None:
+            quantization = "f16"
+        elif bits in ("g4", "g3"):
+            quantization = bits
+        else:
+            quantization = f"i{bits}"
+        return {
+            "rebuilt_ntp_uri": rebuilt_uri,
+            "byte_length": len(rebuilt_uri),
+            "dim": rebuilt.dim,
+            "semantic_rff": sem,
+            "joint": joint,
+            "fit_amplitudes": fit,
+            "refine_passes": int(args.get("refine_passes", 0)),
+            "restarts": int(args.get("restarts", 0)),
+            "quantization": quantization,
+            "decoded": {
+                role: {
+                    "concept": name,
+                    "cosine": round(float(cos), 4),
+                }
+                for role, (name, cos) in decoded.items()
+            },
+            "remaining_roles": rebuilt.manifest_roles,
         }
 
     if name == "holo_firewall_audit":

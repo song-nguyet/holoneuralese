@@ -40,7 +40,7 @@ class TestMcpStdio(unittest.TestCase):
             self.assertEqual(init["result"]["serverInfo"]["name"], "holoneuralese-mcp")
             send({"jsonrpc": "2.0", "method": "notifications/initialized"})
             tools = call({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
-            self.assertEqual(len(tools["result"]["tools"]), 13)
+            self.assertEqual(len(tools["result"]["tools"]), 14)
             comp = call({
                 "jsonrpc": "2.0", "id": 3, "method": "tools/call",
                 "params": {"name": "holo_compose_capsule", "arguments": {

@@ -127,6 +127,80 @@ class TestStructuralProjection(unittest.TestCase):
         self.assertEqual(rebuilt.manifest_roles, [])
         self.assertEqual(float(np.linalg.norm(rebuilt.psi)), 0.0)
 
+    def test_mcp_reconstruct_weighted_and_roles_subset(self):
+        import json
+        from holoneuralese import cosine_similarity, decode_ntp_uri
+        from holoneuralese.mcp_server import handle_jsonrpc_request
+
+        def call(name, args, req_id=1):
+            return handle_jsonrpc_request({
+                "jsonrpc": "2.0", "id": req_id, "method": "tools/call",
+                "params": {"name": name, "arguments": args},
+            })
+
+        concepts = ["ca", "cb", "cc", "other"]
+        comp = call("holo_compose_capsule", {
+            "branches": [
+                {"role": "a", "concept": "ca", "weight": 1.0},
+                {"role": "b", "concept": "cb", "weight": 0.5},
+                {"role": "c", "concept": "cc", "weight": -0.4},
+            ],
+            "dim": 256,
+        })
+        uri = json.loads(comp["result"]["content"][0]["text"])["ntp_uri"]
+        original, _ = decode_ntp_uri(uri)
+
+        fitted = call("holo_reconstruct", {
+            "ntp_uri": uri, "candidate_concepts": concepts,
+            "fit_amplitudes": True, "refine_passes": 8,
+        }, 2)
+        self.assertFalse(fitted["result"]["isError"])
+        fp = json.loads(fitted["result"]["content"][0]["text"])
+        self.assertTrue(fp["fit_amplitudes"])
+        self.assertEqual(fp["quantization"], "f16")
+        self.assertEqual(fp["remaining_roles"], ["a", "b", "c"])
+        self.assertEqual(
+            {r: v["concept"] for r, v in fp["decoded"].items()},
+            {"a": "ca", "b": "cb", "c": "cc"},
+        )
+        rebuilt_fit, _ = decode_ntp_uri(fp["rebuilt_ntp_uri"])
+        cos_fit = cosine_similarity(original.psi, rebuilt_fit.psi)
+        self.assertGreater(cos_fit, 0.999)
+
+        default = call("holo_reconstruct", {
+            "ntp_uri": uri, "candidate_concepts": concepts,
+            "refine_passes": 8,
+        }, 3)
+        dp = json.loads(default["result"]["content"][0]["text"])
+        rebuilt_default, _ = decode_ntp_uri(dp["rebuilt_ntp_uri"])
+        cos_default = cosine_similarity(original.psi, rebuilt_default.psi)
+        self.assertGreater(cos_fit, cos_default + 0.05)
+
+        subset = call("holo_reconstruct", {
+            "ntp_uri": uri, "candidate_concepts": concepts,
+            "roles": ["a", "c"], "fit_amplitudes": True,
+            "refine_passes": 8, "bits": "g3",
+        }, 4)
+        sp = json.loads(subset["result"]["content"][0]["text"])
+        self.assertEqual(sp["remaining_roles"], ["a", "c"])
+        self.assertEqual(set(sp["decoded"]), {"a", "c"})
+        self.assertEqual(sp["quantization"], "g3")
+
+        for bad_args in (
+            {"ntp_uri": uri, "candidate_concepts": concepts,
+             "roles": ["missing"]},
+            {"ntp_uri": uri, "candidate_concepts": concepts,
+             "roles": ["a", "a"]},
+            {"ntp_uri": uri, "candidate_concepts": concepts,
+             "fit_amplitudes": "yes"},
+            {"ntp_uri": uri, "candidate_concepts": concepts,
+             "joint": "yes"},
+            {"ntp_uri": uri, "candidate_concepts": concepts,
+             "bits": 5},
+        ):
+            bad = call("holo_reconstruct", bad_args, 5)
+            self.assertIn("error", bad)
+
     def test_quantization_alone_is_insufficient_at_int4(self):
         # Honest limit pinned: int4 projection does NOT erase the payload.
         rng = np.random.default_rng(20261227)

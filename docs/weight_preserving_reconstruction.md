@@ -24,6 +24,12 @@ refine_passes=0, restarts=0, fit_amplitudes=False)`:
   `_fit_chosen_branches` least-squares fit and write those weights. Returns the
   same `(rebuilt, decoded)` pair. Empty manifests are handled without fitting.
 - Non-bool `fit_amplitudes` raises `ValueError`.
+- MCP `holo_reconstruct` exposes the same operation: `ntp_uri`,
+  `candidate_concepts`, optional `roles` subset (must match manifest),
+  `semantic_rff`, `joint`, `refine_passes`, `restarts`, `fit_amplitudes`
+  (default false), and output `bits` (`4/8/"g4"/"g3"`). Response includes
+  `rebuilt_ntp_uri`, `quantization`, `fit_amplitudes`, `joint`, `decoded`
+  concepts/cosines, and `remaining_roles`.
 
 ## Protocol
 

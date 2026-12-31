@@ -291,8 +291,9 @@ unit-weight rebuild cosine 0.906 on positive-unequal weights and −0.148 on
 signed weights; `fit_amplitudes=True` restores both to 1.000 (residual
 ~1e-9). However fitted amplitudes project ~17-19% of the spread-spectrum
 payload and raise probe bit match from 0.0 (no residual) to ~0.83-0.86, so the
-option stays opt-in and default sanitization behavior is unchanged. Details:
-`docs/weight_preserving_reconstruction.md`.
+option stays opt-in and default sanitization behavior is unchanged. MCP
+`holo_reconstruct` exposes the option (plus `roles` subset, semantic-rff, and
+output `bits`). Details: `docs/weight_preserving_reconstruction.md`.
 
 ### 2.15 Shared fit reuse in report/redaction
 
