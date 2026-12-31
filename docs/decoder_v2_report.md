@@ -30,6 +30,7 @@ hidden-state tổng quát, capacity trên LLM thật hay bảo đảm an toàn.
 | Rust core | half-size real FFT (`rfft_real`/`irfft_real`), bind/unbind ~1.5x faster | `rust/src/lib.rs` |
 | Shared-codebook speed | `JointCodebookDecoder` spectral/role cache; batched final scoring; top-1/checked skip full ranked lists; 1.36-2.54x faster with 0 mismatches | `unitary_hrr.py`, `docs/joint_decoder_prepared.md` |
 | Flagship diversity receiver | `combine_diverse_capsules` / `decode_capsule_diverse`: repeated g3 frames with per-copy winsorization + mean/median; fewer bytes than f16 with large AWGN/burst gains | `channel_robust.py`, `docs/g3_diversity_receiver.md` |
+| Fit reuse | Report and redaction reuse final-pick LS fit/amplitudes; report 1.10-1.24x, batch redaction 1.22x faster with identical outputs | `unitary_hrr.py`, `docs/report_fit_reuse.md` |
 
 ## 2. Claim-by-claim evidence
 
@@ -287,6 +288,16 @@ payload and raise probe bit match from 0.0 (no residual) to ~0.83-0.86, so the
 option stays opt-in and default sanitization behavior is unchanged. Details:
 `docs/weight_preserving_reconstruction.md`.
 
+### 2.15 Shared fit reuse in report/redaction
+
+`benchmarks/report_fit_reuse.py` -> `report_fit_reuse_results.jsonl`
+(d=1024/M=256, 2 fixed-seed trials × 3 timed calls/cell): reusing the
+spectral decoder's final-pick LS fit makes `decode_all_residual_report`
+1.10-1.24x faster across K=48/96/112 and refine 0/8, with identical decoded
+mappings and max energy difference <1e-15; batch redaction (K=96, 24 targets,
+refine8) is 1.22x faster with identical psi/roles/energy. Details/limits:
+`docs/report_fit_reuse.md`.
+
 ## 3. What is still not established
 
 1. **No real learned-embedding decoder study.** The text codebook uses hashed
@@ -316,6 +327,7 @@ PYTHONPATH=src python benchmarks/adaptive_energy_receiver.py
 PYTHONPATH=src python benchmarks/g3_diversity_receiver.py
 PYTHONPATH=src python benchmarks/g3_diversity_envelope.py
 PYTHONPATH=src python benchmarks/weight_preserving_reconstruction.py
+PYTHONPATH=src python benchmarks/report_fit_reuse.py
 PYTHONPATH=src python benchmarks/global_energy_confidence.py
 PYTHONPATH=src python benchmarks/quantized_capsule.py
 PYTHONPATH=src python benchmarks/capsule_binary_wire.py

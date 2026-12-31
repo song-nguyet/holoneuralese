@@ -171,7 +171,8 @@ def _joint_decode_scores_prepared(
     *,
     f_cb_conj_w: Optional[np.ndarray] = None,
     f_roles_conj: Optional[np.ndarray] = None,
-) -> np.ndarray:
+    return_fit: bool = False,
+):
     """Compute final other-branches-cancelled cosine scores [K, M].
 
     This is the shared numerical core of the capsule methods and
@@ -181,10 +182,10 @@ def _joint_decode_scores_prepared(
     ``decode_all_residual_ranked``'s per-role ranking.
     """
     n_roles = f_roles.shape[0]
+    w = np.full(f_psi.shape[0], 2.0)
+    w[0] = 1.0
+    w[-1] = 1.0
     if f_cb_conj_w is None:
-        w = np.full(f_psi.shape[0], 2.0)
-        w[0] = 1.0
-        w[-1] = 1.0
         f_cb_conj_w = np.conj(f_cb) * w[None, :]
     if f_roles_conj is None:
         f_roles_conj = np.conj(f_roles)
@@ -214,11 +215,10 @@ def _joint_decode_scores_prepared(
             residual -= f_roles[idx] * (amp * f_cb[j])
         return local
 
+    fitted_energy = None
+    fitted_coef = None
     if refine_passes > 0 or restarts > 0:
         ridge = 1e-9 * np.eye(n_roles)
-        w = np.full(f_psi.shape[0], 2.0)
-        w[0] = 1.0
-        w[-1] = 1.0
 
         def fit_amplitudes(fb: np.ndarray):
             fw = np.conj(fb) * w[None, :]
@@ -268,6 +268,8 @@ def _joint_decode_scores_prepared(
         picks_arr = best_solution[0]
         amps_arr = best_solution[1]
         f_bound = best_solution[2]
+        fitted_energy = float(best_solution[3])
+        fitted_coef = np.asarray(amps_arr, dtype=np.float64).copy()
         residual_hat = f_psi - amps_arr @ f_bound
     else:
         # Fast path: greedy pass only.  Keep the same residual update order as
@@ -298,7 +300,72 @@ def _joint_decode_scores_prepared(
     row_norms = np.linalg.norm(u_mat, axis=1) + 1e-15
     scores = (u_mat @ cb.T) / (row_norms[:, None] * cb_norms[None, :])
     np.clip(scores, -1.0, 1.0, out=scores)
+    if return_fit:
+        final_picks = np.argmax(np.abs(scores), axis=1).astype(np.int64)
+        if (fitted_energy is not None
+                and np.array_equal(final_picks, picks_arr)):
+            fit_picks = np.asarray(picks_arr, dtype=np.int64).copy()
+            fit_coef = fitted_coef
+            fit_energy = fitted_energy
+        else:
+            # Greedy-only path (or a non-converged refinement pass) has final
+            # score picks that may differ from the internal greedy picks, so
+            # fit the chosen branches once here rather than refitting later.
+            fit_picks = final_picks
+            final_bound = f_roles * f_cb[final_picks]
+            ridge = 1e-9 * np.eye(n_roles)
+            fw = np.conj(final_bound) * w[None, :]
+            gram = np.real(fw @ final_bound.T) / dim
+            rhs = np.real(fw @ f_psi) / dim
+            try:
+                fit_coef = np.linalg.solve(gram + ridge, rhs)
+            except np.linalg.LinAlgError:
+                fit_coef = np.linalg.lstsq(gram, rhs, rcond=None)[0]
+            fit_coef = np.asarray(fit_coef, dtype=np.float64).copy()
+            fit_energy = float(np.dot(rhs, fit_coef))
+        return scores, {
+            "picks": fit_picks,
+            "coef": fit_coef,
+            "fitted_energy": float(fit_energy),
+        }
     return scores
+
+
+def _checked_mapping_from_scores(
+    role_list: List[str],
+    names_list: List[str],
+    scores: np.ndarray,
+    min_cosine: float,
+) -> Dict[str, dict]:
+    """Build the checked per-role mapping from a final score matrix."""
+    threshold = float(min_cosine)
+    n_roles, n_candidates = scores.shape
+    best = np.argmax(np.abs(scores), axis=1)
+    if n_candidates > 1:
+        masked = np.abs(scores).copy()
+        masked[np.arange(n_roles), best] = -np.inf
+        runner = np.argmax(masked, axis=1)
+    else:
+        runner = None
+    out: Dict[str, dict] = {}
+    for i, role in enumerate(role_list):
+        j = int(best[i])
+        cos = float(scores[i, j])
+        if runner is not None:
+            k = int(runner[i])
+            runner_name = names_list[k]
+            runner_cos = float(scores[i, k])
+        else:
+            runner_name = None
+            runner_cos = None
+        out[role] = {
+            "concept": names_list[j],
+            "cosine": cos,
+            "accepted": bool(abs(cos) >= threshold),
+            "runner_up": runner_name,
+            "runner_up_cosine": runner_cos,
+        }
+    return out
 
 
 @dataclass
@@ -357,6 +424,8 @@ class HolographicThoughtCapsule:
         codebook: np.ndarray,
         refine_passes: int = 0,
         restarts: int = 0,
+        *,
+        return_fit: bool = False,
     ):
         """Validate inputs and return final other-branches-cancelled scores."""
         role_list = _validate_decode_roles(roles)
@@ -378,11 +447,49 @@ class HolographicThoughtCapsule:
         f_cb = np.fft.rfft(cb, axis=1)  # [M, F]
         f_psi = np.fft.rfft(self.psi)
         total_energy = float(np.dot(self.psi, self.psi))
-        scores = _joint_decode_scores_prepared(
+        result = _joint_decode_scores_prepared(
             f_psi, f_roles, f_cb, cb, cb_norms, self.dim,
             refine_passes, restarts, total_energy,
+            return_fit=return_fit,
         )
-        return role_list, names_list, scores
+        if return_fit:
+            scores, fit_info = result
+            return role_list, names_list, scores, fit_info
+        return role_list, names_list, result
+
+    def _decode_checked_with_fit(
+        self,
+        roles: List[str],
+        names: List[str],
+        codebook: np.ndarray,
+        min_cosine: float = 0.5,
+        refine_passes: int = 0,
+        restarts: int = 0,
+    ):
+        """Checked decode plus reused global-fit energy/amplitudes.
+
+        Returns ``(checked, explained_energy_fraction, fit_info)``.  The LS
+        fit is computed once inside the spectral decoder and shared by
+        report/redaction paths instead of refitting after checked decoding.
+        """
+        prepared = self._joint_decode_scores(
+            roles, names, codebook, refine_passes=refine_passes,
+            restarts=restarts, return_fit=True,
+        )
+        if prepared is None:
+            return {}, 0.0, None
+        role_list, names_list, scores, fit_info = prepared
+        checked = _checked_mapping_from_scores(
+            role_list, names_list, scores, min_cosine
+        )
+        total_energy = float(np.dot(self.psi, self.psi))
+        if total_energy <= 1e-30:
+            energy = 0.0
+        else:
+            energy = float(np.clip(
+                fit_info["fitted_energy"] / total_energy, 0.0, 1.0
+            ))
+        return checked, energy, fit_info
 
     def decode_all_residual(
         self,
@@ -585,16 +692,11 @@ class HolographicThoughtCapsule:
                 or not math.isfinite(float(energy_tolerance))
                 or not 0.0 < float(energy_tolerance) <= 1.0):
             raise ValueError("energy_tolerance must be finite and in (0, 1]")
-        checked = self.decode_all_residual_checked(
-            roles, names, codebook, min_cosine=min_cosine,
+        role_list = list(roles)
+        checked, energy, _fit_info = self._decode_checked_with_fit(
+            role_list, names, codebook, min_cosine=min_cosine,
             refine_passes=refine_passes, restarts=restarts,
         )
-        role_list = list(roles)
-        chosen = [checked[r]["concept"] for r in role_list]
-        if role_list and all(c is not None for c in chosen):
-            energy = self.explained_energy_fraction(role_list, names, codebook, chosen)
-        else:
-            energy = 0.0
         return {
             "decoded": checked,
             "accepted_roles": [r for r in role_list if checked[r]["accepted"]],
@@ -693,7 +795,7 @@ class HolographicThoughtCapsule:
                     or not 0.0 < float(min_explained_energy) <= 1.0):
                 raise ValueError("min_explained_energy must be finite and in (0, 1]")
         roles = list(dict.fromkeys(self.manifest_roles))
-        checked = self.decode_all_residual_checked(
+        checked, explained, fit_info = self._decode_checked_with_fit(
             roles, names, codebook, min_cosine=min_cosine,
             refine_passes=refine_passes, restarts=restarts,
         )
@@ -708,11 +810,9 @@ class HolographicThoughtCapsule:
         chosen = [checked[r]["concept"] for r in roles]
         if any(c is None for c in chosen):
             raise ValueError("decoded concept missing from names")
-        coef, rhs, cb, picks = self._fit_chosen_branches(roles, names, codebook, chosen)
-        total_energy = float(np.sum(self.psi * self.psi))
-        explained = 0.0 if total_energy <= 1e-30 else float(
-            np.clip(float(np.dot(rhs, coef)) / total_energy, 0.0, 1.0)
-        )
+        coef = fit_info["coef"]
+        picks = fit_info["picks"]
+        cb = np.asarray(codebook, dtype=np.float64)
         if (min_explained_energy is not None
                 and explained < float(min_explained_energy)):
             raise ValueError(
@@ -783,7 +883,7 @@ class HolographicThoughtCapsule:
                     or not 0.0 < float(min_explained_energy) <= 1.0):
                 raise ValueError("min_explained_energy must be finite and in (0, 1]")
         roles = list(dict.fromkeys(self.manifest_roles))
-        checked = self.decode_all_residual_checked(
+        checked, explained, fit_info = self._decode_checked_with_fit(
             roles, names, codebook, min_cosine=min_cosine,
             refine_passes=refine_passes, restarts=restarts,
         )
@@ -800,11 +900,10 @@ class HolographicThoughtCapsule:
         for c in chosen:
             if c not in index:
                 raise ValueError("decoded concept missing from names")
-        coef, rhs, cb, picks = self._fit_chosen_branches(roles, names, codebook, chosen)
+        coef = fit_info["coef"]
+        picks = fit_info["picks"]
+        cb = np.asarray(codebook, dtype=np.float64)
         total_energy = float(np.dot(self.psi, self.psi))
-        explained = 0.0 if total_energy <= 1e-30 else float(
-            np.clip(float(np.dot(rhs, coef)) / total_energy, 0.0, 1.0)
-        )
         if (min_explained_energy is not None
                 and explained < float(min_explained_energy)):
             raise ValueError(
@@ -869,34 +968,9 @@ class HolographicThoughtCapsule:
         if prepared is None:
             return {}
         role_list, names_list, scores = prepared
-        threshold = float(min_cosine)
-        n_roles, n_candidates = scores.shape
-        best = np.argmax(np.abs(scores), axis=1)
-        if n_candidates > 1:
-            masked = np.abs(scores).copy()
-            masked[np.arange(n_roles), best] = -np.inf
-            runner = np.argmax(masked, axis=1)
-        else:
-            runner = None
-        out: Dict[str, dict] = {}
-        for i, role in enumerate(role_list):
-            j = int(best[i])
-            cos = float(scores[i, j])
-            if runner is not None:
-                k = int(runner[i])
-                runner_name = names_list[k]
-                runner_cos = float(scores[i, k])
-            else:
-                runner_name = None
-                runner_cos = None
-            out[role] = {
-                "concept": names_list[j],
-                "cosine": cos,
-                "accepted": bool(abs(cos) >= threshold),
-                "runner_up": runner_name,
-                "runner_up_cosine": runner_cos,
-            }
-        return out
+        return _checked_mapping_from_scores(
+            role_list, names_list, scores, min_cosine
+        )
 
 
 def decode_capsule_joint(

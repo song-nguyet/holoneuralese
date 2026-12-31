@@ -60,6 +60,28 @@ class TestEnergyReport(unittest.TestCase):
         self.assertLess(rep_n["explained_energy_fraction"], 0.9)
         self.assertEqual(rep_n["accepted_roles"], [])
 
+    def test_report_reuses_fit_with_same_energy_as_explicit_refit(self):
+        cap, names, cb, roles, idx = self._cap()
+        for refine in (0, 8):
+            rep = cap.decode_all_residual_report(
+                roles, names, cb, min_cosine=0.5, refine_passes=refine
+            )
+            checked = cap.decode_all_residual_checked(
+                roles, names, cb, min_cosine=0.5, refine_passes=refine
+            )
+            chosen = [checked[r]["concept"] for r in roles]
+            explicit = cap.explained_energy_fraction(
+                roles, names, cb, chosen
+            )
+            self.assertEqual(rep["decoded"], checked)
+            self.assertAlmostEqual(
+                rep["explained_energy_fraction"], explicit, places=10
+            )
+            self.assertEqual(
+                rep["accepted_roles"],
+                [r for r in roles if checked[r]["accepted"]],
+            )
+
     def test_validation(self):
         cap, names, cb, roles, idx = self._cap()
         good = [names[i] for i in idx]

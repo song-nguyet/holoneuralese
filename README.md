@@ -123,7 +123,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 150 mathematical & MCP JSON-RPC unit tests
+# Run all 151 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -675,6 +675,17 @@ guarantee; MCP `holo_redact_codebook` exposes the batch path via a `roles`
 array (mutually exclusive with `role`). Details and limits:
 [`batch codebook redaction`](docs/batch_codebook_redaction.md); raw rows:
 `benchmarks/batch_codebook_redaction_results.jsonl`.
+
+**Fit reuse in report/redaction (2026-12-31).** The spectral decoder now
+returns its final-pick LS fit for `decode_all_residual_report`,
+`redact_role_codebook`, and `redact_roles_codebook`, avoiding a second
+FFT+Gram refit. In fixed-seed d=1024/M=256 cells, report calls were
+1.10-1.24x faster across K=48/96/112 and refine 0/8 with decoded mappings
+identical and energy difference <1e-15; batch redaction (K=96, 24 targets,
+refine8) was 1.22x faster with identical final psi/roles. Owner-run
+synthetic timings, not independent replication. Details:
+[`report fit reuse`](docs/report_fit_reuse.md); raw rows:
+`benchmarks/report_fit_reuse_results.jsonl`.
 
 ## Decoder capacity frontier: greedy -> block-coordinate refinement -> multi-start (2026-12-30)
 
