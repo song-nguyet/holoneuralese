@@ -109,6 +109,110 @@ def decode_roles_with_energy_fallback(
     return single, float(energy), True
 
 
+def combine_diverse_capsules(
+    capsules,
+    method: str = "mean",
+    *,
+    winsorize_each_sigma=None,
+):
+    """Combine independently received capsule copies coordinate-wise.
+
+    Parameters
+    ----------
+    capsules:
+        One or more decoded ``HolographicThoughtCapsule`` copies with matching
+        ``dim``, ``namespace_seed`` and ``manifest_roles`` (for example copies
+        of one transmitted capsule received over independent channel uses).
+    method:
+        ``"mean"`` averages coordinates; ``"median"`` takes the coordinate-wise
+        median, which rejects sparse outliers/bursts when fewer than half the
+        copies are corrupted at that coordinate.
+    winsorize_each_sigma:
+        Optional MAD winsorization threshold applied to each copy before
+        combining (e.g. 4.0). ``None`` combines raw received vectors.
+
+    Returns a new capsule whose ``psi`` is the combined vector and whose
+    metadata comes from the first copy. Does not mutate inputs.
+    """
+    from .unitary_hrr import HolographicThoughtCapsule
+
+    caps = list(capsules)
+    if not caps:
+        raise ValueError("capsules must be nonempty")
+    if method not in ("mean", "median"):
+        raise ValueError("method must be 'mean' or 'median'")
+    first = caps[0]
+    if not isinstance(first, HolographicThoughtCapsule):
+        raise ValueError("capsules must contain HolographicThoughtCapsule objects")
+    dim = first.dim
+    seed = first.namespace_seed
+    roles = list(first.manifest_roles)
+    rows = []
+    for cap in caps:
+        if not isinstance(cap, HolographicThoughtCapsule):
+            raise ValueError("capsules must contain HolographicThoughtCapsule objects")
+        if (cap.dim != dim or cap.namespace_seed != seed
+                or list(cap.manifest_roles) != roles):
+            raise ValueError("capsules must have matching dim, namespace_seed, and manifest_roles")
+        psi = np.asarray(cap.psi, dtype=np.float64)
+        if winsorize_each_sigma is not None:
+            psi = winsorize_channel_impulses(psi, winsorize_each_sigma)
+        rows.append(psi)
+    stacked = np.vstack(rows)
+    combined = (np.mean(stacked, axis=0) if method == "mean"
+                else np.median(stacked, axis=0))
+    out = HolographicThoughtCapsule(dim=dim, namespace_seed=seed)
+    out.psi = combined
+    out.manifest_roles = roles
+    return out
+
+
+def decode_capsule_diverse(
+    capsules,
+    names,
+    codebook,
+    roles=None,
+    *,
+    method: str = "mean",
+    winsorize_each_sigma=4.0,
+    refine_passes: int = 0,
+    restarts: int = 0,
+    min_cosine=None,
+    energy_fallback_margin=None,
+):
+    """Combine diverse capsule copies then jointly decode all roles.
+
+    A repetition-diversity receiver for low-bit quantized capsules: each copy
+    is independently received, optionally winsorized, combined coordinate-wise
+    (``mean`` or ``median``), and passed to the joint residual decoder (with
+    the optional energy fallback). Defaults to per-copy 4-sigma winsorization;
+    pass ``winsorize_each_sigma=None`` to disable. Returns the same mapping as
+    ``decode_all_residual`` when ``min_cosine`` is None (or checked mapping
+    when given), following ``decode_capsule_robust``'s conventions.
+    """
+    combined = combine_diverse_capsules(
+        capsules, method=method, winsorize_each_sigma=winsorize_each_sigma
+    )
+    role_list = list(roles) if roles is not None else list(combined.manifest_roles)
+    if min_cosine is None and energy_fallback_margin is None:
+        return combined.decode_all_residual(
+            role_list, names, codebook,
+            refine_passes=refine_passes, restarts=restarts,
+        )
+    checked_min = float(min_cosine) if min_cosine is not None else 0.0
+    checked, _energy, _used = decode_roles_with_energy_fallback(
+        combined, names, codebook, role_list,
+        min_cosine=checked_min, refine_passes=refine_passes,
+        restarts=restarts, energy_fallback_margin=energy_fallback_margin,
+    )
+    if min_cosine is None:
+        return {
+            role: (checked[role]["concept"], checked[role]["cosine"])
+            for role in role_list
+        }
+    return checked
+
+
 def decode_capsule_robust(
     capsule,
     names,

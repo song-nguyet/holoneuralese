@@ -123,7 +123,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 146 mathematical & MCP JSON-RPC unit tests
+# Run all 148 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -1184,6 +1184,28 @@ available through CLI `decode-all --energy-fallback-margin M` and MCP
 `holo_decode_all` `energy_fallback_margin` (0-1), with
 `used_single_role_fallback` in responses; default `None` preserves old
 behavior.
+
+### Flagship: g3 repetition-diversity receiver (2026-12-31)
+
+`combine_diverse_capsules(capsules, method="mean"|"median",
+winsorize_each_sigma=...)` and `decode_capsule_diverse(...)` form a
+repetition-diversity receiver: send a g3 capsule over r independent channel
+uses, winsorize each copy, combine coordinate-wise, then joint-decode with
+refine8. Because 3-bit g3 is far smaller than f16, two g3 frames can use fewer
+wire bytes than one f16 frame **and** be much more robust. Measured
+(`benchmarks/g3_diversity_receiver.py`, d=1024, M=128, 20 trials/cell):
+at K=48, g3×2 mean uses 2430 B vs f16 2855 B (0.85×, 6 vs 16 bits/coord) and
+raises Top-1 from f16 0.9135→**0.9990** (AWGN 0 dB), 0.2260→**0.4115**
+(AWGN -6 dB), 0.0604→**0.1406** (AWGN -10 dB), and 0.6594→**0.9823**
+(64-sample burst); paired 95% CIs exclude zero. At K=16, g3×2 uses 1406 B vs
+f16 2343 B (0.60×) and raises AWGN -10 dB from 0.3375→**0.7094**; g3×3
+median uses 2109 B (0.90×) and reaches 0.7375. Clean/impulse/16-burst/fade
+cells saturate at 1.0. Tradeoff: r=2/3 costs 2/3 channel uses (latency/slots),
+assumes independent channel draws per copy, and g3×3 at K=48 is 3645 B
+(1.28× f16). Owner-run synthetic study, not RF data, FEC comparison or
+independent replication. Full tables/CIs and limits:
+[`g3 diversity receiver`](docs/g3_diversity_receiver.md); raw rows:
+`benchmarks/g3_diversity_receiver_results.jsonl`.
 
 ## Binary NTP1 wire API (2026-12-30)
 
