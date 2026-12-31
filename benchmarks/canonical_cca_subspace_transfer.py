@@ -151,10 +151,26 @@ def _fit_maps(source_anchor: np.ndarray, target_anchor: np.ndarray) -> tuple[dic
     target_reg = target_cov + SHRINKAGE * target_scale * np.eye(DIMENSION)
     source_inv_sqrt = _symmetric_power(source_reg, -0.5)
     target_inv_sqrt = _symmetric_power(target_reg, -0.5)
-    whitened_cross = source_inv_sqrt @ cross_cov @ target_inv_sqrt
-    left, canonical_correlations, right_t = np.linalg.svd(whitened_cross, full_matrices=False)
-    source_basis = source_inv_sqrt @ left
-    target_basis = target_inv_sqrt @ right_t.T
+    source_white = source_centered @ source_inv_sqrt
+    target_white = target_centered @ target_inv_sqrt
+    source_q, source_r = np.linalg.qr(source_white.T, mode="reduced")
+    target_q, target_r = np.linalg.qr(target_white.T, mode="reduced")
+    reduced_cross = (source_r @ target_r.T) / count
+    left, reduced_correlations, right_t = np.linalg.svd(reduced_cross, full_matrices=False)
+    source_u = source_q @ left
+    target_v = target_q @ right_t.T
+    if source_q.shape[1] < DIMENSION:
+        source_full = np.linalg.qr(source_q, mode="complete")[0]
+        target_full = np.linalg.qr(target_q, mode="complete")[0]
+        source_u = np.concatenate((source_u, source_full[:, source_q.shape[1]:]), axis=1)
+        target_v = np.concatenate((target_v, target_full[:, target_q.shape[1]:]), axis=1)
+    canonical_correlations = np.pad(
+        reduced_correlations,
+        (0, DIMENSION - len(reduced_correlations)),
+        mode="constant",
+    )
+    source_basis = source_inv_sqrt @ source_u
+    target_basis = target_inv_sqrt @ target_v
     return ({
         "minilm_centered_forward": (source_mean, centered_rotation, target_mean),
     }, centered_rank, {
@@ -511,6 +527,8 @@ def main() -> None:
         "cca_ranks": list(CCA_RANKS),
         "cca_regularization": f"cov + {SHRINKAGE} * trace(cov)/dimension * I",
         "cca_basis": "SVD of Cx_reg^-1/2 @ Cxy @ Cy_reg^-1/2; sender X uses Cx_reg^-1/2 @ U and receiver Y uses Cy_reg^-1/2 @ V; retain first r, zero-pad to d=384, then L2-normalize",
+        "cca_svd": "QR-reduce whitened paired anchor matrices, SVD their reduced cross-product, and pair deterministic QR nullspace complements when anchor count is below dimension",
+        "numerical_amendment_date": "2026-12-31",
         "cca_rank_sweep_scope": "five fixed ranks; all fit on anchors only; candidate rows never select rank or fit axes",
         "full_grid_precision": ["g4"],
         "primary_cell_extra_precision": ["f16", "i4"],

@@ -31,6 +31,10 @@ For centered anchor matrices X and Y, calculate `Cx=X.T@X/n`, `Cy=Y.T@Y/n`, and 
 
 The regularized covariance permits 384 canonical axes even for 256 anchors. This deliberately includes ranks above the unregularized centered sample rank of at most 255, so held-out candidate retrieval can expose anchor overfit rather than hiding it. All rank settings use the same number of anchors and candidate identities within a replicate.
 
+## Numerical implementation amendment (2026-12-31, before full rerun)
+
+The initial sweep stopped during replicate 27 because the direct 384×384 SVD of the regularized whitened cross-covariance did not converge on a rank-deficient anchor fit. No summary or paired contrast was produced, and no cell Top-1 values were inspected. To use a numerically stable equivalent CCA factorization, the runner now QR-reduces the two whitened anchor matrices and takes the SVD of their reduced cross-product. If the reduced anchor width is below 384, it completes each side with a deterministic QR orthonormal complement; the added singular values are zero. This preserves the same CCA objective on anchor-supported directions and makes the fixed-rank nullspace behavior reproducible. The partial JSONL was discarded; the full sweep restarts from replicate zero under this amended runner and records the amendment in metadata.
+
 ## Capsule protocol and analysis
 
 - Pairs: AG News/MiniLM→BGE, AG News/MiniLM→E5 and SST-2/MiniLM→E5.
