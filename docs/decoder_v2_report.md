@@ -31,6 +31,7 @@ hidden-state tổng quát, capacity trên LLM thật hay bảo đảm an toàn.
 | Shared-codebook speed | `JointCodebookDecoder` spectral/role cache; batched final scoring; top-1/checked skip full ranked lists; 1.36-2.54x faster with 0 mismatches | `unitary_hrr.py`, `docs/joint_decoder_prepared.md` |
 | Flagship diversity receiver | `combine_diverse_capsules` / `decode_capsule_diverse`: repeated g3 frames with per-copy winsorization + mean/median; fewer bytes than f16 with large AWGN/burst gains | `channel_robust.py`, `docs/g3_diversity_receiver.md` |
 | Fit reuse | Report and redaction reuse final-pick LS fit/amplitudes; report 1.10-1.24x, batch redaction 1.22x faster with identical outputs | `unitary_hrr.py`, `docs/report_fit_reuse.md` |
+| Incremental Gram | Refinement updates only changed Gram rows/columns + rhs: 1.15x/1.33x at K=112/128, exact same concepts/cosines | `unitary_hrr.py`, `docs/incremental_refine_gram.md` |
 
 ## 2. Claim-by-claim evidence
 
@@ -303,6 +304,15 @@ mappings and max energy difference <1e-15; batch redaction (K=96, 24 targets,
 refine8) is 1.22x faster with identical psi/roles/energy. Details/limits:
 `docs/report_fit_reuse.md`.
 
+### 2.16 Incremental refinement Gram update
+
+`benchmarks/incremental_refine_gram.py` ->
+`incremental_refine_gram_results.jsonl` (d=1024/M=256, refine8, 3 fixed-seed
+trials × 2 timed calls/cell): updating only changed Gram rows/columns and rhs
+in the refinement loop gives **1.15x** at K=112 and **1.33x** at K=128 with
+identical concepts and max cosine diff 0.0; K=48/96 are within timing noise
+(0.97x/1.01x). Details/limits: `docs/incremental_refine_gram.md`.
+
 ## 3. What is still not established
 
 1. **No real learned-embedding decoder study.** The text codebook uses hashed
@@ -334,6 +344,7 @@ PYTHONPATH=src python benchmarks/g3_diversity_envelope.py
 PYTHONPATH=src python benchmarks/g3_diversity_wire.py
 PYTHONPATH=src python benchmarks/weight_preserving_reconstruction.py
 PYTHONPATH=src python benchmarks/report_fit_reuse.py
+PYTHONPATH=src python benchmarks/incremental_refine_gram.py
 PYTHONPATH=src python benchmarks/global_energy_confidence.py
 PYTHONPATH=src python benchmarks/quantized_capsule.py
 PYTHONPATH=src python benchmarks/capsule_binary_wire.py

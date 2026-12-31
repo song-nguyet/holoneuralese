@@ -687,6 +687,15 @@ synthetic timings, not independent replication. Details:
 [`report fit reuse`](docs/report_fit_reuse.md); raw rows:
 `benchmarks/report_fit_reuse_results.jsonl`.
 
+**Incremental refinement Gram update (2026-12-31).** Refinement now updates
+only changed rows/columns of the Parseval Gram and rhs instead of rebuilding
+the full K×K matrix each pass. At d=1024/M=256/refine8, K=112 and K=128 were
+1.15x/1.33x faster with identical concepts and max cosine diff 0.0; K=48/96
+were within timing noise (0.97x/1.01x). Owner-run synthetic timings, not
+independent replication. Details:
+[`incremental refine Gram`](docs/incremental_refine_gram.md); raw rows:
+`benchmarks/incremental_refine_gram_results.jsonl`.
+
 ## Decoder capacity frontier: greedy -> block-coordinate refinement -> multi-start (2026-12-30)
 
 `decode_all_residual(..., refine_passes=N, restarts=R)` adds two opt-in stages

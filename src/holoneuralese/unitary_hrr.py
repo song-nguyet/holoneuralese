@@ -220,20 +220,24 @@ def _joint_decode_scores_prepared(
     if refine_passes > 0 or restarts > 0:
         ridge = 1e-9 * np.eye(n_roles)
 
-        def fit_amplitudes(fb: np.ndarray):
-            fw = np.conj(fb) * w[None, :]
-            gram = np.real(fw @ fb.T) / dim
-            rhs = np.real(fw @ f_psi) / dim
+        def solve_gram(gram: np.ndarray, rhs: np.ndarray):
             try:
                 coef = np.linalg.solve(gram + ridge, rhs)
             except np.linalg.LinAlgError:
                 coef = np.linalg.lstsq(gram, rhs, rcond=None)[0]
             return coef, float(np.dot(rhs, coef))
 
+        def fit_amplitudes(fb: np.ndarray):
+            fw = np.conj(fb) * w[None, :]
+            gram = np.real(fw @ fb.T) / dim
+            rhs = np.real(fw @ f_psi) / dim
+            coef, energy = solve_gram(gram, rhs)
+            return coef, energy, gram, rhs
+
         def solve_from_order(order_seq: np.ndarray):
             local_picks = greedy_from_order(order_seq)
             f_bound = f_roles * f_cb[local_picks]  # [K, F]
-            coef, energy = fit_amplitudes(f_bound)
+            coef, energy, gram, rhs = fit_amplitudes(f_bound)
             for _ in range(refine_passes):
                 combined = coef @ f_bound  # [F]
                 residual = f_psi - combined
@@ -250,7 +254,15 @@ def _joint_decode_scores_prepared(
                     break
                 local_picks[changed] = new_picks[changed]
                 f_bound[changed] = f_roles[changed] * f_cb[new_picks[changed]]
-                coef, energy = fit_amplitudes(f_bound)
+                # Incremental Parseval Gram/rhs update: only the changed rows
+                # and their symmetric columns need inner products, avoiding a
+                # full K x K Gram reconstruction on every refinement pass.
+                fw_changed = np.conj(f_bound[changed]) * w[None, :]
+                new_rows = np.real(fw_changed @ f_bound.T) / dim
+                gram[changed, :] = new_rows
+                gram[:, changed] = new_rows.T
+                rhs[changed] = np.real(fw_changed @ f_psi) / dim
+                coef, energy = solve_gram(gram, rhs)
             return local_picks, coef, f_bound, energy
 
         best_solution = solve_from_order(order)
