@@ -646,13 +646,21 @@ def plan_fec_options(
         type(max_packet_bytes) is not int or max_packet_bytes < 1
     ):
         raise ValueError("max_packet_bytes must be a positive integer or None")
-    if min_burst_success is not None and (
-        isinstance(min_burst_success, bool)
-        or not isinstance(min_burst_success, (int, float))
-        or not math.isfinite(float(min_burst_success))
-        or not 0.0 <= float(min_burst_success) <= 1.0
-    ):
-        raise ValueError("min_burst_success must be finite in [0, 1] or None")
+    min_burst_value = None
+    if min_burst_success is not None:
+        if (
+            isinstance(min_burst_success, bool)
+            or not isinstance(min_burst_success, (int, float))
+        ):
+            raise ValueError("min_burst_success must be finite in [0, 1] or None")
+        try:
+            min_burst_value = float(min_burst_success)
+        except (OverflowError, TypeError, ValueError):
+            raise ValueError(
+                "min_burst_success must be finite in [0, 1] or None"
+            ) from None
+        if not math.isfinite(min_burst_value) or not 0.0 <= min_burst_value <= 1.0:
+            raise ValueError("min_burst_success must be finite in [0, 1] or None")
     # Validate loss/burst parameters through the exact helper.
     burst_loss_success_probability(
         1, 0, mean_packet_loss, mean_burst_length
@@ -686,8 +694,8 @@ def plan_fec_options(
             else packet_bytes <= max_packet_bytes
         )
         meets_burst = (
-            None if min_burst_success is None
-            else burst >= float(min_burst_success) - 1e-15
+            None if min_burst_value is None
+            else burst >= min_burst_value - 1e-15
         )
         options.append(
             {
@@ -738,9 +746,7 @@ def plan_fec_options(
         "mean_packet_loss": p,
         "mean_burst_length": burst_len,
         "max_packet_bytes": max_packet_bytes,
-        "min_burst_success": (
-            None if min_burst_success is None else float(min_burst_success)
-        ),
+        "min_burst_success": min_burst_value,
         "eligible_option_count": len(eligible),
         "recommended_group_size": recommended,
         "options": options,

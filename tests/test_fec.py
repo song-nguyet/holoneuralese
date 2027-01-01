@@ -818,6 +818,7 @@ class TestReedSolomonFec(unittest.TestCase):
             {"min_burst_success": 1.1},
             {"min_burst_success": True},
             {"min_burst_success": "0.9"},
+            {"min_burst_success": 10**400},
         ):
             args = {"frame_bytes": 637, "data_shards": 8, "parity_shards": 8}
             args.update(kwargs)
