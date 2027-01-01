@@ -373,6 +373,38 @@ def decode_ntp_uri(uri: str) -> Tuple[HolographicThoughtCapsule, dict]:
     return _decode_frame(framed)
 
 
+def normalize_ntp_bytes(
+    data, *, compress: bool = False
+) -> bytes:
+    """Validate raw/zlib NTP1 bytes and return a raw or zlib frame.
+
+    The quantization metadata and payload bytes are preserved exactly (no
+    re-quantization); only the raw-vs-zlib container is normalized. ``data``
+    may be raw NTP1 frame bytes or zlib-compressed frame bytes (auto-detected).
+    """
+    if type(compress) is not bool:
+        raise ValueError("compress must be a bool")
+    # decode_ntp_bytes validates magic, metadata, vector length, and CRC.
+    decode_ntp_bytes(data)
+    raw = bytes(data)
+    if raw[:4] != NTP_MAGIC:
+        raw = decompress_frame(raw, max_bytes=_MAX_FRAME_BYTES)
+    return zlib.compress(raw, level=6) if compress else raw
+
+
+def ntp_bytes_to_uri(data) -> str:
+    """Convert raw or zlib NTP1 bytes to an ``ntp1://`` URI without re-encoding.
+
+    Validates the frame and preserves quantization metadata/vector payload
+    exactly; a raw frame is zlib-compressed into the URI container, while an
+    already zlib-compressed frame is used as-is.
+    """
+    decode_ntp_bytes(data)
+    raw = bytes(data)
+    compressed = raw if raw[:4] != NTP_MAGIC else zlib.compress(raw, level=6)
+    return "ntp1://" + base64.urlsafe_b64encode(compressed).decode("ascii").rstrip("=")
+
+
 def encode_diversity_frames(
     capsule: HolographicThoughtCapsule,
     copies: int = 3,

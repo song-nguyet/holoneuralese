@@ -17,12 +17,13 @@ The API is deliberately self-contained and dependency-light:
   ``decode_ntp_fec_shards(shard_set, available)`` wrap raw NTP1 frames and
   keep their CRC32 check.
 
-Shard payloads have fixed ``shard_size`` bytes; framing/index headers, if
-needed by a network protocol, are outside this module and must be added by
-the caller. CRC32 on the recovered NTP1 frame still detects accidental
-corruption (including a wrong shard treated as data) but is not
-authentication; use AEAD transport if confidentiality/authenticity is
-needed.
+``FecShardSet.packetize()`` adds self-describing ``NTF1`` packet framing
+(magic, k/m/index, original length, original-data CRC32, shard, packet CRC32;
+19 B overhead per shard) and ``decode_fec_packets`` / ``decode_ntp_fec_packets``
+recover from any ``>= k`` packets with optional ``ignore_corrupt=True`` to
+discard CRC-failed packets as erasures. CRC32 detects accidental corruption
+(including shard mixing) but is not authentication; use AEAD transport if
+confidentiality/authenticity is needed.
 """
 
 from dataclasses import dataclass

@@ -6,6 +6,8 @@ to these tools. Branch subtraction needs a known target, and spectral audit
 is limited to selected narrowband features.
 """
 
+import base64
+import binascii
 import json
 import sys
 import threading
@@ -28,7 +30,16 @@ from .channel_robust import (
     combine_diverse_capsules,
 )
 from .integrity import reconstruct_from_decoded
-from .capsule import encode_ntp_uri, decode_ntp_uri
+from .capsule import (
+    encode_ntp_uri,
+    decode_ntp_uri,
+    decode_ntp_bytes,
+    ntp_bytes_to_uri,
+)
+from .fec import (
+    encode_ntp_fec_shards,
+    decode_fec_packets,
+)
 
 TOOLS_SCHEMA: List[Dict[str, Any]] = [
     {
@@ -219,6 +230,40 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
         },
     },
     {
+        "name": "holo_fec_split",
+        "description": "Serialize an NTP capsule into systematic Reed-Solomon erasure FEC packets (base64-encoded self-describing NTF1 packets: k data + m parity shards, 19 B framing per shard). Any >= k valid packets reconstruct the exact frame. CRC32 detects accidental corruption/mixed shards but is not authentication; wrap with AEAD when needed.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "ntp_uri": {"type": "string"},
+                "data_shards": {"type": "integer", "minimum": 1, "maximum": 254, "default": 8},
+                "parity_shards": {"type": "integer", "minimum": 1, "maximum": 254, "default": 4},
+                "bits": {
+                    "enum": [4, 8, "g4", "g3"],
+                    "description": "Optional wire quantization; omitted uses float16.",
+                },
+                "compress": {"type": "boolean", "default": True},
+                "shard_size": {"type": "integer", "minimum": 1, "maximum": 1000000},
+            },
+            "required": ["ntp_uri"],
+        },
+    },
+    {
+        "name": "holo_fec_join",
+        "description": "Decode base64 NTF1 Reed-Solomon FEC packets (any >= data_shards valid packets) back to an NTP capsule URI without re-quantizing. With ignore_corrupt=true, packets failing magic/length/packet-CRC checks are skipped as erasures; mixed-message metadata, duplicate indices and reconstructed-data CRC still fail. CRC32 is not authentication.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "packets": {
+                    "type": "array", "items": {"type": "string"},
+                    "minItems": 1, "maxItems": 255,
+                },
+                "ignore_corrupt": {"type": "boolean", "default": False},
+            },
+            "required": ["packets"],
+        },
+    },
+    {
         "name": "holo_memory_commit",
         "description": "Persist a role-value capsule and supplied labels to a local SQLite database for later retrieval.",
         "inputSchema": {
@@ -384,6 +429,8 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         "holo_decode_all": {"ntp_uri", "ntp_uris", "diversity_method", "winsorize_each_sigma", "roles", "candidate_concepts", "min_cosine", "semantic_rff", "refine_passes", "restarts", "winsorize_sigma", "energy_tolerance", "energy_fallback_margin"},
         "holo_reconstruct": {"ntp_uri", "candidate_concepts", "roles", "semantic_rff", "joint", "refine_passes", "restarts", "fit_amplitudes", "bits"},
         "holo_resonator_demo": {"actors", "actions", "targets", "true_triple_indices", "dim"},
+        "holo_fec_split": {"ntp_uri", "data_shards", "parity_shards", "bits", "compress", "shard_size"},
+        "holo_fec_join": {"packets", "ignore_corrupt"},
         "holo_memory_commit": {"session_id", "topic", "branches"},
         "holo_memory_recall": {"query_text", "role_to_unbind", "candidate_concepts", "top_k", "refine_passes", "session_id"},
         "holo_memory_merge": {"episode_ids"},
@@ -491,6 +538,35 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         arr("actors", strings=True); arr("actions", strings=True); arr("targets", strings=True); arr("true_triple_indices", ints=True, min_len=3, max_len=3)
         if any(i < 0 or i >= len(args["actors"]) for i in [args["true_triple_indices"][0]]) or any(i < 0 or i >= len(args["actions"]) for i in [args["true_triple_indices"][1]]) or any(i < 0 or i >= len(args["targets"]) for i in [args["true_triple_indices"][2]]): raise ValueError("index out of range")
         if "dim" in args and not _valid_dim(args["dim"]): raise ValueError("invalid dim")
+    elif name == "holo_fec_split":
+        text("ntp_uri", True)
+        k = args.get("data_shards", 8)
+        m = args.get("parity_shards", 4)
+        if type(k) is not int or not 1 <= k <= 254:
+            raise ValueError("invalid data_shards")
+        if type(m) is not int or not 1 <= m <= 254 or k + m > 255:
+            raise ValueError("invalid parity_shards")
+        if "bits" in args and not (
+            args["bits"] in ("g4", "g3")
+            or (type(args["bits"]) is int and args["bits"] in (4, 8))
+        ):
+            raise ValueError("invalid bits")
+        if "compress" in args and type(args["compress"]) is not bool:
+            raise ValueError("invalid flag")
+        if "shard_size" in args and (
+            type(args["shard_size"]) is not int
+            or not 1 <= args["shard_size"] <= 1_000_000
+        ):
+            raise ValueError("invalid shard_size")
+    elif name == "holo_fec_join":
+        arr("packets", min_len=1, max_len=255)
+        if any(
+            not isinstance(item, str) or not item or len(item) > 1_400_000
+            for item in args["packets"]
+        ):
+            raise ValueError("invalid packet string")
+        if "ignore_corrupt" in args and type(args["ignore_corrupt"]) is not bool:
+            raise ValueError("invalid flag")
     elif name == "holo_memory_commit":
         text("session_id", True); text("topic", True); branches()
     elif name == "holo_memory_recall":
@@ -814,6 +890,67 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             "recovered_triple": [args["actors"][pa], args["actions"][pb], args["targets"][pc]],
             "exact_match": (pa, pb, pc) == (ia, ib, ic),
             "match_cosine": round(sim, 4),
+        }
+
+    if name == "holo_fec_split":
+        cap, _ = decode_ntp_uri(args["ntp_uri"])
+        bits = args.get("bits")
+        compress = args.get("compress", True)
+        shards = encode_ntp_fec_shards(
+            cap,
+            args.get("data_shards", 8),
+            args.get("parity_shards", 4),
+            bits=bits,
+            compress=compress,
+            shard_size=args.get("shard_size"),
+        )
+        packets = shards.packetize()
+        if bits is None:
+            quantization = "f16"
+        elif bits in ("g4", "g3"):
+            quantization = bits
+        else:
+            quantization = f"i{bits}"
+        return {
+            "packets": [
+                base64.b64encode(packet).decode("ascii")
+                for packet in packets
+            ],
+            "packet_count": len(packets),
+            "packet_bytes": sum(len(packet) for packet in packets),
+            "shard_size": shards.shard_size,
+            "original_length": shards.original_length,
+            "data_shards": shards.data_shards,
+            "parity_shards": shards.parity_shards,
+            "dim": cap.dim,
+            "roles": list(cap.manifest_roles),
+            "quantization": quantization,
+            "compress": bool(compress),
+        }
+
+    if name == "holo_fec_join":
+        raw_packets = args["packets"]
+        if not isinstance(raw_packets, list):
+            raise ValueError("packets must be a list")
+        packets = []
+        for item in raw_packets:
+            if not isinstance(item, str) or not item:
+                raise ValueError("packet must be a nonempty base64 string")
+            try:
+                packets.append(base64.b64decode(item, validate=True))
+            except (binascii.Error, ValueError) as exc:
+                raise ValueError("packet must be valid base64") from exc
+        ignore_corrupt = args.get("ignore_corrupt", False)
+        frame = decode_fec_packets(packets, ignore_corrupt=ignore_corrupt)
+        cap, meta = decode_ntp_bytes(frame)
+        return {
+            "ntp_uri": ntp_bytes_to_uri(frame),
+            "dim": cap.dim,
+            "roles": list(cap.manifest_roles),
+            "quantization": meta["q"],
+            "packet_count": len(packets),
+            "ignore_corrupt": bool(ignore_corrupt),
+            "frame_bytes": len(frame),
         }
 
     if name == "holo_memory_commit":

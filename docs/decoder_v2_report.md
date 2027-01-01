@@ -340,7 +340,9 @@ were exact for 20/20 random erasure patterns per config. Self-describing
 framed rs_8_8 is 1584 B and rs_16_16 1888 B vs rep3 1911 B, with per-packet
 CRC/index/metadata validation and reconstructed-data CRC rejecting
 cross-message mixing (`benchmarks/ntp_fec_packets.py` ->
-`ntp_fec_packets_results.jsonl`).
+`ntp_fec_packets_results.jsonl`). CLI `fec-split`/`fec-join` and MCP
+`holo_fec_split`/`holo_fec_join` expose the codec with exact-frame
+URI/binary normalization (`normalize_ntp_bytes`, `ntp_bytes_to_uri`).
 Payload bytes omit headers; independent erasure model only. Details:
 `docs/ntp_erasure_fec.md`.
 

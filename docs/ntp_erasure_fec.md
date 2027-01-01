@@ -142,6 +142,35 @@ did 20/20 mixed erasure+corruption patterns with `ignore_corrupt=True`
 malformed/tampered/duplicate/inconsistent/mixed-message packets and
 recomputed-packet-CRC shard corruption still raise `ValueError`.
 
+## CLI and MCP exposure
+
+The packet codec is available without writing Python:
+
+```sh
+holoneuralese fec-split --uri "ntp1://..." --k 8 --m 8 --bits g3 \
+  --out-dir fec_packets
+holoneuralese fec-join --packet fec_packets/shard_000.ntf1 \
+  --packet fec_packets/shard_001.ntf1 ... --ignore-corrupt \
+  --out recovered.ntp --out-format binary-zlib
+```
+
+- `fec-split` decodes the input capsule, re-serializes it with `--bits`
+  (f16 if omitted) and zlib compression (default `--compress`, disable with
+  `--no-compress`), and writes self-describing `shard_XXX.ntf1` packets plus
+  JSON metadata (dim, roles, quantization, shard size, packet count/bytes).
+- `fec-join` reads one packet per repeated `--packet` path, reconstructs from
+  any `>= k` valid packets, and writes URI/binary/binary-zlib output without
+  re-quantizing (`normalize_ntp_bytes` / `ntp_bytes_to_uri` preserve the exact
+  packed quantized frame bytes). `--ignore-corrupt` behaves like the library
+  flag; the default is strict failure on any CRC-failed packet.
+- MCP `holo_fec_split` accepts `ntp_uri`, `data_shards`, `parity_shards`,
+  optional `bits`, `compress`, `shard_size`, and returns standard base64
+  `NTF1` packets plus metadata. MCP `holo_fec_join` accepts `packets`
+  (base64 strings) and optional `ignore_corrupt`, returning an `ntp_uri`
+  reconstructed without re-quantization. Both tools report CRC-only scope:
+  they are accidental-corruption/erasure handling, not sender authentication
+  or confidentiality (use AEAD for those).
+
 ## Caveats
 
 Owner-run synthetic packet-erasure model, independent uniform erasures,

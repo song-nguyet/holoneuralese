@@ -28,6 +28,8 @@ from .capsule import (
     decode_ntp_uri,
     encode_ntp_bytes,
     decode_ntp_bytes,
+    normalize_ntp_bytes,
+    ntp_bytes_to_uri,
     encode_diversity_frames,
     decode_diversity_frames,
 )
@@ -104,6 +106,8 @@ __all__ = [
     "decode_ntp_uri",
     "encode_ntp_bytes",
     "decode_ntp_bytes",
+    "normalize_ntp_bytes",
+    "ntp_bytes_to_uri",
     "encode_diversity_frames",
     "decode_diversity_frames",
     "FecShardSet",

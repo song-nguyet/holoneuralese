@@ -1,8 +1,14 @@
 """Tests for Reed-Solomon erasure-coded NTP1 shards."""
+import base64
+import io
 import itertools
+import json
 import os
+import shutil
 import sys
+import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 
 import numpy as np
 
@@ -15,10 +21,14 @@ from holoneuralese import (
     decode_ntp_bytes,
     decode_ntp_fec_packets,
     decode_ntp_fec_shards,
+    decode_ntp_uri,
     encode_fec_shards,
     encode_ntp_bytes,
     encode_ntp_fec_packets,
     encode_ntp_fec_shards,
+    encode_ntp_uri,
+    normalize_ntp_bytes,
+    ntp_bytes_to_uri,
     sample_unitary_codebook,
 )
 
@@ -247,6 +257,253 @@ class TestReedSolomonFec(unittest.TestCase):
         )
         self.assertEqual(meta, expected_meta)
         np.testing.assert_allclose(decoded.psi, expected.psi, atol=1e-12)
+
+    def test_ntp_bytes_uri_normalization_helpers(self):
+        d, seed = 128, 13
+        _, cb = sample_unitary_codebook(["m", "n"], d, seed)
+        cap = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        cap.write_branch("role_a", cb[0])
+        cap.write_branch("role_b", cb[1])
+        raw = encode_ntp_bytes(cap, bits="g3")
+        compressed = encode_ntp_bytes(cap, bits="g3", compress=True)
+        self.assertEqual(normalize_ntp_bytes(raw), raw)
+        self.assertEqual(normalize_ntp_bytes(compressed), raw)
+        self.assertEqual(
+            normalize_ntp_bytes(raw, compress=True),
+            normalize_ntp_bytes(compressed, compress=True),
+        )
+        uri_raw = ntp_bytes_to_uri(raw)
+        uri_compressed = ntp_bytes_to_uri(compressed)
+        self.assertEqual(uri_raw, uri_compressed)
+        self.assertTrue(uri_raw.startswith("ntp1://"))
+        decoded_raw, meta_raw = decode_ntp_bytes(raw)
+        decoded_uri, meta_uri = decode_ntp_uri(uri_raw)
+        self.assertEqual(meta_raw, meta_uri)
+        np.testing.assert_allclose(decoded_uri.psi, decoded_raw.psi, atol=0.0)
+        with self.assertRaises(ValueError):
+            normalize_ntp_bytes(raw, compress=1)
+        with self.assertRaises(ValueError):
+            normalize_ntp_bytes(raw[:-3])
+        with self.assertRaises(ValueError):
+            ntp_bytes_to_uri(b"not an ntp frame")
+
+    def test_fec_cli_split_join_and_ignore_corrupt(self):
+        from holoneuralese.cli import main as cli_main
+
+        d, seed = 128, 15
+        _, cb = sample_unitary_codebook(["p", "q"], d, seed)
+        cap = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        cap.write_branch("left", cb[0])
+        cap.write_branch("right", cb[1])
+        source_uri = encode_ntp_uri(cap, bits="g3")
+        source_cap, _ = decode_ntp_uri(source_uri)
+        expected_packets = encode_ntp_fec_shards(
+            source_cap, 4, 3, bits="g3", compress=True
+        ).packetize()
+        tmp = tempfile.mkdtemp(
+            prefix="fec_cli_", dir=os.environ.get("TMPDIR", tempfile.gettempdir())
+        )
+        try:
+            out_dir = os.path.join(tmp, "packets")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                cli_main([
+                    "fec-split", "--uri", source_uri,
+                    "--k", "4", "--m", "3", "--bits", "g3",
+                    "--out-dir", out_dir,
+                ])
+            split = json.loads(buf.getvalue())
+            self.assertEqual(split["packet_count"], 7)
+            self.assertEqual(split["data_shards"], 4)
+            self.assertEqual(split["parity_shards"], 3)
+            self.assertEqual(split["quantization"], "g3")
+            self.assertTrue(split["compress"])
+            self.assertEqual(split["packet_bytes"], sum(map(len, expected_packets)))
+            for idx, expected in enumerate(expected_packets):
+                with open(split["packets"][idx], "rb") as fh:
+                    self.assertEqual(fh.read(), expected)
+
+            # Any 4 of the 7 packets reconstruct the exact frame/vector.
+            selected = [split["packets"][i] for i in (0, 2, 4, 6)]
+            out_uri = os.path.join(tmp, "joined.uri")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                cli_main([
+                    "fec-join", "--packet", selected[0],
+                    "--packet", selected[1], "--packet", selected[2],
+                    "--packet", selected[3], "--out", out_uri,
+                ])
+            joined = json.loads(buf.getvalue())
+            self.assertEqual(joined["packet_count"], 4)
+            self.assertEqual(joined["quantization"], "g3")
+            self.assertEqual(joined["dim"], d)
+            self.assertEqual(joined["roles"], ["left", "right"])
+            with open(out_uri, encoding="ascii") as fh:
+                self.assertEqual(fh.read(), joined["ntp_uri"])
+            recovered, _ = decode_ntp_uri(joined["ntp_uri"])
+            expected_cap, _ = decode_ntp_bytes(
+                encode_ntp_bytes(source_cap, bits="g3", compress=True)
+            )
+            np.testing.assert_allclose(recovered.psi, expected_cap.psi, atol=0.0)
+
+            # binary-zlib output normalizes frame bytes; decoding works.
+            out_bin = os.path.join(tmp, "joined.ntp")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                cli_main([
+                    "fec-join", "--packet", selected[0],
+                    "--packet", selected[1], "--packet", selected[2],
+                    "--packet", selected[3], "--out", out_bin,
+                    "--out-format", "binary-zlib",
+                ])
+            with open(out_bin, "rb") as fh:
+                out_bytes = fh.read()
+            self.assertEqual(self._join_frame(selected), out_bytes)
+            bin_cap, _ = decode_ntp_bytes(out_bytes)
+            np.testing.assert_allclose(bin_cap.psi, recovered.psi, atol=0.0)
+
+            # Corrupt packet 0 (CRC failure); strict join fails, ignore-corrupt
+            # skips it and reconstructs from the remaining 6 packets.
+            corrupt_path = os.path.join(tmp, "corrupt_000.ntf1")
+            damaged = bytearray(expected_packets[0])
+            damaged[len(damaged) // 2] ^= 0x01
+            with open(corrupt_path, "wb") as fh:
+                fh.write(damaged)
+            all_paths = [corrupt_path] + split["packets"][1:]
+            strict_argv = ["fec-join"]
+            for path in all_paths:
+                strict_argv.extend(["--packet", path])
+            err = io.StringIO()
+            with redirect_stderr(err), self.assertRaises(SystemExit) as ctx:
+                cli_main(strict_argv)
+            self.assertEqual(ctx.exception.code, 2)
+            self.assertIn("CRC32", err.getvalue())
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                cli_main([
+                    "fec-join", "--packet", all_paths[0],
+                    "--packet", all_paths[1], "--packet", all_paths[2],
+                    "--packet", all_paths[3], "--packet", all_paths[4],
+                    "--packet", all_paths[5], "--packet", all_paths[6],
+                    "--ignore-corrupt",
+                ])
+            tolerant = json.loads(buf.getvalue())
+            self.assertTrue(tolerant["ignore_corrupt"])
+            self.assertEqual(tolerant["packet_count"], 7)
+            recovered2, _ = decode_ntp_uri(tolerant["ntp_uri"])
+            np.testing.assert_allclose(recovered2.psi, recovered.psi, atol=0.0)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def _join_frame(self, packet_paths):
+        packets = []
+        for path in packet_paths:
+            with open(path, "rb") as fh:
+                packets.append(fh.read())
+        return normalize_ntp_bytes(
+            decode_fec_packets(packets), compress=True
+        )
+
+    def test_fec_mcp_split_join_and_validation(self):
+        from holoneuralese.mcp_server import handle_jsonrpc_request
+
+        d, seed = 128, 17
+        _, cb = sample_unitary_codebook(["s", "t"], d, seed)
+        cap = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        cap.write_branch("alpha", cb[0])
+        cap.write_branch("beta", cb[1])
+        source_uri = encode_ntp_uri(cap, bits="g3")
+
+        split_resp = handle_jsonrpc_request({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": "holo_fec_split", "arguments": {
+                "ntp_uri": source_uri, "data_shards": 4, "parity_shards": 3,
+                "bits": "g3", "compress": True,
+            }},
+        })
+        split = json.loads(split_resp["result"]["content"][0]["text"])
+        self.assertEqual(split["packet_count"], 7)
+        self.assertEqual(split["quantization"], "g3")
+        self.assertEqual(split["dim"], d)
+        self.assertEqual(split["roles"], ["alpha", "beta"])
+        packets = split["packets"]
+        self.assertEqual(
+            split["packet_bytes"],
+            sum(len(base64.b64decode(p)) for p in packets),
+        )
+        self.assertTrue(all(len(base64.b64decode(p)) == split["shard_size"] + 19 for p in packets))
+
+        join_resp = handle_jsonrpc_request({
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": {"name": "holo_fec_join", "arguments": {
+                "packets": [packets[i] for i in (1, 2, 4, 6)],
+            }},
+        })
+        joined = json.loads(join_resp["result"]["content"][0]["text"])
+        self.assertEqual(joined["quantization"], "g3")
+        self.assertEqual(joined["packet_count"], 4)
+        self.assertEqual(joined["dim"], d)
+        self.assertEqual(joined["roles"], ["alpha", "beta"])
+        recovered, _ = decode_ntp_uri(joined["ntp_uri"])
+        expected, _ = decode_ntp_bytes(
+            encode_ntp_bytes(cap, bits="g3", compress=True)
+        )
+        # source_uri was decoded/re-encoded by the tool; compare against a
+        # second join-encoded expected vector at the quantization fixed point.
+        expected2, _ = decode_ntp_bytes(
+            encode_ntp_bytes(
+                decode_ntp_uri(source_uri)[0], bits="g3", compress=True
+            )
+        )
+        np.testing.assert_allclose(recovered.psi, expected2.psi, atol=0.0)
+        self.assertEqual(recovered.manifest_roles, expected.manifest_roles)
+
+        # Corrupted base64 packet: rejected strictly, skipped with ignore_corrupt.
+        bad = bytearray(base64.b64decode(packets[0]))
+        bad[len(bad) // 2] ^= 0x01
+        corrupted_b64 = base64.b64encode(bytes(bad)).decode("ascii")
+        corrupt_packets = [corrupted_b64] + packets[1:]
+        strict = handle_jsonrpc_request({
+            "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+            "params": {"name": "holo_fec_join", "arguments": {
+                "packets": corrupt_packets,
+            }},
+        })
+        self.assertIn("error", strict)
+        self.assertEqual(strict["error"]["code"], -32602)
+        tolerant = handle_jsonrpc_request({
+            "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+            "params": {"name": "holo_fec_join", "arguments": {
+                "packets": corrupt_packets, "ignore_corrupt": True,
+            }},
+        })
+        tolerant_payload = json.loads(tolerant["result"]["content"][0]["text"])
+        self.assertTrue(tolerant_payload["ignore_corrupt"])
+        recovered3, _ = decode_ntp_uri(tolerant_payload["ntp_uri"])
+        np.testing.assert_allclose(recovered3.psi, recovered.psi, atol=0.0)
+
+        # Invalid base64 / too few packets / non-list packets return JSON-RPC errors.
+        for bad_args in (
+            {"packets": ["not***base64"]},
+            {"packets": packets[:3]},
+            {"packets": "not-a-list"},
+            {"packets": []},
+        ):
+            resp = handle_jsonrpc_request({
+                "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+                "params": {"name": "holo_fec_join", "arguments": bad_args},
+            })
+            self.assertIn("error", resp)
+            self.assertEqual(resp["error"]["code"], -32602)
+
+        # tools/list advertises both new tools.
+        listing = handle_jsonrpc_request({
+            "jsonrpc": "2.0", "id": 6, "method": "tools/list",
+        })
+        names = {t["name"] for t in listing["result"]["tools"]}
+        self.assertEqual(len(names), 16)
+        self.assertIn("holo_fec_split", names)
+        self.assertIn("holo_fec_join", names)
 
     def test_validation(self):
         shards = encode_fec_shards(b"payload data", data_shards=3, parity_shards=2)

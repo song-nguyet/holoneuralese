@@ -4,6 +4,7 @@ HoloNeuralese Command-Line Interface (`holoneuralese`).
 
 import argparse
 import json
+import os
 import numpy as np
 
 from .unitary_hrr import (
@@ -27,6 +28,12 @@ from .capsule import (
     decode_ntp_uri,
     encode_ntp_bytes,
     decode_ntp_bytes,
+    normalize_ntp_bytes,
+    ntp_bytes_to_uri,
+)
+from .fec import (
+    encode_ntp_fec_shards,
+    decode_fec_packets,
 )
 from .mcp_server import main as run_mcp_stdio
 
@@ -370,6 +377,92 @@ def reconstruct_command(capsule, concepts, roles=None, joint=True,
     return result
 
 
+def _quantization_label(bits) -> str:
+    if bits is None:
+        return "f16"
+    if bits in ("g4", "g3"):
+        return bits
+    return f"i{bits}"
+
+
+def fec_split_command(capsule, data_shards=8, parity_shards=4, *,
+                      bits=None, compress=True, shard_size=None,
+                      out_dir=None):
+    """Encode a capsule as self-describing RS FEC packets in ``out_dir``."""
+    if not isinstance(out_dir, str) or not out_dir:
+        raise ValueError("--out-dir path is required")
+    shards = encode_ntp_fec_shards(
+        capsule, data_shards, parity_shards,
+        bits=bits, compress=compress, shard_size=shard_size,
+    )
+    packets = shards.packetize()
+    os.makedirs(out_dir, exist_ok=True)
+    paths = []
+    for idx, packet in enumerate(packets):
+        path = os.path.join(out_dir, f"shard_{idx:03d}.ntf1")
+        with open(path, "wb") as fh:
+            fh.write(packet)
+        paths.append(path)
+    return {
+        "out_dir": out_dir,
+        "dim": capsule.dim,
+        "roles": list(capsule.manifest_roles),
+        "quantization": _quantization_label(bits),
+        "compress": bool(compress),
+        "data_shards": shards.data_shards,
+        "parity_shards": shards.parity_shards,
+        "shard_size": shards.shard_size,
+        "original_length": shards.original_length,
+        "packet_count": len(packets),
+        "packet_bytes": sum(len(p) for p in packets),
+        "packets": paths,
+    }
+
+
+def fec_join_command(packet_paths, *, ignore_corrupt=False,
+                     out=None, out_format="uri"):
+    """Decode RS FEC packet files back into a capsule URI/binary file."""
+    if not isinstance(packet_paths, (list, tuple)) or not packet_paths:
+        raise ValueError("at least one --packet path is required")
+    packets = []
+    for path in packet_paths:
+        if not isinstance(path, str) or not path:
+            raise ValueError("invalid --packet path")
+        with open(path, "rb") as fh:
+            packets.append(fh.read())
+    frame = decode_fec_packets(packets, ignore_corrupt=ignore_corrupt)
+    cap, meta = decode_ntp_bytes(frame)
+    uri = ntp_bytes_to_uri(frame)
+    result = {
+        "ntp_uri": uri,
+        "uri_chars": len(uri),
+        "dim": cap.dim,
+        "roles": list(cap.manifest_roles),
+        "quantization": meta["q"],
+        "packet_count": len(packets),
+        "ignore_corrupt": bool(ignore_corrupt),
+        "recovered_frame_bytes": len(frame),
+    }
+    if out is not None:
+        if not isinstance(out, str) or not out:
+            raise ValueError("invalid out path")
+        if out_format == "uri":
+            with open(out, "w", encoding="ascii") as fh:
+                fh.write(uri)
+            size = len(uri)
+        elif out_format in ("binary", "binary-zlib"):
+            payload = normalize_ntp_bytes(
+                frame, compress=(out_format == "binary-zlib")
+            )
+            with open(out, "wb") as fh:
+                fh.write(payload)
+            size = len(payload)
+        else:
+            raise ValueError(f"unsupported out_format {out_format!r}")
+        result.update({"path": out, "format": out_format, "bytes": size})
+    return result
+
+
 def memory_delete_command(db_path=None, episode_ids=None):
     """Delete episodes by id from the episodic memory store."""
     if not episode_ids:
@@ -464,6 +557,32 @@ def main(argv=None):
     p_rec.add_argument("--out", type=str, default=None)
     p_rec.add_argument("--out-format", choices=("uri", "binary", "binary-zlib"), default="uri")
 
+    p_fsplit = sub.add_parser(
+        "fec-split",
+        help="Split a capsule NTP1 frame into Reed-Solomon erasure FEC packet files",
+    )
+    p_fsplit.add_argument("--uri", type=str, default=None)
+    p_fsplit.add_argument("--file", type=str, default=None)
+    p_fsplit.add_argument("--k", dest="data_shards", type=int, default=8)
+    p_fsplit.add_argument("--m", dest="parity_shards", type=int, default=4)
+    p_fsplit.add_argument("--shard-size", type=int, default=None)
+    p_fsplit.add_argument("--bits", type=str, choices=("4", "8", "g4", "g3"), default=None)
+    p_fsplit.add_argument(
+        "--compress", action=argparse.BooleanOptionalAction, default=True,
+        help="zlib-compress the NTP1 frame before sharding (default: true)",
+    )
+    p_fsplit.add_argument("--out-dir", type=str, required=True)
+
+    p_fjoin = sub.add_parser(
+        "fec-join",
+        help="Reconstruct a capsule from Reed-Solomon FEC packet files",
+    )
+    p_fjoin.add_argument("--packet", action="append", required=True,
+                         help="FEC packet file (repeatable; any >= k valid packets)")
+    p_fjoin.add_argument("--ignore-corrupt", action="store_true")
+    p_fjoin.add_argument("--out", type=str, default=None)
+    p_fjoin.add_argument("--out-format", choices=("uri", "binary", "binary-zlib"), default="uri")
+
     args = parser.parse_args(argv)
     try:
         if args.cmd == "mcp":
@@ -536,6 +655,21 @@ def main(argv=None):
                 cap, concepts, roles=roles, joint=args.joint,
                 refine_passes=args.refine, restarts=args.restarts,
                 fit_amplitudes=args.fit_amplitudes, bits=bits,
+                out=args.out, out_format=args.out_format,
+            )
+            print(json.dumps(result, indent=2))
+        elif args.cmd == "fec-split":
+            cap, _ = _load_capsule_input(args.uri, args.file)
+            bits = args.bits if args.bits in (None, "g4", "g3") else int(args.bits)
+            result = fec_split_command(
+                cap, args.data_shards, args.parity_shards,
+                bits=bits, compress=args.compress,
+                shard_size=args.shard_size, out_dir=args.out_dir,
+            )
+            print(json.dumps(result, indent=2))
+        elif args.cmd == "fec-join":
+            result = fec_join_command(
+                args.packet, ignore_corrupt=args.ignore_corrupt,
                 out=args.out, out_format=args.out_format,
             )
             print(json.dumps(result, indent=2))
