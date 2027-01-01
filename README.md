@@ -130,7 +130,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 167 mathematical & MCP JSON-RPC unit tests
+# Run all 168 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -1310,13 +1310,23 @@ matmul inner-dimension broadcasting speeds dense matmul 2.0–5.8× at
 all-data-shards systematic fast path decodes in 0.031–0.190 ms (8–23× faster
 than mixed recovery on the same payload); mixed decode 0.72–3.63 ms per
 4–8 KB on one host (`benchmarks/fec_speed.py` ->
-`fec_speed_results.jsonl`, [`FEC speed`](docs/fec_speed.md)). Payload
+`fec_speed_results.jsonl`, [`FEC speed`](docs/fec_speed.md)). Grouped
+`NTG1` packets (`FecShardSet.packetize_grouped(G)`, 20 B per packet carrying
+G contiguous shards) cut K=48 framed bytes to 1360/1440 B for
+`rs_8_8`/`rs_16_16` at G=4 (0.71–0.75× rep3, 14–24% below `NTF1`) with
+packet-level loss tolerance `floor(m/G)`; 20/20 random full-tolerance packet
+erasure patterns recovered per cell (12 cells). Coarser grouping reduces
+packets and success probability under the same per-packet loss probability
+(p=.20: rs_8_8 G=4 0.9728 vs 0.9985 for 16 single packets). Details:
+[`grouped FEC packets`](docs/ntp_fec_grouped.md), raw rows:
+`benchmarks/ntp_fec_grouped_results.jsonl`. Payload
 bytes below exclude headers; independent erasure model only; owner-run
 synthetic, not independent replication. Details:
 [`NTP erasure FEC`](docs/ntp_erasure_fec.md); raw rows:
 `benchmarks/ntp_erasure_fec_results.jsonl`,
 `benchmarks/ntp_fec_packets_results.jsonl`,
-`benchmarks/fec_speed_results.jsonl`.
+`benchmarks/fec_speed_results.jsonl`,
+`benchmarks/ntp_fec_grouped_results.jsonl`.
 
 ## Binary NTP1 wire API (2026-12-30)
 

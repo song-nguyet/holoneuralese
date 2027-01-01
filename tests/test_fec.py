@@ -258,6 +258,88 @@ class TestReedSolomonFec(unittest.TestCase):
         self.assertEqual(meta, expected_meta)
         np.testing.assert_allclose(decoded.psi, expected.psi, atol=1e-12)
 
+    def test_grouped_fec_packets_overhead_and_erasure_roundtrip(self):
+        data = bytes((i * 71 + 9) % 256 for i in range(180))
+        shards = encode_fec_shards(data, data_shards=8, parity_shards=8, shard_size=25)
+        singles = shards.packetize()
+        grouped = shards.packetize_grouped(shards_per_packet=4)
+        self.assertEqual(len(singles), 16)
+        self.assertEqual(len(grouped), 4)
+        self.assertTrue(all(len(p) == 16 + 4 * 25 + 4 for p in grouped))
+        self.assertEqual(sum(map(len, grouped)), 480)
+        self.assertEqual(sum(map(len, singles)), 16 * (25 + 19))
+        self.assertEqual(decode_fec_packets(grouped), data)
+        self.assertEqual(decode_fec_packets(grouped[:2]), data)
+        # Dropping 2 of 4 groups leaves 8 shards (exact k); dropping 3 fails.
+        with self.assertRaises(ValueError):
+            decode_fec_packets(grouped[:1])
+
+        # Corrupt one grouped packet: strict fails; ignore_corrupt skips all
+        # 4 of its shards and recovers from the remaining 12.
+        damaged = bytearray(grouped[0])
+        damaged[20] ^= 0x01
+        received = [bytes(damaged)] + grouped[1:]
+        with self.assertRaises(ValueError):
+            decode_fec_packets(received)
+        self.assertEqual(
+            decode_fec_packets(received, ignore_corrupt=True), data
+        )
+
+        # Non-divisible group sizes: k=6, m=5, total 11, G=4 -> 4+4+3.
+        odd = encode_fec_shards(data[:110], data_shards=6, parity_shards=5, shard_size=25)
+        odd_grouped = odd.packetize_grouped(shards_per_packet=4)
+        self.assertEqual(
+            [len(p) - 20 for p in odd_grouped], [4 * 25, 4 * 25, 3 * 25]
+        )
+        self.assertEqual(decode_fec_packets(odd_grouped), data[:110])
+        # Losing the 4-shard group leaves 7 shards >= k=6.
+        self.assertEqual(decode_fec_packets(odd_grouped[1:]), data[:110])
+        # Losing groups 0 and 1 leaves only 3 shards < k=6.
+        with self.assertRaises(ValueError):
+            decode_fec_packets(odd_grouped[2:])
+
+        # Duplicate index across a single and grouped packet, mixed messages,
+        # and malformed grouped headers are rejected.
+        with self.assertRaises(ValueError):
+            decode_fec_packets([singles[0], grouped[0]])
+        other = encode_fec_shards(
+            bytes(reversed(data)), 8, 8, shard_size=25
+        ).packetize_grouped(4)
+        with self.assertRaises(ValueError):
+            decode_fec_packets([grouped[0], other[2]])
+        import struct
+        import zlib
+        body = bytearray(grouped[0][:-4])
+        body[7] = 3  # count says 3 but payload is 4 shards -> not divisible
+        # 100 bytes payload divisible by 3? 100 % 3 != 0; use a count that
+        # creates a non-divisible payload.
+        bad_len = bytes(body) + struct.pack("<I", zlib.crc32(body))
+        with self.assertRaises(ValueError):
+            decode_fec_packets([bad_len, *grouped[1:]])
+
+        for bad in (0, 256, True, 2.0, "2"):
+            with self.subTest(bad_groups=bad), self.assertRaises(ValueError):
+                shards.packetize_grouped(bad)
+
+        # Grouped packets also wrap compressed g3 NTP frames.
+        d, seed = 128, 21
+        _, cb = sample_unitary_codebook(["m", "n"], d, seed)
+        cap = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        cap.write_branch("a", cb[0])
+        cap.write_branch("b", cb[1])
+        ntp_shards = encode_ntp_fec_shards(
+            cap, 4, 3, bits="g3", compress=True
+        )
+        ntp_grouped = ntp_shards.packetize_grouped(2)
+        self.assertEqual(len(ntp_grouped), 4)
+        frame = decode_fec_packets(ntp_grouped[1:])
+        decoded, meta = decode_ntp_bytes(frame)
+        expected, expected_meta = decode_ntp_bytes(
+            encode_ntp_bytes(cap, bits="g3", compress=True)
+        )
+        self.assertEqual(meta, expected_meta)
+        np.testing.assert_allclose(decoded.psi, expected.psi, atol=1e-12)
+
     def test_gf_matmul_matches_reference_and_fast_paths(self):
         from holoneuralese.fec import _gf_mat_mul, _selected_inverse
 

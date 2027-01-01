@@ -142,6 +142,19 @@ did 20/20 mixed erasure+corruption patterns with `ignore_corrupt=True`
 malformed/tampered/duplicate/inconsistent/mixed-message packets and
 recomputed-packet-CRC shard corruption still raise `ValueError`.
 
+## Grouped `NTG1` packets
+
+`FecShardSet.packetize_grouped(shards_per_packet=G)` returns `NTG1` packets
+carrying G contiguous shards with a 20 B header/CRC per packet (amortized
+20/G B/shard vs 19 B/shard for `NTF1`); `decode_fec_packets` accepts both
+formats, and `ignore_corrupt=True` drops all shards of a CRC-failed group.
+At K=48, `rs_8_8`/`rs_16_16` with G=4 take 1360/1440 B (0.71–0.75× rep3)
+versus 1584/1888 B for `NTF1`, with 20/20 full-tolerance packet-erasure
+roundtrips per cell; packet-level loss tolerance is `floor(m/G)` and p=.20
+success for `rs_8_8` G=4 is 0.9728 vs 0.9985 for 16 individual packets.
+Full tables and burst-model caveats: [`grouped FEC packets`](ntp_fec_grouped.md);
+raw rows `benchmarks/ntp_fec_grouped_results.jsonl`.
+
 ## CLI and MCP exposure
 
 The packet codec is available without writing Python:

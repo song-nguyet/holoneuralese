@@ -19,11 +19,13 @@ The API is deliberately self-contained and dependency-light:
 
 ``FecShardSet.packetize()`` adds self-describing ``NTF1`` packet framing
 (magic, k/m/index, original length, original-data CRC32, shard, packet CRC32;
-19 B overhead per shard) and ``decode_fec_packets`` / ``decode_ntp_fec_packets``
-recover from any ``>= k`` packets with optional ``ignore_corrupt=True`` to
-discard CRC-failed packets as erasures. CRC32 detects accidental corruption
-(including shard mixing) but is not authentication; use AEAD transport if
-confidentiality/authenticity is needed.
+19 B overhead per shard) and ``packetize_grouped(G)`` adds ``NTG1`` packets
+carrying G contiguous shards (20 B per packet); ``decode_fec_packets`` /
+``decode_ntp_fec_packets`` recover from any ``>= k`` shards in either format
+with optional ``ignore_corrupt=True`` to discard CRC-failed packets as
+erasures. CRC32 detects accidental corruption (including shard mixing) but is
+not authentication; use AEAD transport if confidentiality/authenticity is
+needed.
 """
 
 from dataclasses import dataclass
@@ -37,6 +39,9 @@ import numpy as np
 _PACKET_MAGIC = b"NTF1"
 # magic(4) + k(1) + m(1) + index(1) + original_len(4) + data_crc32(4)
 _PACKET_HEADER_BYTES = 15
+_GROUP_MAGIC = b"NTG1"
+# magic(4) + k(1) + m(1) + start_index(1) + count(1) + original_len(4) + data_crc32(4)
+_GROUP_HEADER_BYTES = 16
 _PACKET_CRC_BYTES = 4
 
 
@@ -288,8 +293,43 @@ class FecShardSet:
             packets.append(body + struct.pack("<I", zlib.crc32(body)))
         return packets
 
+    def packetize_grouped(self, shards_per_packet: int = 2) -> List[bytes]:
+        """Return ``NTG1`` packets carrying ``shards_per_packet`` shards each.
 
-def _parse_fec_packet(raw) -> Tuple[int, int, int, int, int, bytes]:
+        Header layout: magic ``NTG1`` (4 B), k (1 B), m (1 B), start index
+        (1 B), shard count (1 B), original length (uint32 LE), original-data
+        CRC32 (uint32 LE), then ``count`` contiguous shards, then packet CRC32
+        (4 B). Overhead is 20 bytes per packet (amortized ``20/count`` per
+        shard versus 19 B per shard for individual ``NTF1`` packets). Losing a
+        grouped packet erases all of its shards, so erasure tolerance is in
+        whole packets (``floor(m / shards_per_packet)`` when groups are full);
+        ``decode_fec_packets`` accepts ``NTF1`` and ``NTG1`` packets (not mixed
+        metadata across messages).
+        """
+        if self.original_length > 0xFFFFFFFF:
+            raise ValueError("original_length exceeds uint32")
+        if not (self.data_shards <= 255 and self.parity_shards <= 255):
+            raise ValueError("k and m must fit one byte")
+        if type(shards_per_packet) is not int or not 1 <= shards_per_packet <= 255:
+            raise ValueError("shards_per_packet must be an integer in [1, 255]")
+        if self.data_crc32 is None:
+            data_crc = zlib.crc32(self.decode(self.shards))
+        else:
+            data_crc = int(self.data_crc32)
+        packets = []
+        for start in range(0, self.total_shards, shards_per_packet):
+            batch = self.shards[start:start + shards_per_packet]
+            header = (
+                _GROUP_MAGIC
+                + bytes([self.data_shards, self.parity_shards, start, len(batch)])
+                + struct.pack("<II", self.original_length, data_crc)
+            )
+            body = header + b"".join(batch)
+            packets.append(body + struct.pack("<I", zlib.crc32(body)))
+        return packets
+
+
+def _parse_fec_packet(raw):
     if not isinstance(raw, (bytes, bytearray, memoryview)):
         raise ValueError("packet must be bytes-like")
     packet = bytes(raw)
@@ -298,21 +338,46 @@ def _parse_fec_packet(raw) -> Tuple[int, int, int, int, int, bytes]:
     body, crc_bytes = packet[:-_PACKET_CRC_BYTES], packet[-_PACKET_CRC_BYTES:]
     if struct.unpack("<I", crc_bytes)[0] != zlib.crc32(body):
         raise ValueError("FEC packet CRC32 check failed")
-    if body[:4] != _PACKET_MAGIC:
+    magic = body[:4]
+    if magic == _PACKET_MAGIC:
+        k = int(body[4])
+        m = int(body[5])
+        idx = int(body[6])
+        original_length, data_crc = struct.unpack("<II", body[7:15])
+        shard = body[15:]
+        if k < 1 or m < 1 or k + m > 255 or idx >= k + m:
+            raise ValueError("invalid FEC packet header")
+        return k, m, [(idx, shard)], original_length, data_crc
+    if magic != _GROUP_MAGIC:
         raise ValueError("invalid FEC packet magic")
+    if len(body) < _GROUP_HEADER_BYTES + 1:
+        raise ValueError("truncated FEC group packet")
     k = int(body[4])
     m = int(body[5])
-    idx = int(body[6])
-    original_length, data_crc = struct.unpack("<II", body[7:15])
-    shard = body[15:]
-    if k < 1 or m < 1 or k + m > 255 or idx >= k + m:
-        raise ValueError("invalid FEC packet header")
-    return k, m, idx, original_length, data_crc, shard
+    start = int(body[6])
+    count = int(body[7])
+    original_length, data_crc = struct.unpack("<II", body[8:16])
+    if (k < 1 or m < 1 or k + m > 255 or count < 1
+            or start + count > k + m):
+        raise ValueError("invalid FEC group packet header")
+    payload = body[16:]
+    if len(payload) % count:
+        raise ValueError("invalid FEC group payload length")
+    shard_size = len(payload) // count
+    if shard_size < 1:
+        raise ValueError("invalid FEC group shard size")
+    items = [
+        (start + j, payload[j * shard_size:(j + 1) * shard_size])
+        for j in range(count)
+    ]
+    return k, m, items, original_length, data_crc
 
 
 def decode_fec_packets(packets, *, ignore_corrupt: bool = False) -> bytes:
-    """Decode self-describing FEC packets (any >= data_shards packets).
+    """Decode self-describing FEC packets (any >= data_shards shards).
 
+    Accepts individual ``NTF1`` packets and/or grouped ``NTG1`` packets (one
+    group carries several contiguous shards and 20 B framing per packet).
     Validates per-packet magic, length, CRC32, shard index, and consistent
     k/m/original-length/shard-size/original-data-CRC metadata across packets,
     then verifies the CRC32 of reconstructed bytes. Duplicate indices,
@@ -321,10 +386,11 @@ def decode_fec_packets(packets, *, ignore_corrupt: bool = False) -> bytes:
 
     With ``ignore_corrupt=True``, packets that fail basic packet parsing/CRC/
     magic/header checks are treated as erased and skipped (as a receiver
-    would discard a CRC-failed packet); metadata consistency and duplicate
-    index checks still raise, and at least ``k`` valid packets are required.
-    This is accidental-corruption erasure handling, not authentication:
-    attackers who can forge valid CRCs are not prevented by it.
+    would discard a CRC-failed packet); all shards of a skipped grouped packet
+    are lost. Metadata consistency and duplicate index checks still raise, and
+    at least ``k`` valid shards are required. This is accidental-corruption
+    erasure handling, not authentication: attackers who can forge valid CRCs
+    are not prevented by it.
     """
     if type(ignore_corrupt) is not bool:
         raise ValueError("ignore_corrupt must be a bool")
@@ -334,18 +400,19 @@ def decode_fec_packets(packets, *, ignore_corrupt: bool = False) -> bytes:
     meta = None
     for raw in packets:
         try:
-            k, m, idx, original_length, data_crc, shard = _parse_fec_packet(raw)
+            k, m, items, original_length, data_crc = _parse_fec_packet(raw)
         except ValueError:
             if ignore_corrupt:
                 continue
             raise
-        current = (k, m, original_length, len(shard), data_crc)
-        if meta is not None and current != meta:
-            raise ValueError("inconsistent FEC packet metadata")
-        meta = current
-        if idx in entries:
-            raise ValueError("duplicate FEC shard index")
-        entries[idx] = shard
+        for idx, shard in items:
+            current = (k, m, original_length, len(shard), data_crc)
+            if meta is not None and current != meta:
+                raise ValueError("inconsistent FEC packet metadata")
+            meta = current
+            if idx in entries:
+                raise ValueError("duplicate FEC shard index")
+            entries[idx] = shard
     if meta is None:
         raise ValueError("no valid FEC packets")
     k, m, original_length, shard_size, data_crc = meta

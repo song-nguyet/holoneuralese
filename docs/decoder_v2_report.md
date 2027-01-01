@@ -375,6 +375,18 @@ test host. A bounded `lru_cache(128)` caches read-only selected-inverse
 matrices; its timing effect was small in this benchmark. Microbenchmark on
 one host, not independent replication. Details: `docs/fec_speed.md`.
 
+### 2.21 Grouped `NTG1` FEC packets
+
+`FecShardSet.packetize_grouped(G)` packs G contiguous shards per `NTG1`
+packet (20 B framing/packet vs 19 B/shard for `NTF1`); `decode_fec_packets`
+accepts both formats. `benchmarks/ntp_fec_grouped.py` ->
+`ntp_fec_grouped_results.jsonl` (K in {16,48}, 20 full-tolerance packet-loss
+patterns/cell): K=48 grouped bytes at G=4 are 1360/1440 B for
+`rs_8_8`/`rs_16_16` vs 1584/1888 B `NTF1` (0.71–0.75× rep3; 20/20 recovery
+per cell). Tradeoff: one lost grouped packet erases up to G shards; at p=.20
+rs_8_8 G=4 success is 0.9728 vs 0.9985 for 16 individual packets. Synthetic
+independent packet-loss model only. Details: `docs/ntp_fec_grouped.md`.
+
 ## 3. What is still not established
 
 1. **No real learned-embedding decoder study.** The text codebook uses hashed
