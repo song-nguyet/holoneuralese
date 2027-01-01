@@ -1,0 +1,295 @@
+"""Systematic Reed-Solomon erasure coding over GF(256) for NTP1 frames.
+
+Packet erasure is a different channel from additive vector noise: if a whole
+NTP1 frame is lost, repetition and adaptive decoding cannot recover it. This
+module splits arbitrary bytes (for example ``encode_ntp_bytes`` output) into
+``k`` data shards plus ``m`` parity shards over GF(256) with primitive
+polynomial 0x11D. Any ``k`` of the ``k + m`` shards reconstruct the original
+bytes exactly; fewer than ``k`` shards raise ``ValueError``.
+
+The API is deliberately self-contained and dependency-light:
+
+- ``encode_fec_shards(data, data_shards=8, parity_shards=4,
+  shard_size=None) -> FecShardSet``
+- ``FecShardSet.decode(available)`` where ``available`` is a sequence of
+  ``k+m`` bytes/None slots or a ``{index: bytes}`` mapping.
+- ``encode_ntp_fec_shards(capsule, ...)`` and
+  ``decode_ntp_fec_shards(shard_set, available)`` wrap raw NTP1 frames and
+  keep their CRC32 check.
+
+Shard payloads have fixed ``shard_size`` bytes; framing/index headers, if
+needed by a network protocol, are outside this module and must be added by
+the caller. CRC32 on the recovered NTP1 frame still detects accidental
+corruption (including a wrong shard treated as data) but is not
+authentication; use AEAD transport if confidentiality/authenticity is
+needed.
+"""
+
+from dataclasses import dataclass
+from typing import Dict, List, Mapping, Optional, Sequence, Tuple, Union
+
+import numpy as np
+
+
+def _build_gf_tables():
+    exp = [0] * 512
+    log = [0] * 256
+    x = 1
+    for i in range(255):
+        exp[i] = x
+        log[x] = i
+        x <<= 1
+        if x & 0x100:
+            x ^= 0x11D
+    for i in range(255, 512):
+        exp[i] = exp[i - 255]
+    mul = np.zeros((256, 256), dtype=np.uint8)
+    for a in range(1, 256):
+        la = log[a]
+        row = mul[a]
+        for b in range(1, 256):
+            row[b] = exp[la + log[b]]
+    return exp, log, mul
+
+
+_EXP, _LOG, _MUL = _build_gf_tables()
+
+
+def _gf_mul(a: int, b: int) -> int:
+    if a == 0 or b == 0:
+        return 0
+    return _EXP[_LOG[a] + _LOG[b]]
+
+
+def _gf_inv(a: int) -> int:
+    if a == 0:
+        raise ZeroDivisionError("zero has no inverse in GF(256)")
+    return _EXP[255 - _LOG[a]]
+
+
+def _gf_pow(a: int, power: int) -> int:
+    if power == 0:
+        return 1
+    if a == 0:
+        return 0
+    return _EXP[(_LOG[a] * power) % 255]
+
+
+def _gf_mat_mul(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Matrix multiplication over GF(256) for byte arrays."""
+    a = np.asarray(a, dtype=np.uint8)
+    b = np.asarray(b, dtype=np.uint8)
+    if a.ndim != 2 or b.ndim != 2 or a.shape[1] != b.shape[0]:
+        raise ValueError("GF matrix shapes are incompatible")
+    out = np.zeros((a.shape[0], b.shape[1]), dtype=np.uint8)
+    for i in range(a.shape[0]):
+        acc = out[i]
+        for t in range(a.shape[1]):
+            coeff = int(a[i, t])
+            if coeff:
+                acc ^= _MUL[coeff][b[t]]
+    return out
+
+
+def _gf_invert_matrix(matrix: np.ndarray) -> np.ndarray:
+    """Invert a nonsingular square GF(256) matrix."""
+    a = np.asarray(matrix, dtype=np.uint8)
+    if a.ndim != 2 or a.shape[0] != a.shape[1] or a.shape[0] == 0:
+        raise ValueError("matrix must be nonempty square")
+    n = a.shape[0]
+    aug = np.zeros((n, 2 * n), dtype=np.uint8)
+    aug[:, :n] = a
+    aug[:, n:] = np.eye(n, dtype=np.uint8)
+    for col in range(n):
+        pivot = None
+        for row in range(col, n):
+            if aug[row, col] != 0:
+                pivot = row
+                break
+        if pivot is None:
+            raise ValueError("matrix is singular over GF(256)")
+        if pivot != col:
+            aug[[col, pivot]] = aug[[pivot, col]]
+        inv = _gf_inv(int(aug[col, col]))
+        aug[col] = _MUL[inv][aug[col]]
+        for row in range(n):
+            if row != col:
+                factor = int(aug[row, col])
+                if factor:
+                    aug[row] ^= _MUL[factor][aug[col]]
+    return aug[:, n:].copy()
+
+
+_GEN_CACHE: Dict[Tuple[int, int], np.ndarray] = {}
+
+
+def _generator_matrix(data_shards: int, parity_shards: int) -> np.ndarray:
+    key = (data_shards, parity_shards)
+    cached = _GEN_CACHE.get(key)
+    if cached is not None:
+        return cached
+    n = data_shards + parity_shards
+    if n > 255:
+        raise ValueError("data_shards + parity_shards must be <= 255")
+    # Vandermonde evaluation at x = 1..n, systematic-normalized so the first
+    # k rows are the identity (data shards are transmitted unchanged).
+    x = np.arange(1, n + 1, dtype=np.int64)
+    v = np.empty((n, data_shards), dtype=np.uint8)
+    for i in range(n):
+        for j in range(data_shards):
+            v[i, j] = _gf_pow(int(x[i]), j)
+    top = v[:data_shards]
+    top_inv = _gf_invert_matrix(top)
+    gen = _gf_mat_mul(v, top_inv)
+    _GEN_CACHE[key] = gen
+    return gen
+
+
+@dataclass(frozen=True)
+class FecShardSet:
+    """Encoded systematic Reed-Solomon shard set (data then parity shards)."""
+
+    data_shards: int
+    parity_shards: int
+    original_length: int
+    shard_size: int
+    shards: Tuple[bytes, ...]
+
+    @property
+    def total_shards(self) -> int:
+        return self.data_shards + self.parity_shards
+
+    @property
+    def erasure_tolerance(self) -> int:
+        return self.parity_shards
+
+    def decode(self, available: Union[Sequence[Optional[bytes]], Mapping[int, bytes]]) -> bytes:
+        """Reconstruct original bytes from any >= data_shards available shards.
+
+        ``available`` may be a sequence of exactly ``k + m`` entries
+        (``bytes``/``None``) or a mapping ``{shard_index: bytes}``. Extra
+        available shards are ignored after selecting the first ``k`` valid
+        sorted indices. The recovered bytes are trimmed to
+        ``original_length``.
+        """
+        k = self.data_shards
+        n = self.total_shards
+        if isinstance(available, Mapping):
+            entries: Dict[int, bytes] = {}
+            for raw_idx, raw_shard in available.items():
+                if type(raw_idx) is not int or not 0 <= raw_idx < n:
+                    raise ValueError("invalid shard index")
+                if not isinstance(raw_shard, (bytes, bytearray, memoryview)):
+                    raise ValueError("shard must be bytes-like")
+                shard = bytes(raw_shard)
+                if len(shard) != self.shard_size:
+                    raise ValueError("shard length mismatch")
+                entries[raw_idx] = shard
+        elif isinstance(available, (list, tuple)):
+            if len(available) != n:
+                raise ValueError("available sequence must have k+m entries")
+            entries = {}
+            for idx, raw_shard in enumerate(available):
+                if raw_shard is None:
+                    continue
+                if not isinstance(raw_shard, (bytes, bytearray, memoryview)):
+                    raise ValueError("shard must be bytes-like or None")
+                shard = bytes(raw_shard)
+                if len(shard) != self.shard_size:
+                    raise ValueError("shard length mismatch")
+                entries[idx] = shard
+        else:
+            raise ValueError("available must be a sequence or mapping")
+        if len(entries) < k:
+            raise ValueError(
+                f"need at least {k} shards, got {len(entries)}"
+            )
+        indices = sorted(entries)[:k]
+        gen = _generator_matrix(k, self.parity_shards)
+        selected = gen[indices]
+        inv = _gf_invert_matrix(selected)
+        vectors = np.vstack([
+            np.frombuffer(entries[idx], dtype=np.uint8)
+            for idx in indices
+        ])
+        data_vectors = _gf_mat_mul(inv, vectors)
+        raw = data_vectors.reshape(-1).tobytes()
+        return raw[: self.original_length]
+
+
+def encode_fec_shards(
+    data: Union[bytes, bytearray, memoryview],
+    data_shards: int = 8,
+    parity_shards: int = 4,
+    shard_size: Optional[int] = None,
+) -> FecShardSet:
+    """Encode bytes into systematic Reed-Solomon shards.
+
+    ``data_shards`` >= 2? Any k>=1 and m>=1 with k+m<=255 are accepted; k
+    and m must be ints. If ``shard_size`` is omitted it is
+    ``max(1, ceil(len(data)/k))``. Data is zero-padded to k*shard_size before
+    parity generation; ``original_length`` trims it on decode.
+    """
+    if type(data_shards) is not int or not 1 <= data_shards <= 254:
+        raise ValueError("data_shards must be an integer in [1, 254]")
+    if type(parity_shards) is not int or not 1 <= parity_shards <= 254:
+        raise ValueError("parity_shards must be an integer in [1, 254]")
+    if data_shards + parity_shards > 255:
+        raise ValueError("data_shards + parity_shards must be <= 255")
+    if not isinstance(data, (bytes, bytearray, memoryview)):
+        raise ValueError("data must be bytes-like")
+    raw = bytes(data)
+    if shard_size is None:
+        shard_size = max(1, (len(raw) + data_shards - 1) // data_shards)
+    if type(shard_size) is not int or shard_size < 1:
+        raise ValueError("shard_size must be a positive integer")
+    if shard_size > 1_000_000:
+        raise ValueError("shard_size exceeds 1,000,000 bytes")
+    if data_shards * shard_size < len(raw):
+        raise ValueError("shard_size too small for data at data_shards")
+    padded = raw + b"\x00" * (data_shards * shard_size - len(raw))
+    data_vecs = np.frombuffer(padded, dtype=np.uint8).reshape(
+        data_shards, shard_size
+    ).copy()
+    gen = _generator_matrix(data_shards, parity_shards)
+    parity_coeff = gen[data_shards:]
+    parity_vecs = _gf_mat_mul(parity_coeff, data_vecs)
+    shards = tuple(
+        [data_vecs[i].tobytes() for i in range(data_shards)]
+        + [parity_vecs[i].tobytes() for i in range(parity_shards)]
+    )
+    return FecShardSet(
+        data_shards=data_shards,
+        parity_shards=parity_shards,
+        original_length=len(raw),
+        shard_size=shard_size,
+        shards=shards,
+    )
+
+
+def encode_ntp_fec_shards(
+    capsule,
+    data_shards: int = 8,
+    parity_shards: int = 4,
+    *,
+    bits: Optional[object] = None,
+    compress: bool = False,
+    shard_size: Optional[int] = None,
+) -> FecShardSet:
+    """Serialize a capsule to NTP1 frame bytes and encode FEC shards."""
+    from .capsule import encode_ntp_bytes
+
+    frame = encode_ntp_bytes(capsule, bits=bits, compress=compress)
+    return encode_fec_shards(
+        frame, data_shards, parity_shards, shard_size=shard_size
+    )
+
+
+def decode_ntp_fec_shards(shard_set: FecShardSet, available):
+    """Decode available FEC shards back into ``(capsule, metadata)`` via NTP1."""
+    from .capsule import decode_ntp_bytes
+
+    if not isinstance(shard_set, FecShardSet):
+        raise ValueError("shard_set must be a FecShardSet")
+    frame = shard_set.decode(available)
+    return decode_ntp_bytes(frame)

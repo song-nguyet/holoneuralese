@@ -32,6 +32,7 @@ hidden-state tổng quát, capacity trên LLM thật hay bảo đảm an toàn.
 | Flagship diversity receiver | `combine_diverse_capsules` / `decode_capsule_diverse`: repeated g3 frames with per-copy winsorization + mean/median; fewer bytes than f16 with large AWGN/burst gains | `channel_robust.py`, `docs/g3_diversity_receiver.md` |
 | Fit reuse | Report and redaction reuse final-pick LS fit/amplitudes; report 1.10-1.24x, batch redaction 1.22x faster with identical outputs | `unitary_hrr.py`, `docs/report_fit_reuse.md` |
 | Incremental Gram | Refinement updates only changed Gram rows/columns + rhs: 1.15x/1.33x at K=112/128, exact same concepts/cosines | `unitary_hrr.py`, `docs/incremental_refine_gram.md` |
+| Erasure FEC | Systematic RS(k,m) GF(256) shards for NTP1 frames; at matched ~1.28 KB, rs_8_8 p=.30 success 0.9743 vs repetition×2 0.9100 | `fec.py`, `docs/ntp_erasure_fec.md` |
 
 ## 2. Claim-by-claim evidence
 
@@ -325,6 +326,19 @@ early. Mean Top-1 rose 0.8262 (R=0) → 0.8685 (R=4) → 0.9154 (R=8) → 0.9434
 concepts/cosines (max diff 0.0); R≤4 savings were timing noise. Details:
 `docs/restart_early_stop.md`.
 
+### 2.18 Reed-Solomon erasure FEC for NTP1 frames
+
+`benchmarks/ntp_erasure_fec.py` -> `ntp_erasure_fec_results.jsonl` (d=1024
+M=128, compressed g3 frames 544 B at K=16 and 637 B at K=48; independent
+packet erasures p=.05-.40): systematic RS(k,m) GF(256) shards. At K=48,
+rs_8_8 (1280 B payload, 16 slots, tolerate 8 erasures) reaches success
+0.9985/0.9743/0.8577 at p=.20/.30/.40 vs repetition×2 (1274 B) 0.9600/0.9100/
+0.8400 and repetition×3 (1911 B) 0.9920/0.9730/0.9360; rs_16_16 at same
+1280 B reaches 0.99997/0.9948/0.9080 with 32 slots. Real NTP FEC roundtrips
+were exact for 20/20 random erasure patterns per config. Payload bytes omit
+shard headers; independent erasure model only. Details:
+`docs/ntp_erasure_fec.md`.
+
 ## 3. What is still not established
 
 1. **No real learned-embedding decoder study.** The text codebook uses hashed
@@ -371,5 +385,6 @@ PYTHONPATH=src python benchmarks/joint_decoder_prepared.py
 PYTHONPATH=src python benchmarks/memory_recall_cache.py
 PYTHONPATH=src python benchmarks/batch_codebook_redaction.py
 PYTHONPATH=src python benchmarks/restart_early_stop.py
+PYTHONPATH=src python benchmarks/ntp_erasure_fec.py
 (cd rust && cargo test --release && cargo run --release --bin holo-bench)
 ```

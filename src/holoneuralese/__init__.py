@@ -31,6 +31,12 @@ from .capsule import (
     encode_diversity_frames,
     decode_diversity_frames,
 )
+from .fec import (
+    FecShardSet,
+    encode_fec_shards,
+    encode_ntp_fec_shards,
+    decode_ntp_fec_shards,
+)
 from .swarm_consensus import (
     RiemannianSwarmConsensus,
     SwarmConsensusResult,
@@ -97,6 +103,10 @@ __all__ = [
     "decode_ntp_bytes",
     "encode_diversity_frames",
     "decode_diversity_frames",
+    "FecShardSet",
+    "encode_fec_shards",
+    "encode_ntp_fec_shards",
+    "decode_ntp_fec_shards",
     "RiemannianSwarmConsensus",
     "SwarmConsensusResult",
     "SharedKeyUnitaryCipher",
