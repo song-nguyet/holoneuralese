@@ -34,6 +34,32 @@ changing the decoded signal?
   K=48); x2 alternating total is ~1286–1290 B versus ~1278–1283 B for plain
   x2, still ~0.60× one f16-zlib frame (2151 B).
 
+## CLI and MCP exposure
+
+```sh
+holoneuralese diversity-frames --uri "ntp1://..." --copies 4 \
+  --alternate-polarity --out-dir copies
+holoneuralese decode-all --uri "ntp1://copy0..." --uri "ntp1://copy1..." \
+  --concepts alpha,beta,gamma
+```
+
+- CLI `diversity-frames` encodes 1–64 repetition-diversity copies (default
+  g3 + zlib, optional `--alternate-polarity`, optional `--out-dir` writing
+  `copy_XXX.uri`) and returns JSON including `ntp_uris`, per-frame bytes, and
+  `polarity_pattern`. CLI `decode-all` accepts repeated `--uri` copies and
+  combines them with `--diversity-method mean|median` and
+  `--winsorize-each-sigma` (default 4.0) before joint decoding.
+- MCP `holo_diversity_frames` takes `ntp_uri`, optional `copies` (1–64,
+  default 3), `bits` (default `"g3"`), `compress`, `alternate_polarity`, and
+  returns `ntp_uris` plus per-frame byte sizes and polarity pattern. Pass
+  those `ntp_uris` to `holo_decode_all` with `ntp_uris`; decoded capsules are
+  already polarity-aligned, so the existing diversity combiner handles
+  alternating frames.
+- Polarity remains a channel-matched mitigation: CLI/MCP do not estimate the
+  channel correlation sign; callers choose `alternate_polarity` for expected
+  positive common-mode correlated noise (see the anti-correlated control
+  above).
+
 ## Protocol
 
 `d=1024`, `M=128` unit-unitary codebook (`seed=20300102`),

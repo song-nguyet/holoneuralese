@@ -20,6 +20,7 @@ from .channel_robust import (
     winsorize_channel_impulses,
     decode_roles_with_energy_fallback,
     validate_energy_fallback_margin,
+    combine_diverse_capsules,
 )
 from .episodic_memory import EpisodicMemoryStore
 from .integrity import reconstruct_from_decoded
@@ -30,6 +31,7 @@ from .capsule import (
     decode_ntp_bytes,
     normalize_ntp_bytes,
     ntp_bytes_to_uri,
+    encode_diversity_frames,
 )
 from .fec import (
     encode_ntp_fec_shards,
@@ -463,6 +465,45 @@ def fec_join_command(packet_paths, *, ignore_corrupt=False,
     return result
 
 
+def diversity_frames_command(capsule, copies=3, *, bits="g3", compress=True,
+                             alternate_polarity=False, out_dir=None):
+    """Encode a capsule into repetition-diversity URIs (optionally alternating polarity)."""
+    frames = encode_diversity_frames(
+        capsule, copies=copies, bits=bits, compress=compress,
+        alternate_polarity=alternate_polarity,
+    )
+    uris = [ntp_bytes_to_uri(frame) for frame in frames]
+    pattern = [
+        -1 if alternate_polarity and idx % 2 else 1
+        for idx in range(copies)
+    ]
+    result = {
+        "dim": capsule.dim,
+        "roles": list(capsule.manifest_roles),
+        "quantization": _quantization_label(bits),
+        "compress": bool(compress),
+        "alternate_polarity": bool(alternate_polarity),
+        "copies": copies,
+        "polarity_pattern": pattern,
+        "frame_bytes": [len(frame) for frame in frames],
+        "total_frame_bytes": sum(len(frame) for frame in frames),
+        "uri_chars": [len(uri) for uri in uris],
+        "ntp_uris": uris,
+    }
+    if out_dir is not None:
+        if not isinstance(out_dir, str) or not out_dir:
+            raise ValueError("invalid --out-dir")
+        os.makedirs(out_dir, exist_ok=True)
+        paths = []
+        for idx, uri in enumerate(uris):
+            path = os.path.join(out_dir, f"copy_{idx:03d}.uri")
+            with open(path, "w", encoding="ascii") as fh:
+                fh.write(uri)
+            paths.append(path)
+        result.update({"out_dir": out_dir, "paths": paths})
+    return result
+
+
 def memory_delete_command(db_path=None, episode_ids=None):
     """Delete episodes by id from the episodic memory store."""
     if not episode_ids:
@@ -494,8 +535,13 @@ def main(argv=None):
     p_comp.add_argument("--out-format", choices=("uri", "binary"), default="uri")
 
     p_dec = sub.add_parser("decode-all", help="Joint-decode every role of a capsule against a concept list")
-    p_dec.add_argument("--uri", type=str, default=None)
+    p_dec.add_argument(
+        "--uri", type=str, action="append", default=None,
+        help="Capsule URI; repeat for diversity copies combined before decoding",
+    )
     p_dec.add_argument("--file", type=str, default=None, help="Raw/zlib/URI capsule file")
+    p_dec.add_argument("--diversity-method", choices=("mean", "median"), default="mean")
+    p_dec.add_argument("--winsorize-each-sigma", type=float, default=4.0)
     p_dec.add_argument("--concepts", type=str, required=True,
                        help="Comma-separated candidate concept names")
     p_dec.add_argument("--roles", type=str, default=None, help="Comma-separated roles (default: manifest)")
@@ -583,6 +629,21 @@ def main(argv=None):
     p_fjoin.add_argument("--out", type=str, default=None)
     p_fjoin.add_argument("--out-format", choices=("uri", "binary", "binary-zlib"), default="uri")
 
+    p_div = sub.add_parser(
+        "diversity-frames",
+        help="Encode a capsule as repetition-diversity NTP URIs (optional alternating polarity)",
+    )
+    p_div.add_argument("--uri", type=str, default=None)
+    p_div.add_argument("--file", type=str, default=None)
+    p_div.add_argument("--copies", type=int, default=3)
+    p_div.add_argument("--bits", type=str, choices=("4", "8", "g4", "g3"), default="g3")
+    p_div.add_argument(
+        "--compress", action=argparse.BooleanOptionalAction, default=True,
+        help="zlib-compress each NTP1 frame (default: true)",
+    )
+    p_div.add_argument("--alternate-polarity", action="store_true")
+    p_div.add_argument("--out-dir", type=str, default=None)
+
     args = parser.parse_args(argv)
     try:
         if args.cmd == "mcp":
@@ -605,7 +666,24 @@ def main(argv=None):
             )
             print(json.dumps(result, indent=2))
         elif args.cmd == "decode-all":
-            cap, _ = _load_capsule_input(args.uri, args.file)
+            diversity_copies = 1
+            if args.uri is None:
+                cap, _ = _load_capsule_input(None, args.file)
+            elif len(args.uri) == 1:
+                cap, _ = _load_capsule_input(args.uri[0], args.file)
+            else:
+                if args.file is not None:
+                    raise ValueError("provide --file without repeated --uri")
+                if args.winsorize is not None:
+                    raise ValueError(
+                        "use --winsorize-each-sigma with multiple --uri"
+                    )
+                copies = [decode_ntp_uri(uri)[0] for uri in args.uri]
+                cap = combine_diverse_capsules(
+                    copies, method=args.diversity_method,
+                    winsorize_each_sigma=args.winsorize_each_sigma,
+                )
+                diversity_copies = len(copies)
             concepts = [c.strip() for c in args.concepts.split(",") if c.strip()]
             roles = (
                 [r.strip() for r in args.roles.split(",") if r.strip()]
@@ -617,6 +695,12 @@ def main(argv=None):
                 min_cosine=args.min_cosine, energy_tolerance=args.energy_tolerance,
                 energy_fallback_margin=args.energy_fallback_margin,
             )
+            if diversity_copies > 1:
+                result.update({
+                    "diversity_copies": diversity_copies,
+                    "diversity_method": args.diversity_method,
+                    "winsorize_each_sigma": float(args.winsorize_each_sigma),
+                })
             print(json.dumps(result, indent=2))
         elif args.cmd == "memory-export":
             result = memory_export_command(
@@ -671,6 +755,15 @@ def main(argv=None):
             result = fec_join_command(
                 args.packet, ignore_corrupt=args.ignore_corrupt,
                 out=args.out, out_format=args.out_format,
+            )
+            print(json.dumps(result, indent=2))
+        elif args.cmd == "diversity-frames":
+            cap, _ = _load_capsule_input(args.uri, args.file)
+            bits = args.bits if args.bits in ("g4", "g3") else int(args.bits)
+            result = diversity_frames_command(
+                cap, copies=args.copies, bits=bits, compress=args.compress,
+                alternate_polarity=args.alternate_polarity,
+                out_dir=args.out_dir,
             )
             print(json.dumps(result, indent=2))
         else:

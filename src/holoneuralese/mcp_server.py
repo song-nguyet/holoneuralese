@@ -35,6 +35,7 @@ from .capsule import (
     decode_ntp_uri,
     decode_ntp_bytes,
     ntp_bytes_to_uri,
+    encode_diversity_frames,
 )
 from .fec import (
     encode_ntp_fec_shards,
@@ -227,6 +228,24 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                 "dim": {"type": "integer", "default": 1024},
             },
             "required": ["actors", "actions", "targets", "true_triple_indices"],
+        },
+    },
+    {
+        "name": "holo_diversity_frames",
+        "description": "Encode an NTP capsule as repetition-diversity NTP frames returned as ntp1:// URIs (copies 1-64; default g3+zlib). alternate_polarity=true alternates +,- frames tagged with metadata pol=-1 so common-mode additive channel noise cancels when an even count is mean-combined; decoded frames align automatically. Pass the returned ntp_uris to holo_decode_all with ntp_uris to combine/decode.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "ntp_uri": {"type": "string"},
+                "copies": {"type": "integer", "minimum": 1, "maximum": 64, "default": 3},
+                "bits": {
+                    "enum": [4, 8, "g4", "g3"], "default": "g3",
+                    "description": "Wire quantization per frame; default g3.",
+                },
+                "compress": {"type": "boolean", "default": True},
+                "alternate_polarity": {"type": "boolean", "default": False},
+            },
+            "required": ["ntp_uri"],
         },
     },
     {
@@ -429,6 +448,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         "holo_decode_all": {"ntp_uri", "ntp_uris", "diversity_method", "winsorize_each_sigma", "roles", "candidate_concepts", "min_cosine", "semantic_rff", "refine_passes", "restarts", "winsorize_sigma", "energy_tolerance", "energy_fallback_margin"},
         "holo_reconstruct": {"ntp_uri", "candidate_concepts", "roles", "semantic_rff", "joint", "refine_passes", "restarts", "fit_amplitudes", "bits"},
         "holo_resonator_demo": {"actors", "actions", "targets", "true_triple_indices", "dim"},
+        "holo_diversity_frames": {"ntp_uri", "copies", "bits", "compress", "alternate_polarity"},
         "holo_fec_split": {"ntp_uri", "data_shards", "parity_shards", "bits", "compress", "shard_size"},
         "holo_fec_join": {"packets", "ignore_corrupt"},
         "holo_memory_commit": {"session_id", "topic", "branches"},
@@ -538,6 +558,20 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         arr("actors", strings=True); arr("actions", strings=True); arr("targets", strings=True); arr("true_triple_indices", ints=True, min_len=3, max_len=3)
         if any(i < 0 or i >= len(args["actors"]) for i in [args["true_triple_indices"][0]]) or any(i < 0 or i >= len(args["actions"]) for i in [args["true_triple_indices"][1]]) or any(i < 0 or i >= len(args["targets"]) for i in [args["true_triple_indices"][2]]): raise ValueError("index out of range")
         if "dim" in args and not _valid_dim(args["dim"]): raise ValueError("invalid dim")
+    elif name == "holo_diversity_frames":
+        text("ntp_uri", True)
+        if "copies" in args and (
+            type(args["copies"]) is not int or not 1 <= args["copies"] <= 64
+        ):
+            raise ValueError("invalid copies")
+        if "bits" in args and not (
+            args["bits"] in ("g4", "g3")
+            or (type(args["bits"]) is int and args["bits"] in (4, 8))
+        ):
+            raise ValueError("invalid bits")
+        for flag in ("compress", "alternate_polarity"):
+            if flag in args and type(args[flag]) is not bool:
+                raise ValueError("invalid flag")
     elif name == "holo_fec_split":
         text("ntp_uri", True)
         k = args.get("data_shards", 8)
@@ -890,6 +924,37 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             "recovered_triple": [args["actors"][pa], args["actions"][pb], args["targets"][pc]],
             "exact_match": (pa, pb, pc) == (ia, ib, ic),
             "match_cosine": round(sim, 4),
+        }
+
+    if name == "holo_diversity_frames":
+        cap, _ = decode_ntp_uri(args["ntp_uri"])
+        copies = args.get("copies", 3)
+        bits = args.get("bits", "g3")
+        compress = args.get("compress", True)
+        alt = args.get("alternate_polarity", False)
+        frames = encode_diversity_frames(
+            cap, copies=copies, bits=bits, compress=compress,
+            alternate_polarity=alt,
+        )
+        uris = [ntp_bytes_to_uri(frame) for frame in frames]
+        if bits in ("g4", "g3"):
+            quantization = bits
+        else:
+            quantization = f"i{bits}"
+        return {
+            "ntp_uris": uris,
+            "copies": copies,
+            "dim": cap.dim,
+            "roles": list(cap.manifest_roles),
+            "quantization": quantization,
+            "compress": bool(compress),
+            "alternate_polarity": bool(alt),
+            "polarity_pattern": [
+                -1 if alt and idx % 2 else 1 for idx in range(copies)
+            ],
+            "frame_bytes": [len(frame) for frame in frames],
+            "total_frame_bytes": sum(len(frame) for frame in frames),
+            "uri_chars": [len(uri) for uri in uris],
         }
 
     if name == "holo_fec_split":

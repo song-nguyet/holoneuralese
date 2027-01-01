@@ -173,9 +173,9 @@ class TestHoloNeuraleseSuite(unittest.TestCase):
             merged = store.merge_episodes([ep1["episode_id"], ep2["episode_id"]])
             self.assertEqual(merged["merged_episode_count"], 2)
 
-            # Verify MCP exposes all 16 tools (incl. joint decode, reconstruct, memory CRUD/export)
+            # Verify MCP exposes all 17 tools (incl. joint decode, reconstruct, memory CRUD/export)
             tlist = handle_jsonrpc_request({"jsonrpc": "2.0", "id": 10, "method": "tools/list"})
-            self.assertEqual(len(tlist["result"]["tools"]), 16)
+            self.assertEqual(len(tlist["result"]["tools"]), 17)
             names = {t["name"] for t in tlist["result"]["tools"]}
             self.assertIn("holo_decode_all", names)
             self.assertIn("holo_reconstruct", names)
@@ -185,6 +185,7 @@ class TestHoloNeuraleseSuite(unittest.TestCase):
             self.assertIn("holo_redact_codebook", names)
             self.assertIn("holo_fec_split", names)
             self.assertIn("holo_fec_join", names)
+            self.assertIn("holo_diversity_frames", names)
         finally:
             for ext in ("", "-wal", "-shm"):
                 if os.path.exists(db_file + ext):

@@ -626,9 +626,10 @@ class TestReedSolomonFec(unittest.TestCase):
             "jsonrpc": "2.0", "id": 6, "method": "tools/list",
         })
         names = {t["name"] for t in listing["result"]["tools"]}
-        self.assertEqual(len(names), 16)
+        self.assertEqual(len(names), 17)
         self.assertIn("holo_fec_split", names)
         self.assertIn("holo_fec_join", names)
+        self.assertIn("holo_diversity_frames", names)
 
     def test_validation(self):
         shards = encode_fec_shards(b"payload data", data_shards=3, parity_shards=2)

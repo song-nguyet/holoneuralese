@@ -359,7 +359,9 @@ identical coherent 64-sample bursts from 0.8375 to 1.0000 (+16.25 pp).
 Negative-frame overhead is ~6.5–8.7 B per compressed g3 frame (x2 total still
 ~0.60× f16-zlib). An anti-correlated-pair control degrades 1.0000->0.8833
 (-11.67 pp), so polarity is channel-matched, not universal; `pol` metadata is
-unauthenticated (CRC32 only). Owner-run synthetic, not independent
+unauthenticated (CRC32 only). CLI `diversity-frames` + repeated `--uri`
+`decode-all` and MCP `holo_diversity_frames` + `holo_decode_all(ntp_uris)`
+expose this path. Owner-run synthetic, not independent
 replication. Details: `docs/polarity_diversity.md`.
 
 ### 2.20 GF(256) FEC matmul and systematic fast path
