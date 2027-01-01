@@ -80,6 +80,7 @@ from .channel_robust import (
     winsorize_channel_impulses,
     decode_capsule_robust,
     combine_diverse_capsules,
+    combine_diversity_frames,
     decode_capsule_diverse,
 )
 from .aead_transport import AEADTransport, ReplayWindow, SqliteReplayWindow
@@ -101,6 +102,7 @@ __all__ = [
     "winsorize_channel_impulses",
     "decode_capsule_robust",
     "combine_diverse_capsules",
+    "combine_diversity_frames",
     "decode_capsule_diverse",
     "UniversalTorusBus",
     "sample_unitary_vector",

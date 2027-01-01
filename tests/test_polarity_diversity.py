@@ -258,6 +258,26 @@ class TestPolarityDiversity(unittest.TestCase):
                 self.assertNotIn("pol", meta)
             np.testing.assert_allclose(copy.psi, positive.psi, atol=0.0)
 
+        # Helper consuming (capsule, metadata) pairs extracts pol metadata and
+        # passes polarities correctly; auto fails closed on mixed polarities.
+        from holoneuralese import combine_diversity_frames
+        combined_pairs = combine_diversity_frames(
+            decoded, method="polarity_mean", winsorize_each_sigma=None
+        )
+        np.testing.assert_allclose(combined_pairs.psi, positive.psi, atol=0.0)
+        with self.assertRaises(ValueError):
+            combine_diversity_frames(decoded, method="auto")
+        with self.assertRaises(ValueError):
+            combine_diversity_frames([])
+        with self.assertRaises(ValueError):
+            combine_diversity_frames([(positive, 5)])
+        with self.assertRaises(ValueError):
+            combine_diversity_frames([(positive, {"pol": 0})])
+        with self.assertRaises(ValueError):
+            combine_diversity_frames([("not-a-capsule", {})])
+        with self.assertRaises(ValueError):
+            combine_diversity_frames([(positive, {"pol": -1}), positive])
+
         # Plain repeated frames stay byte-identical and polarity-free.
         plain = encode_diversity_frames(
             cap, copies=3, bits="g3", compress=True

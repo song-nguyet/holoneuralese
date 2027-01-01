@@ -55,6 +55,10 @@ holoneuralese decode-all --uri "ntp1://copy0..." --uri "ntp1://copy1..." \
   those `ntp_uris` to `holo_decode_all` with `ntp_uris`; decoded capsules are
   already polarity-aligned, so the existing diversity combiner handles
   alternating frames.
+- Library helper `combine_diversity_frames(frames, method=..., ...)` accepts
+  the `(capsule, metadata)` pairs returned by `decode_diversity_frames`,
+  extracts `pol` metadata, and delegates to `combine_diverse_capsules` (so
+  `polarity_mean` balances mixed signs and `auto` raises on them).
 - Polarity remains a channel-matched mitigation: CLI/MCP do not estimate the
   channel correlation sign; callers choose `alternate_polarity` for expected
   positive common-mode correlated noise (see the anti-correlated control

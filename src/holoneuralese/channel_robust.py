@@ -313,6 +313,54 @@ def decode_capsule_diverse(
     return checked
 
 
+def combine_diversity_frames(
+    frames,
+    method: str = "mean",
+    *,
+    winsorize_each_sigma=None,
+    auto_gap_factor: float = 8.0,
+):
+    """Combine ``(capsule, metadata)`` pairs from decoded diversity frames.
+
+    Extracts ``meta["pol"]`` (default 1) from each pair and delegates to
+    ``combine_diverse_capsules`` with the recorded polarities, so
+    ``method="polarity_mean"`` balances alternating-polarity copies and
+    ``method="auto"`` fails closed on mixed polarities. Each item must be a
+    2-tuple/list ``(HolographicThoughtCapsule, metadata_dict)``; invalid
+    metadata polarity raises ``ValueError``.
+    """
+    from .unitary_hrr import HolographicThoughtCapsule
+
+    if not isinstance(frames, (list, tuple)) or not frames:
+        raise ValueError("frames must be a nonempty list or tuple")
+    capsules = []
+    polarities = []
+    for item in frames:
+        if not isinstance(item, (list, tuple)) or len(item) != 2:
+            raise ValueError("each frame must be (capsule, metadata)")
+        cap, meta = item
+        if not isinstance(cap, HolographicThoughtCapsule):
+            raise ValueError("frame capsule must be a HolographicThoughtCapsule")
+        if not isinstance(meta, dict):
+            raise ValueError("frame metadata must be a dict")
+        pol = meta.get("pol", 1)
+        if type(pol) is not int or pol not in (-1, 1):
+            raise ValueError("frame metadata pol must be 1 or -1")
+        capsules.append(cap)
+        polarities.append(pol)
+    if method == "auto" and len(set(polarities)) > 1:
+        raise ValueError(
+            "auto is not polarity-aware for mixed polarities; "
+            "use method='polarity_mean' or 'mean'"
+        )
+    return combine_diverse_capsules(
+        capsules, method=method,
+        winsorize_each_sigma=winsorize_each_sigma,
+        auto_gap_factor=auto_gap_factor,
+        polarities=polarities,
+    )
+
+
 def decode_capsule_robust(
     capsule,
     names,
