@@ -61,6 +61,7 @@ _GAUSS3_LEVELS = np.array([
     0.245094, 0.756005, 1.343909, 2.151946,
 ], dtype=np.float64)
 _QUANT_FLAVORS = ("i4", "i8", "g4", "g3")
+_ALLOWED_METADATA_KEYS = frozenset({"d", "s", "r", "q", "sc", "pol"})
 
 
 def _validate_polarity(polarity) -> int:
@@ -72,6 +73,8 @@ def _validate_polarity(polarity) -> int:
 def _validate_metadata(meta: dict) -> Tuple[int, str]:
     if not isinstance(meta, dict) or not {"d", "s", "q"} <= meta.keys():
         raise ValueError("Invalid NTP1 metadata")
+    if not set(meta).issubset(_ALLOWED_METADATA_KEYS):
+        raise ValueError("Unknown NTP1 metadata keys")
     dim = validate_dimension(meta["d"])
     if type(meta["s"]) is not int or not 0 <= meta["s"] < 2**64:
         raise ValueError("Invalid NTP1 namespace seed")
@@ -85,6 +88,8 @@ def _validate_metadata(meta: dict) -> Tuple[int, str]:
         sc = meta.get("sc")
         if isinstance(sc, bool) or not isinstance(sc, (int, float)) or not math.isfinite(float(sc)) or float(sc) < 0.0:
             raise ValueError("Invalid NTP1 quantization scale")
+    elif "sc" in meta:
+        raise ValueError("Invalid NTP1 metadata scale for float precision")
     roles = meta.get("r", [])
     if not isinstance(roles, list) or len(roles) > MAX_ROLES:
         raise ValueError("Invalid NTP1 role list")

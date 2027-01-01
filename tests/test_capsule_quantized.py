@@ -238,6 +238,39 @@ class TestQuantizedCapsule(unittest.TestCase):
         b64 = base64.urlsafe_b64encode(zlib.compress(framed)).decode("ascii").rstrip("=")
         return "ntp1://" + b64
 
+    def test_unknown_metadata_keys_and_float_scale_rejected(self):
+        cap = HolographicThoughtCapsule(dim=32)
+        cap.write_branch("r", np.ones(32) / np.sqrt(32))
+        for bits in (None, 4, 8, "g4", "g3"):
+            decoded, _ = decode_ntp_uri(encode_ntp_uri(cap, bits=bits))
+            self.assertEqual(decoded.dim, 32)
+
+        base = {"d": 8, "s": 1, "r": [], "q": "f16"}
+        decode_ntp_uri(self._raw_uri(base, bytes(16)))
+        pol_dec, pol_meta = decode_ntp_uri(
+            self._raw_uri(dict(base, pol=-1), bytes(16))
+        )
+        self.assertEqual(pol_meta["pol"], -1)
+        self.assertEqual(pol_dec.dim, 8)
+        for bad_meta in (
+            dict(base, covert="payload"),
+            dict(base, x=1),
+            dict(base, extra={"hidden": "data"}),
+            dict(base, sc=1.0),
+            dict(base, pol=-1, hidden=0),
+            dict(base, q="i4", sc=1.0, hidden=0),
+            dict(base, q="i4", sc=1.0, pol=0),
+        ):
+            q = bad_meta.get("q")
+            payload = (
+                bytes(3) if q == "g3"
+                else bytes(4) if q in ("i4", "g4")
+                else bytes(8) if q == "i8"
+                else bytes(16)
+            )
+            with self.subTest(bad_meta=bad_meta), self.assertRaises(ValueError):
+                decode_ntp_uri(self._raw_uri(bad_meta, payload))
+
     def test_malformed_quantized_frames_are_rejected(self):
         base = {"d": 8, "s": 1, "r": []}
         good_meta = dict(base, q="i4", sc=1.0)

@@ -406,6 +406,15 @@ ciphertexts and wrong key/context were rejected. Owner-run synthetic; replay
 handling and nonce management remain caller-owned. Details:
 `docs/secure_fec_pipeline.md`.
 
+### 2.23 Strict NTP1 metadata schema
+
+`capsule._validate_metadata` now rejects unknown metadata keys (allowlist
+`d,s,r,q,sc,pol`), rejects `sc` on float `f16`/`f32` frames, and validates
+`pol in {-1,1}`. Tests cover extra/hidden metadata keys and stray float
+scale fields; all normal f16/i4/i8/g4/g3/polarity frames still round-trip.
+This is structural validation, not sender authentication; role names and
+vector bytes remain unauthenticated on bare capsules.
+
 ## 3. What is still not established
 
 1. **No real learned-embedding decoder study.** The text codebook uses hashed

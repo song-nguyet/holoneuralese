@@ -132,7 +132,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 172 mathematical & MCP JSON-RPC unit tests
+# Run all 173 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -169,6 +169,13 @@ keyed transport) before semantic decoding. The keyed construction is custom
 symmetric authentication, not standard AEAD; for confidentiality and replay
 protection across untrusted networks, wrap transport in a standard AEAD and
 manage unique nonces. Never trust a bare capsule from an untrusted sender. Pinned by `tests/test_branch_integrity_limit.py`.
+
+Bare NTP1 frames also enforce a strict metadata schema: only `d`, `s`, `r`,
+`q`, `sc` (quantized formats only) and `pol` (`-1`/`1`) are accepted; unknown
+metadata keys and stray float-precision scale fields raise `ValueError`. This
+removes silent extra-JSON metadata as an accidental/free-form channel, but it
+is **not** authentication and does not prevent covert data encoded in role
+names or vector values.
 
 ### Optional standard AEAD envelope
 
