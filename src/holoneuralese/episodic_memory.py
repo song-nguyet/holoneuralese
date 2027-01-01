@@ -83,9 +83,12 @@ class EpisodicMemoryStore:
         if type(text_cache_size) is not int or text_cache_size < 0:
             raise ValueError("text_cache_size must be a non-negative integer")
         self._using_default_db = db_path is None
-        self.db_path = db_path or default_memory_db_path()
-        if not isinstance(self.db_path, str) or not self.db_path:
-            raise ValueError("invalid db_path")
+        if db_path is None:
+            self.db_path = default_memory_db_path()
+        else:
+            if not isinstance(db_path, str) or not db_path:
+                raise ValueError("invalid db_path")
+            self.db_path = db_path
         self.encoder = BochnerUnitaryEncoder(dim=self.dim)
         self._use_index_cache = index_cache
         self._index_lock = threading.Lock()
@@ -137,8 +140,18 @@ class EpisodicMemoryStore:
         """
         conn = self._read_conn
         if conn is None:
-            conn = sqlite3.connect(self.db_path, check_same_thread=False)
-            conn.execute("PRAGMA synchronous=NORMAL;")
+            try:
+                conn = sqlite3.connect(self.db_path, check_same_thread=False)
+                conn.execute("PRAGMA synchronous=NORMAL;")
+            except sqlite3.Error as exc:
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except sqlite3.Error:
+                        pass
+                raise ValueError(
+                    "episodic memory database unavailable"
+                ) from exc
             self._read_conn = conn
         return conn
 
@@ -163,12 +176,21 @@ class EpisodicMemoryStore:
             pass
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path)
-        # journal_mode=WAL is persistent in the database file and is set once
-        # in _init_db; repeating it on every read connection costs a lock
-        # check (measured 1-3 ms per call on Android).  synchronous is
-        # per-connection and cheap.
-        conn.execute("PRAGMA synchronous=NORMAL;")
+        conn = None
+        try:
+            conn = sqlite3.connect(self.db_path)
+            # journal_mode=WAL is persistent in the database file and is set once
+            # in _init_db; repeating it on every read connection costs a lock
+            # check (measured 1-3 ms per call on Android).  synchronous is
+            # per-connection and cheap.
+            conn.execute("PRAGMA synchronous=NORMAL;")
+        except sqlite3.Error as exc:
+            if conn is not None:
+                try:
+                    conn.close()
+                except sqlite3.Error:
+                    pass
+            raise ValueError("episodic memory database unavailable") from exc
         if self._using_default_db:
             try:
                 os.chmod(self.db_path, 0o600)
@@ -181,8 +203,11 @@ class EpisodicMemoryStore:
         """Commit or roll back a transaction, then always close its connection."""
         conn = self._connect()
         try:
-            with conn:
-                yield conn
+            try:
+                with conn:
+                    yield conn
+            except sqlite3.Error as exc:
+                raise ValueError("episodic memory database error") from exc
         finally:
             conn.close()
 
@@ -253,7 +278,8 @@ class EpisodicMemoryStore:
                 t = np.frombuffer(blob, dtype=np.float16).astype(np.float32)
                 if t.shape != (self.dim,) or not np.all(np.isfinite(t)):
                     continue
-            except (ValueError, TypeError, json.JSONDecodeError, UnicodeError, OverflowError):
+            except (ValueError, TypeError, json.JSONDecodeError, UnicodeError,
+                    OverflowError, RecursionError):
                 continue
             meta.append((ep_id, sess, topic, role_dict, ts))
             vecs.append(t)
@@ -356,41 +382,44 @@ class EpisodicMemoryStore:
         uris: Dict[int, str] = {}
         scored = []
         with self._read_lock:
-            conn = self._get_read_conn()
-            key = self._index_key(conn)
-            index = self._cached_index(key)
-            if index is None:
-                index = self._build_index(conn, key)
+            try:
+                conn = self._get_read_conn()
+                key = self._index_key(conn)
+                index = self._cached_index(key)
+                if index is None:
+                    index = self._build_index(conn, key)
 
-            meta = index["meta"]
-            if meta:
-                q32 = q_vec.astype(np.float32)
-                q_norm = float(np.linalg.norm(q_vec))
-                sims = np.zeros(len(meta), dtype=np.float64)
-                if q_norm >= 1e-15:
-                    denom = index["norms"] * q_norm
-                    good = denom >= 1e-15
-                    dots = (index["matrix"] @ q32).astype(np.float64)
-                    sims[good] = dots[good] / denom[good]
-                if session_id is not None:
-                    mask = np.fromiter(
-                        (m[1] == session_id for m in meta), dtype=bool, count=len(meta)
-                    )
-                    if mask.any():
-                        subset = np.flatnonzero(mask)
-                        order = subset[np.argsort(-sims[subset], kind="stable")]
+                meta = index["meta"]
+                if meta:
+                    q32 = q_vec.astype(np.float32)
+                    q_norm = float(np.linalg.norm(q_vec))
+                    sims = np.zeros(len(meta), dtype=np.float64)
+                    if q_norm >= 1e-15:
+                        denom = index["norms"] * q_norm
+                        good = denom >= 1e-15
+                        dots = (index["matrix"] @ q32).astype(np.float64)
+                        sims[good] = dots[good] / denom[good]
+                    if session_id is not None:
+                        mask = np.fromiter(
+                            (m[1] == session_id for m in meta), dtype=bool, count=len(meta)
+                        )
+                        if mask.any():
+                            subset = np.flatnonzero(mask)
+                            order = subset[np.argsort(-sims[subset], kind="stable")]
+                        else:
+                            order = np.zeros(0, dtype=np.int64)
                     else:
-                        order = np.zeros(0, dtype=np.int64)
-                else:
-                    order = np.argsort(-sims, kind="stable")
-                scored = [(float(sims[i]), *meta[i]) for i in order[:top_k]]
-            if scored:
-                ids = [entry[1] for entry in scored]
-                placeholders = ",".join("?" for _ in ids)
-                for ep_id, uri in conn.execute(
-                    f"SELECT id, ntp_uri FROM episodes WHERE id IN ({placeholders})", tuple(ids)
-                ).fetchall():
-                    uris[int(ep_id)] = uri
+                        order = np.argsort(-sims, kind="stable")
+                    scored = [(float(sims[i]), *meta[i]) for i in order[:top_k]]
+                if scored:
+                    ids = [entry[1] for entry in scored]
+                    placeholders = ",".join("?" for _ in ids)
+                    for ep_id, uri in conn.execute(
+                        f"SELECT id, ntp_uri FROM episodes WHERE id IN ({placeholders})", tuple(ids)
+                    ).fetchall():
+                        uris[int(ep_id)] = uri
+            except sqlite3.Error as exc:
+                raise ValueError("episodic memory database error") from exc
 
         results = []
         if self.text_cache_size > 0:
@@ -585,7 +614,7 @@ class EpisodicMemoryStore:
         for sess, topic, uri, roles_js, ts in rows:
             try:
                 roles = json.loads(roles_js)
-            except (ValueError, TypeError):
+            except (ValueError, TypeError, RecursionError):
                 continue
             if not isinstance(roles, dict):
                 continue
