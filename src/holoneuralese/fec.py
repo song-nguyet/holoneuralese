@@ -516,11 +516,14 @@ def erasure_recovery_probability(
     if (
         isinstance(erasure_probability, bool)
         or not isinstance(erasure_probability, (int, float))
-        or not math.isfinite(float(erasure_probability))
-        or not 0.0 <= float(erasure_probability) <= 1.0
     ):
         raise ValueError("erasure_probability must be finite and in [0, 1]")
-    p = float(erasure_probability)
+    try:
+        p = float(erasure_probability)
+    except (OverflowError, TypeError, ValueError):
+        raise ValueError("erasure_probability must be finite and in [0, 1]") from None
+    if not math.isfinite(p) or not 0.0 <= p <= 1.0:
+        raise ValueError("erasure_probability must be finite and in [0, 1]")
     k = data_shards
     n = data_shards + parity_shards
     if p == 0.0:
