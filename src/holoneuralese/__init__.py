@@ -36,6 +36,9 @@ from .fec import (
     encode_fec_shards,
     encode_ntp_fec_shards,
     decode_ntp_fec_shards,
+    decode_fec_packets,
+    encode_ntp_fec_packets,
+    decode_ntp_fec_packets,
 )
 from .swarm_consensus import (
     RiemannianSwarmConsensus,
@@ -107,6 +110,9 @@ __all__ = [
     "encode_fec_shards",
     "encode_ntp_fec_shards",
     "decode_ntp_fec_shards",
+    "decode_fec_packets",
+    "encode_ntp_fec_packets",
+    "decode_ntp_fec_packets",
     "RiemannianSwarmConsensus",
     "SwarmConsensusResult",
     "SharedKeyUnitaryCipher",

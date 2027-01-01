@@ -26,9 +26,15 @@ needed.
 """
 
 from dataclasses import dataclass
+import struct
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple, Union
+import zlib
 
 import numpy as np
+
+_PACKET_MAGIC = b"NTF1"
+_PACKET_HEADER_BYTES = 11  # magic(4) + k(1) + m(1) + index(1) + original_len(4)
+_PACKET_CRC_BYTES = 4
 
 
 def _build_gf_tables():
@@ -145,6 +151,31 @@ def _generator_matrix(data_shards: int, parity_shards: int) -> np.ndarray:
     return gen
 
 
+def _reconstruct_bytes(
+    data_shards: int,
+    parity_shards: int,
+    original_length: int,
+    shard_size: int,
+    entries: Dict[int, bytes],
+) -> bytes:
+    """Reconstruct bytes from validated ``{index: shard}`` entries."""
+    if len(entries) < data_shards:
+        raise ValueError(
+            f"need at least {data_shards} shards, got {len(entries)}"
+        )
+    indices = sorted(entries)[:data_shards]
+    gen = _generator_matrix(data_shards, parity_shards)
+    selected = gen[indices]
+    inv = _gf_invert_matrix(selected)
+    vectors = np.vstack([
+        np.frombuffer(entries[idx], dtype=np.uint8)
+        for idx in indices
+    ])
+    data_vectors = _gf_mat_mul(inv, vectors)
+    raw = data_vectors.reshape(-1).tobytes()
+    return raw[:original_length]
+
+
 @dataclass(frozen=True)
 class FecShardSet:
     """Encoded systematic Reed-Solomon shard set (data then parity shards)."""
@@ -200,21 +231,72 @@ class FecShardSet:
                 entries[idx] = shard
         else:
             raise ValueError("available must be a sequence or mapping")
-        if len(entries) < k:
-            raise ValueError(
-                f"need at least {k} shards, got {len(entries)}"
+        return _reconstruct_bytes(
+            k, self.parity_shards, self.original_length,
+            self.shard_size, entries,
+        )
+
+    def packetize(self) -> List[bytes]:
+        """Return self-describing packets (header + shard + CRC32 each).
+
+        Packet layout: magic ``NTF1`` (4 B), k (1 B), m (1 B), shard index
+        (1 B), original length (uint32 little-endian), shard payload, CRC32
+        of all preceding bytes (4 B). Overhead is 15 bytes per packet.
+        """
+        if self.original_length > 0xFFFFFFFF:
+            raise ValueError("original_length exceeds uint32")
+        if not (self.data_shards <= 255 and self.parity_shards <= 255):
+            raise ValueError("k and m must fit one byte")
+        packets = []
+        for idx, shard in enumerate(self.shards):
+            header = (
+                _PACKET_MAGIC
+                + bytes([self.data_shards, self.parity_shards, idx])
+                + struct.pack("<I", self.original_length)
             )
-        indices = sorted(entries)[:k]
-        gen = _generator_matrix(k, self.parity_shards)
-        selected = gen[indices]
-        inv = _gf_invert_matrix(selected)
-        vectors = np.vstack([
-            np.frombuffer(entries[idx], dtype=np.uint8)
-            for idx in indices
-        ])
-        data_vectors = _gf_mat_mul(inv, vectors)
-        raw = data_vectors.reshape(-1).tobytes()
-        return raw[: self.original_length]
+            body = header + shard
+            packets.append(body + struct.pack("<I", zlib.crc32(body)))
+        return packets
+
+
+def decode_fec_packets(packets) -> bytes:
+    """Decode self-describing FEC packets (any >= data_shards packets).
+
+    Validates per-packet magic, length, CRC32, shard index, and consistent
+    k/m/original-length/shard-size metadata across packets. Duplicate indices,
+    malformed packets, and inconsistent metadata raise ``ValueError``.
+    """
+    if not isinstance(packets, (list, tuple)) or not 1 <= len(packets) <= 255:
+        raise ValueError("packets must be a list or tuple of 1-255 packets")
+    entries: Dict[int, bytes] = {}
+    meta = None
+    for raw in packets:
+        if not isinstance(raw, (bytes, bytearray, memoryview)):
+            raise ValueError("packet must be bytes-like")
+        packet = bytes(raw)
+        if len(packet) < _PACKET_HEADER_BYTES + _PACKET_CRC_BYTES + 1:
+            raise ValueError("truncated FEC packet")
+        body, crc_bytes = packet[:-_PACKET_CRC_BYTES], packet[-_PACKET_CRC_BYTES:]
+        if struct.unpack("<I", crc_bytes)[0] != zlib.crc32(body):
+            raise ValueError("FEC packet CRC32 check failed")
+        if body[:4] != _PACKET_MAGIC:
+            raise ValueError("invalid FEC packet magic")
+        k = int(body[4])
+        m = int(body[5])
+        idx = int(body[6])
+        original_length = struct.unpack("<I", body[7:11])[0]
+        shard = body[11:]
+        if k < 1 or m < 1 or k + m > 255 or idx >= k + m:
+            raise ValueError("invalid FEC packet header")
+        current = (k, m, original_length, len(shard))
+        if meta is not None and current != meta:
+            raise ValueError("inconsistent FEC packet metadata")
+        meta = current
+        if idx in entries:
+            raise ValueError("duplicate FEC shard index")
+        entries[idx] = shard
+    k, m, original_length, shard_size = meta
+    return _reconstruct_bytes(k, m, original_length, shard_size, entries)
 
 
 def encode_fec_shards(
@@ -293,3 +375,26 @@ def decode_ntp_fec_shards(shard_set: FecShardSet, available):
         raise ValueError("shard_set must be a FecShardSet")
     frame = shard_set.decode(available)
     return decode_ntp_bytes(frame)
+
+
+def encode_ntp_fec_packets(
+    capsule,
+    data_shards: int = 8,
+    parity_shards: int = 4,
+    *,
+    bits: Optional[object] = None,
+    compress: bool = False,
+    shard_size: Optional[int] = None,
+) -> List[bytes]:
+    """Serialize a capsule and return self-describing FEC shard packets."""
+    return encode_ntp_fec_shards(
+        capsule, data_shards, parity_shards,
+        bits=bits, compress=compress, shard_size=shard_size,
+    ).packetize()
+
+
+def decode_ntp_fec_packets(packets):
+    """Decode self-describing FEC packets into ``(capsule, metadata)``."""
+    from .capsule import decode_ntp_bytes
+
+    return decode_ntp_bytes(decode_fec_packets(packets))

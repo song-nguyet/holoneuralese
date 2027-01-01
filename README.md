@@ -124,7 +124,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 157 mathematical & MCP JSON-RPC unit tests
+# Run all 159 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -1279,10 +1279,14 @@ protect NTP1 frame bytes against whole-packet erasures over GF(256) (`k` data
 independent erasures `p`): at p=0.30, `rs_8_8` (1280 B, 16 slots) succeeds
 0.9743 and `rs_16_16` (same 1280 B, 32 slots) 0.9948 vs repetition×2 (1274 B)
 0.9100 and repetition×3 (1911 B) 0.9730; all configs recovered exact NTP
-capsules for 20/20 random erasure patterns. Payload bytes exclude shard
-headers; independent erasure model only; owner-run synthetic, not independent
+capsules for 20/20 random erasure patterns. Self-describing `NTF1` packet
+framing adds 15 B/shard: at K=48 framed rs_8_8 is 1520 B (0.80× rep3) and
+rs_16_16 1760 B (0.92× rep3), with per-packet CRC/index/metadata validation
+and 20/20 erasure-pattern roundtrips. Payload bytes below exclude headers;
+independent erasure model only; owner-run synthetic, not independent
 replication. Details: [`NTP erasure FEC`](docs/ntp_erasure_fec.md); raw rows:
-`benchmarks/ntp_erasure_fec_results.jsonl`.
+`benchmarks/ntp_erasure_fec_results.jsonl`,
+`benchmarks/ntp_fec_packets_results.jsonl`.
 
 ## Binary NTP1 wire API (2026-12-30)
 

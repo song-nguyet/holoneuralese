@@ -335,8 +335,11 @@ rs_8_8 (1280 B payload, 16 slots, tolerate 8 erasures) reaches success
 0.9985/0.9743/0.8577 at p=.20/.30/.40 vs repetition×2 (1274 B) 0.9600/0.9100/
 0.8400 and repetition×3 (1911 B) 0.9920/0.9730/0.9360; rs_16_16 at same
 1280 B reaches 0.99997/0.9948/0.9080 with 32 slots. Real NTP FEC roundtrips
-were exact for 20/20 random erasure patterns per config. Payload bytes omit
-shard headers; independent erasure model only. Details:
+were exact for 20/20 random erasure patterns per config. Self-describing
+`NTF1` packets add 15 B/shard; at K=48 framed rs_8_8 is 1520 B and rs_16_16
+1760 B vs rep3 1911 B, with per-packet CRC/index/metadata validation
+(`benchmarks/ntp_fec_packets.py` -> `ntp_fec_packets_results.jsonl`).
+Payload bytes omit headers; independent erasure model only. Details:
 `docs/ntp_erasure_fec.md`.
 
 ## 3. What is still not established
@@ -386,5 +389,6 @@ PYTHONPATH=src python benchmarks/memory_recall_cache.py
 PYTHONPATH=src python benchmarks/batch_codebook_redaction.py
 PYTHONPATH=src python benchmarks/restart_early_stop.py
 PYTHONPATH=src python benchmarks/ntp_erasure_fec.py
+PYTHONPATH=src python benchmarks/ntp_fec_packets.py
 (cd rust && cargo test --release && cargo run --release --bin holo-bench)
 ```

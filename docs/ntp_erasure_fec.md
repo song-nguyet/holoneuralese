@@ -30,10 +30,18 @@ repeated full frames?
   and `decode_ntp_fec_shards(shard_set, available)` wrap raw NTP1 frame
   serialization and still run the NTP1 CRC32 check after reconstruction. A
   corrupted shard treated as data fails CRC32; CRC32 is not authentication.
+- `FecShardSet.packetize()` returns self-describing shard packets:
+  magic `NTF1` (4 B), k (1 B), m (1 B), index (1 B), original length
+  (uint32 LE), shard payload, packet CRC32 (4 B) = **15 B overhead/shard**.
+  `decode_fec_packets(packets)` / `decode_ntp_fec_packets(packets)` validate
+  per-packet magic/length/CRC/index and consistent k,m,length,shard-size
+  metadata across packets, reject duplicates/malformed packets, and
+  reconstruct from any `>= k` packets. `encode_ntp_fec_packets(...)` produces
+  the framed packets directly.
 
-**Caveat:** payload bytes below do not include per-shard packet headers/index
-fields or a separate manifest; a network protocol must frame those. The NTP
-frame's CRC32 catches accidental corruption, not adversarial tampering; use
+**Caveat:** payload bytes below omit the 15 B per-packet header/CRC; framed
+packet bytes are reported in the packet-framing section. The NTP frame's
+CRC32 catches accidental corruption, not adversarial tampering; use
 AEADTransport where authentication/confidentiality is required.
 
 ## Protocol
@@ -97,6 +105,27 @@ Round-trip verification: all RS configs recovered the exact capsule/NTP
 metadata for 20/20 random erasure patterns per cell (erasing exactly `m`
 shards). Encoded/decoded shard timing at K=48 was roughly 0.9–8 ms encode and
 1.5–4.1 ms decode on this VM (see JSONL).
+
+## Self-describing packet framing overhead
+
+`benchmarks/ntp_fec_packets.py` ->
+`ntp_fec_packets_results.jsonl` measures actual framed `NTF1` packets
+(15 B header+CRC per shard) and verifies NTP round-trips for 20/20 random
+erasure patterns per config. At K=48 (compressed g3 frame 637 B):
+
+| config | shards | shard B | payload B | framed bytes | framing overhead | framed vs rep2 (1274 B) | framed vs rep3 (1911 B) | p=.20 | p=.30 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| rs_8_4 | 12 | 80 | 960 | 1140 | 180 | 0.89× | 0.60× | .9274 | .7237 |
+| rs_8_8 | 16 | 80 | 1280 | 1520 | 240 | 1.19× | 0.80× | .9985 | .9743 |
+| rs_16_8 | 24 | 40 | 960 | 1320 | 360 | 1.04× | 0.69× | .9638 | .7250 |
+| rs_16_16 | 32 | 40 | 1280 | 1760 | 480 | 1.38× | 0.92× | .99997 | .9948 |
+
+At K=16 (frame 544 B): rs_8_8 framed 1328 B vs rep3 1632 B (0.81×),
+rs_16_16 framed 1568 B vs rep3 1632 B (0.96×). Framing adds 12–44% over
+payload depending on shard count/size; rs_8_8/rs_16_16 still fit below
+three-frame repetition at both loads and both remain below rep2 at K=16 for
+rs_8_4 (996 B). All 20/20 erasure-pattern NTP roundtrips passed per config;
+malformed/tampered/duplicate/inconsistent packets raise `ValueError`.
 
 ## Caveats
 
