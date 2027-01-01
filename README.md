@@ -125,6 +125,8 @@ holoneuralese fec-join --packet fec_packets/shard_000.ntf1 --packet fec_packets/
   --ignore-corrupt --out recovered.ntp --out-format binary-zlib
 holoneuralese diversity-frames --uri "ntp1://..." --copies 4 --alternate-polarity --out-dir copies
 holoneuralese decode-all --uri "ntp1://copy0..." --uri "ntp1://copy1..." --concepts alpha,beta,gamma
+holoneuralese secure-fec-split --uri "ntp1://..." --key-file key.bin --k 8 --m 8 --bits g3 --sequence 7 --out-dir sec_packets
+holoneuralese secure-fec-join --key-file key.bin --packet sec_packets/shard_000.ntf1 ... --replay-db replay.sqlite --out recovered.uri
 
 # Episodic memory CLI (export/import JSONL, filtered recall)
 holoneuralese memory-export --db mem.sqlite --out episodes.jsonl
@@ -132,7 +134,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 180 mathematical & MCP JSON-RPC unit tests
+# Run all 182 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -1368,6 +1370,11 @@ and failed auth does not consume window state; sequenced envelope adds 3 B at
 one-digit sequences (787→790 B K=16, 911→914 B K=48). Requires the optional
 `[aead]` extra; nonces must be unique per key and replay-window state is
 process-local (not durable); owner-run synthetic, not independent replication.
+CLI `secure-fec-split` / `secure-fec-join` expose key-file (32 B) splitting,
+grouped packets, associated data, and sequenced replay-protected joining with
+`--replay-db` (SQLite `SqliteReplayWindow`); unlike MCP, no key material is
+passed as JSON arguments. Undecodable NTP payloads do not consume sequenced
+replay state.
 
 ## Binary NTP1 wire API (2026-12-30)
 

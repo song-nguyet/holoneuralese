@@ -75,15 +75,26 @@ def decode_secure_fec_shards(
 
 
 def _open_sequenced_envelope_bytes(
-    raw: bytes, transport, replay_window, associated_data: bytes
+    raw: bytes, transport, associated_data: bytes
 ):
     try:
         envelope = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise ValueError("AEAD envelope is not UTF-8") from exc
     return transport.open_sequenced(
-        envelope, replay_window, associated_data=associated_data
+        envelope, _AuthProbeReplayWindow(),
+        associated_data=associated_data,
     )
+
+
+class _AuthProbeReplayWindow(ReplayWindow):
+    """Non-mutating replay-window probe used only to authenticate a sequence."""
+
+    def __init__(self):
+        super().__init__(window_size=1)
+
+    def accept(self, sequence: int) -> bool:
+        return True
 
 
 def encode_secure_fec_shards_sequenced(
@@ -125,11 +136,15 @@ def decode_secure_fec_shards_sequenced(
     transport = _validate_transport(transport)
     if not isinstance(shard_set, FecShardSet):
         raise ValueError("shard_set must be a FecShardSet")
+    if not isinstance(replay_window, (ReplayWindow, SqliteReplayWindow)):
+        raise ValueError("replay_window must be a ReplayWindow or SqliteReplayWindow")
     raw = shard_set.decode(available)
     frame, sequence = _open_sequenced_envelope_bytes(
-        raw, transport, replay_window, associated_data
+        raw, transport, associated_data
     )
     cap, meta = decode_ntp_bytes(frame)
+    if not replay_window.accept(sequence):
+        raise ValueError("replayed or out-of-window AEAD sequence")
     return cap, meta, sequence
 
 
@@ -168,9 +183,11 @@ def decode_secure_ntp_fec_packets_sequenced(
         raise ValueError("replay_window must be a ReplayWindow or SqliteReplayWindow")
     raw = decode_fec_packets(packets, ignore_corrupt=ignore_corrupt)
     frame, sequence = _open_sequenced_envelope_bytes(
-        raw, transport, replay_window, associated_data
+        raw, transport, associated_data
     )
     cap, meta = decode_ntp_bytes(frame)
+    if not replay_window.accept(sequence):
+        raise ValueError("replayed or out-of-window AEAD sequence")
     return cap, meta, sequence
 
 

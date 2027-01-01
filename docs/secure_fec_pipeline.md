@@ -60,6 +60,30 @@ to NTP decoding?
    distributed consensus. Nonces must be unique per key; the benchmark uses
    distinct 12-byte counter nonces per message for one measurement key.
 
+## CLI exposure (key-file based)
+
+```sh
+holoneuralese secure-fec-split --uri "ntp1://..." --key-file key.bin \
+  --k 8 --m 8 --bits g3 --shards-per-packet 4 \
+  --associated-data peer-A --sequence 7 --out-dir sec_packets
+holoneuralese secure-fec-join --key-file key.bin \
+  --associated-data peer-A --replay-db replay.sqlite \
+  --packet sec_packets/shard_000.ntf1 ... --out recovered.uri
+```
+
+- Key files must contain exactly 32 raw bytes; keys are read from a path and
+  never included in JSON output. CLI uses random AEAD nonces.
+- `secure-fec-split` supports `--k/--m`, `--bits`, `--compress/--no-compress`,
+  `--shard-size`, `--shards-per-packet` (NTF1 vs grouped NTG1),
+  `--associated-data`, optional `--sequence` (authenticated sequence mode),
+  and writes `shard_XXX.ntf1` / `group_XXX.ntg1` files.
+- `secure-fec-join` auto-detects sequenced `v1s` envelopes: sequenced packets
+  require `--replay-db` (SQLite `SqliteReplayWindow`), reject replay across CLI
+  invocations, and reject `--replay-db` on non-sequenced packets. Wrong key,
+  wrong associated data, tampered ciphertext, and undecodable NTP payloads fail
+  closed; an undecodable authenticated payload does not consume its sequence.
+  `--ignore-corrupt` skips CRC-failed packets/groups before AEAD verification.
+
 ## Protocol
 
 `d=1024`, `M=128`, compressed g3 frames (`552/637 B` at K=16/48), roles

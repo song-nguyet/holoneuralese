@@ -33,6 +33,11 @@ from .capsule import (
     ntp_bytes_to_uri,
     encode_diversity_frames,
 )
+from .aead_transport import AEADTransport, SqliteReplayWindow
+from .secure_fec import (
+    encode_secure_fec_shards,
+    encode_secure_fec_shards_sequenced,
+)
 from .fec import (
     encode_ntp_fec_shards,
     decode_fec_packets,
@@ -517,6 +522,148 @@ def diversity_frames_command(capsule, copies=3, *, bits="g3", compress=True,
     return result
 
 
+def _read_aead_key(key_file):
+    if not isinstance(key_file, str) or not key_file:
+        raise ValueError("--key-file path is required")
+    with open(key_file, "rb") as fh:
+        key = fh.read()
+    if len(key) != 32:
+        raise ValueError("key file must contain exactly 32 bytes")
+    return key
+
+
+def secure_fec_split_command(capsule, key_file, data_shards=8, parity_shards=4,
+                             *, bits=None, compress=True, shard_size=None,
+                             shards_per_packet=1, sequence=None,
+                             associated_data=b"", out_dir=None):
+    """AEAD-seal a capsule frame and write RS FEC packet files."""
+    if not isinstance(out_dir, str) or not out_dir:
+        raise ValueError("--out-dir path is required")
+    if type(shards_per_packet) is not int or not 1 <= shards_per_packet <= 255:
+        raise ValueError("shards_per_packet must be an integer in [1, 255]")
+    if not isinstance(associated_data, bytes):
+        raise ValueError("associated_data must be bytes")
+    transport = AEADTransport(_read_aead_key(key_file))
+    if sequence is None:
+        shards = encode_secure_fec_shards(
+            capsule, transport, data_shards, parity_shards,
+            bits=bits, compress=compress, shard_size=shard_size,
+            associated_data=associated_data,
+        )
+    else:
+        shards = encode_secure_fec_shards_sequenced(
+            capsule, transport, sequence, data_shards, parity_shards,
+            bits=bits, compress=compress, shard_size=shard_size,
+            associated_data=associated_data,
+        )
+    if shards_per_packet == 1:
+        packets = shards.packetize()
+        packet_format = "NTF1"
+        prefix, extension = "shard", "ntf1"
+    else:
+        packets = shards.packetize_grouped(shards_per_packet)
+        packet_format = "NTG1"
+        prefix, extension = "group", "ntg1"
+    os.makedirs(out_dir, exist_ok=True)
+    paths = []
+    for idx, packet in enumerate(packets):
+        path = os.path.join(out_dir, f"{prefix}_{idx:03d}.{extension}")
+        with open(path, "wb") as fh:
+            fh.write(packet)
+        paths.append(path)
+    return {
+        "out_dir": out_dir,
+        "aead_algorithm": transport.algorithm,
+        "dim": capsule.dim,
+        "roles": list(capsule.manifest_roles),
+        "quantization": _quantization_label(bits),
+        "compress": bool(compress),
+        "data_shards": shards.data_shards,
+        "parity_shards": shards.parity_shards,
+        "shard_size": shards.shard_size,
+        "envelope_bytes": shards.original_length,
+        "packet_format": packet_format,
+        "shards_per_packet": shards_per_packet,
+        "sequence": sequence,
+        "sequenced": sequence is not None,
+        "associated_data_bytes": len(associated_data),
+        "packet_count": len(packets),
+        "packet_bytes": sum(len(p) for p in packets),
+        "packets": paths,
+    }
+
+
+def secure_fec_join_command(packet_paths, key_file, *, associated_data=b"",
+                            ignore_corrupt=False, replay_db=None,
+                            out=None, out_format="uri"):
+    """Decode AEAD + RS FEC packet files (auto-detects sequenced envelopes)."""
+    if not isinstance(packet_paths, (list, tuple)) or not packet_paths:
+        raise ValueError("at least one --packet path is required")
+    if not isinstance(associated_data, bytes):
+        raise ValueError("associated_data must be bytes")
+    transport = AEADTransport(_read_aead_key(key_file))
+    packets = []
+    for path in packet_paths:
+        if not isinstance(path, str) or not path:
+            raise ValueError("invalid --packet path")
+        with open(path, "rb") as fh:
+            packets.append(fh.read())
+    raw = decode_fec_packets(packets, ignore_corrupt=ignore_corrupt)
+    try:
+        envelope = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError("AEAD envelope is not UTF-8") from exc
+    if envelope.startswith("ntp1-aead://v1s."):
+        if not isinstance(replay_db, str) or not replay_db:
+            raise ValueError("--replay-db is required for sequenced packets")
+        window = SqliteReplayWindow(replay_db)
+        frame, sequence = transport.open_sequenced(
+            envelope, window, associated_data=associated_data
+        )
+        sequenced = True
+    else:
+        if replay_db is not None:
+            raise ValueError("--replay-db only applies to sequenced packets")
+        frame = transport.open_bytes(
+            envelope, associated_data=associated_data
+        )
+        sequence = None
+        sequenced = False
+    cap, meta = decode_ntp_bytes(frame)
+    uri = ntp_bytes_to_uri(frame)
+    result = {
+        "ntp_uri": uri,
+        "uri_chars": len(uri),
+        "dim": cap.dim,
+        "roles": list(cap.manifest_roles),
+        "quantization": meta["q"],
+        "packet_count": len(packets),
+        "ignore_corrupt": bool(ignore_corrupt),
+        "sequenced": sequenced,
+        "sequence": sequence,
+        "associated_data_bytes": len(associated_data),
+        "recovered_frame_bytes": len(frame),
+    }
+    if out is not None:
+        if not isinstance(out, str) or not out:
+            raise ValueError("invalid out path")
+        if out_format == "uri":
+            with open(out, "w", encoding="ascii") as fh:
+                fh.write(uri)
+            size = len(uri)
+        elif out_format in ("binary", "binary-zlib"):
+            payload = normalize_ntp_bytes(
+                frame, compress=(out_format == "binary-zlib")
+            )
+            with open(out, "wb") as fh:
+                fh.write(payload)
+            size = len(payload)
+        else:
+            raise ValueError(f"unsupported out_format {out_format!r}")
+        result.update({"path": out, "format": out_format, "bytes": size})
+    return result
+
+
 def memory_delete_command(db_path=None, episode_ids=None):
     """Delete episodes by id from the episodic memory store."""
     if not episode_ids:
@@ -661,6 +808,41 @@ def main(argv=None):
     p_div.add_argument("--alternate-polarity", action="store_true")
     p_div.add_argument("--out-dir", type=str, default=None)
 
+    p_sfs = sub.add_parser(
+        "secure-fec-split",
+        help="AEAD-seal a capsule and split into Reed-Solomon FEC packet files",
+    )
+    p_sfs.add_argument("--uri", type=str, default=None)
+    p_sfs.add_argument("--file", type=str, default=None)
+    p_sfs.add_argument("--key-file", type=str, required=True,
+                       help="file containing exactly 32 key bytes")
+    p_sfs.add_argument("--k", dest="data_shards", type=int, default=8)
+    p_sfs.add_argument("--m", dest="parity_shards", type=int, default=4)
+    p_sfs.add_argument("--shard-size", type=int, default=None)
+    p_sfs.add_argument("--shards-per-packet", type=int, default=1)
+    p_sfs.add_argument("--bits", type=str, choices=("4", "8", "g4", "g3"), default=None)
+    p_sfs.add_argument(
+        "--compress", action=argparse.BooleanOptionalAction, default=True,
+        help="zlib-compress the NTP1 frame before sealing/sharding (default: true)",
+    )
+    p_sfs.add_argument("--sequence", type=int, default=None,
+                       help="Optional authenticated sequence number (replay-protected join)")
+    p_sfs.add_argument("--associated-data", type=str, default=None)
+    p_sfs.add_argument("--out-dir", type=str, required=True)
+
+    p_sfj = sub.add_parser(
+        "secure-fec-join",
+        help="Decode AEAD+FEC packet files (auto-detects sequenced envelopes)",
+    )
+    p_sfj.add_argument("--packet", action="append", required=True)
+    p_sfj.add_argument("--key-file", type=str, required=True)
+    p_sfj.add_argument("--associated-data", type=str, default=None)
+    p_sfj.add_argument("--ignore-corrupt", action="store_true")
+    p_sfj.add_argument("--replay-db", type=str, default=None,
+                       help="SQLite replay-window path (required for sequenced packets)")
+    p_sfj.add_argument("--out", type=str, default=None)
+    p_sfj.add_argument("--out-format", choices=("uri", "binary", "binary-zlib"), default="uri")
+
     args = parser.parse_args(argv)
     try:
         if args.cmd == "mcp":
@@ -785,9 +967,37 @@ def main(argv=None):
                 out_dir=args.out_dir,
             )
             print(json.dumps(result, indent=2))
+        elif args.cmd == "secure-fec-split":
+            cap, _ = _load_capsule_input(args.uri, args.file)
+            bits = args.bits if args.bits in (None, "g4", "g3") else int(args.bits)
+            ad = (
+                args.associated_data.encode("utf-8")
+                if args.associated_data is not None else b""
+            )
+            result = secure_fec_split_command(
+                cap, args.key_file, args.data_shards, args.parity_shards,
+                bits=bits, compress=args.compress,
+                shard_size=args.shard_size,
+                shards_per_packet=args.shards_per_packet,
+                sequence=args.sequence, associated_data=ad,
+                out_dir=args.out_dir,
+            )
+            print(json.dumps(result, indent=2))
+        elif args.cmd == "secure-fec-join":
+            ad = (
+                args.associated_data.encode("utf-8")
+                if args.associated_data is not None else b""
+            )
+            result = secure_fec_join_command(
+                args.packet, args.key_file, associated_data=ad,
+                ignore_corrupt=args.ignore_corrupt,
+                replay_db=args.replay_db,
+                out=args.out, out_format=args.out_format,
+            )
+            print(json.dumps(result, indent=2))
         else:
             run_demo()
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, RuntimeError) as exc:
         parser.error(str(exc))
 
 
