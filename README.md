@@ -130,7 +130,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 163 mathematical & MCP JSON-RPC unit tests
+# Run all 166 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -1277,7 +1277,16 @@ x2 1274 B, x3 1911 B vs f16-zlib 2151 B). Full tables/CIs and limits:
 `benchmarks/g3_diversity_envelope_results.jsonl`,
 `benchmarks/g3_diversity_wire_results.jsonl`. MCP `holo_decode_all` exposes
 the receiver path via `ntp_uris` + `diversity_method` (mutually exclusive with
-single `ntp_uri`) and `winsorize_each_sigma`.
+single `ntp_uri`) and `winsorize_each_sigma`. Alternating-polarity frames
+(`encode_diversity_frames(..., alternate_polarity=True)`, metadata `"pol": -1`
+applied back at decode) cancel common-mode correlated noise: at K=48, SNR 0 dB
+with copy-noise rho=0.9/1.0, g3×2 mean improves from 0.8778/0.8472 to
+**1.0000/1.0000** (15 trials/cell), and at SNR -6 dB rho=0.9/1.0 from
+0.1972/0.2264 to **1.0000/1.0000**; coherent identical bursts improve
+0.8375→1.0000. Cost is ~6.5–8.7 B per compressed g3 frame; anti-correlated
+noise degrades (negative control 1.0000→0.8833), so it is channel-matched.
+Details/limits: [`polarity diversity`](docs/polarity_diversity.md); raw rows:
+`benchmarks/polarity_diversity_results.jsonl`.
 
 **Reed-Solomon packet-erasure FEC (2027-01-01).** `encode_fec_shards`,
 `FecShardSet.decode`, `encode_ntp_fec_shards`, and `decode_ntp_fec_shards`

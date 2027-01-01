@@ -63,6 +63,12 @@ _GAUSS3_LEVELS = np.array([
 _QUANT_FLAVORS = ("i4", "i8", "g4", "g3")
 
 
+def _validate_polarity(polarity) -> int:
+    if type(polarity) is not int or polarity not in (-1, 1):
+        raise ValueError("polarity must be 1 or -1")
+    return polarity
+
+
 def _validate_metadata(meta: dict) -> Tuple[int, str]:
     if not isinstance(meta, dict) or not {"d", "s", "q"} <= meta.keys():
         raise ValueError("Invalid NTP1 metadata")
@@ -72,6 +78,9 @@ def _validate_metadata(meta: dict) -> Tuple[int, str]:
     q = meta["q"]
     if not isinstance(q, str) or (q not in _DTYPES and q not in _QUANT_FLAVORS):
         raise ValueError("Unsupported NTP1 precision")
+    pol = meta.get("pol", 1)
+    if type(pol) is not int or pol not in (-1, 1):
+        raise ValueError("Invalid NTP1 polarity")
     if q in _QUANT_FLAVORS:
         sc = meta.get("sc")
         if isinstance(sc, bool) or not isinstance(sc, (int, float)) or not math.isfinite(float(sc)) or float(sc) < 0.0:
@@ -201,8 +210,10 @@ def _encode_frame(
     quantize_fp16: bool = True,
     *,
     bits: Optional[int] = None,
+    polarity: int = 1,
 ) -> bytes:
     """Build the uncompressed NTP1 frame bytes (magic, metadata, vector, CRC32)."""
+    polarity = _validate_polarity(polarity)
     if bits is not None:
         if bits in ("g4", "g3"):
             q_name = bits
@@ -210,7 +221,7 @@ def _encode_frame(
             dim = validate_dimension(capsule.dim)
             if vec.shape != (dim,) or vec.dtype.kind not in "fiub" or not np.all(np.isfinite(vec)):
                 raise ValueError("Invalid NTP1 vector shape or values")
-            vec_f = vec.astype(np.float64)
+            vec_f = vec.astype(np.float64) * polarity
             if bits == "g4":
                 q, scale = _quantize_gauss4(vec_f)
                 payload = _pack_u4(q)
@@ -223,7 +234,7 @@ def _encode_frame(
             dim = validate_dimension(capsule.dim)
             if vec.shape != (dim,) or vec.dtype.kind not in "fiub" or not np.all(np.isfinite(vec)):
                 raise ValueError("Invalid NTP1 vector shape or values")
-            vec_f = vec.astype(np.float64)
+            vec_f = vec.astype(np.float64) * polarity
             q, scale = _quantize(vec_f, bits)
             payload = q.tobytes() if bits == 8 else _pack_i4(q)
         else:
@@ -235,6 +246,8 @@ def _encode_frame(
             "q": q_name,
             "sc": scale,
         }
+        if polarity == -1:
+            meta["pol"] = -1
         _validate_metadata(meta)
         meta_bytes = json.dumps(meta, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
         if len(meta_bytes) > MAX_METADATA_BYTES:
@@ -246,6 +259,8 @@ def _encode_frame(
             "r": capsule.manifest_roles,
             "q": "f16" if quantize_fp16 else "f32",
         }
+        if polarity == -1:
+            meta["pol"] = -1
         dim, q_name = _validate_metadata(meta)
         meta_bytes = json.dumps(meta, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
         if len(meta_bytes) > MAX_METADATA_BYTES:
@@ -253,6 +268,8 @@ def _encode_frame(
         vec = np.asarray(capsule.psi)
         if vec.shape != (dim,) or vec.dtype.kind not in "fiub" or not np.all(np.isfinite(vec)):
             raise ValueError("Invalid NTP1 vector shape or values")
+        if polarity == -1:
+            vec = -vec.astype(np.float64)
         with np.errstate(over="ignore"):
             arr = vec.astype(_DTYPES[q_name])
         if not np.all(np.isfinite(arr)):
@@ -297,6 +314,8 @@ def _decode_frame(framed: bytes) -> Tuple[HolographicThoughtCapsule, dict]:
         vec = _unpack_i4(raw, dim) * float(meta["sc"])
     if not np.all(np.isfinite(vec)):
         raise ValueError("NTP1 vector must contain finite values")
+    if meta.get("pol", 1) == -1:
+        vec = -vec
     cap = HolographicThoughtCapsule(dim=dim, namespace_seed=meta["s"])
     cap.psi = vec
     cap.manifest_roles = list(meta.get("r", []))
@@ -308,6 +327,7 @@ def encode_ntp_uri(
     quantize_fp16: bool = True,
     *,
     bits: Optional[int] = None,
+    polarity: int = 1,
 ) -> str:
     """Encode a valid capsule into a bounded `ntp1://...` frame.
 
@@ -316,9 +336,11 @@ def encode_ntp_uri(
     (0.5/1 byte per coordinate, decoded as ``q * meta["sc"]``), the 16-level
     Lloyd-Max Gaussian g4 (0.5 byte per coordinate, ``meta["sc"]`` = vector
     std), or the 8-level Gaussian g3 (0.375 byte per coordinate, 25% smaller
-    payload than g4/i4 at higher distortion).
+    payload than g4/i4 at higher distortion). ``polarity=-1`` encodes the
+    negated vector with metadata ``"pol": -1``; decoders apply the sign back
+    so decoded capsules remain aligned to the original vector.
     """
-    framed = _encode_frame(capsule, quantize_fp16, bits=bits)
+    framed = _encode_frame(capsule, quantize_fp16, bits=bits, polarity=polarity)
     b64 = base64.urlsafe_b64encode(zlib.compress(framed, level=6)).decode("ascii").rstrip("=")
     return f"ntp1://{b64}"
 
@@ -329,6 +351,7 @@ def encode_ntp_bytes(
     *,
     bits: Optional[int] = None,
     compress: bool = False,
+    polarity: int = 1,
 ) -> bytes:
     """Encode a capsule as raw NTP1 wire bytes (no Base64URL envelope).
 
@@ -340,7 +363,7 @@ def encode_ntp_bytes(
     """
     if not isinstance(compress, bool):
         raise ValueError("compress must be a bool")
-    framed = _encode_frame(capsule, quantize_fp16, bits=bits)
+    framed = _encode_frame(capsule, quantize_fp16, bits=bits, polarity=polarity)
     if compress:
         return zlib.compress(framed, level=6)
     return framed
@@ -411,21 +434,36 @@ def encode_diversity_frames(
     *,
     bits: object = "g3",
     compress: bool = True,
+    alternate_polarity: bool = False,
 ) -> List[bytes]:
-    """Encode ``copies`` identical independent NTP1 frames for diversity.
+    """Encode ``copies`` independent NTP1 frames for diversity.
 
     Each returned frame is a complete, independently decodable NTP1 (or
     zlib-compressed NTP1) frame; transmit each copy over a separate channel
     use. ``bits="g3"`` with ``compress=True`` is the flagship compact
     repetition-diversity setting (lossless zlib compression of each frame, no
-    shared-header assumption). ``copies`` must be an integer in [1, 64].
+    shared-header assumption). With ``alternate_polarity=True`` odd-indexed
+    copies encode the negated capsule vector with metadata ``"pol": -1``;
+    ``decode_ntp_bytes`` / ``decode_diversity_frames`` apply the recorded sign
+    back so decoded capsules align to the original vector, while common-mode
+    additive channel noise cancels when alternating copies are averaged (for
+    even copy counts; odd counts leave 1/copies residual). ``copies`` must be
+    an integer in [1, 64].
     """
     if type(copies) is not int or not 1 <= copies <= 64:
         raise ValueError("copies must be an integer in [1, 64]")
     if type(compress) is not bool:
         raise ValueError("compress must be a bool")
-    frame = encode_ntp_bytes(capsule, bits=bits, compress=compress)
-    return [frame for _ in range(copies)]
+    if type(alternate_polarity) is not bool:
+        raise ValueError("alternate_polarity must be a bool")
+    if not alternate_polarity or copies == 1:
+        frame = encode_ntp_bytes(capsule, bits=bits, compress=compress)
+        return [frame for _ in range(copies)]
+    positive = encode_ntp_bytes(capsule, bits=bits, compress=compress)
+    negative = encode_ntp_bytes(
+        capsule, bits=bits, compress=compress, polarity=-1
+    )
+    return [negative if idx % 2 else positive for idx in range(copies)]
 
 
 def decode_diversity_frames(

@@ -99,6 +99,19 @@ majority-clean coordinates that x3 median still reaches 1.0 in this sample.
 - Sparse impulse/16-sample bursts at K=48 already saturate after per-copy
   winsorization; diversity is not needed there.
 
+## Follow-up: alternating-polarity diversity
+
+A follow-up (`benchmarks/polarity_diversity.py`,
+`docs/polarity_diversity.md`) adds an optional `polarity=-1` NTP1 metadata tag
+and `encode_diversity_frames(..., alternate_polarity=True)`. Encoding odd
+copies with the negated vector and applying the recorded sign at decode flips
+the sign of common-mode additive noise on those copies, so x2 mean cancels it.
+At K=48, correlated AWGN rho=0.9/1.0 at 0 dB rose 0.8778/0.8472 → 1.0000/1.0000
+and at -6 dB 0.1972/0.2264 → 1.0000/1.0000; identical coherent bursts rose
+0.8375 → 1.0000. An anti-correlated-pair control degrades 1.0000 → 0.8833, so
+this is a channel-matched mitigation, not a universal fix; costs ~6.5–8.7 B
+per compressed g3 frame.
+
 ## Caveats
 
 Owner-run synthetic stress test on one Android/Termux VM, 15 trials/cell, one

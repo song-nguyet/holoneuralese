@@ -346,6 +346,22 @@ URI/binary normalization (`normalize_ntp_bytes`, `ntp_bytes_to_uri`).
 Payload bytes omit headers; independent erasure model only. Details:
 `docs/ntp_erasure_fec.md`.
 
+### 2.19 Alternating-polarity g3 diversity for common-mode noise
+
+`benchmarks/polarity_diversity.py` -> `polarity_diversity_results.jsonl`
+(d=1024/M=128/K=48, 15 trials/cell, refine8, per-copy 4-sigma winsorization):
+encoding odd copies with `polarity=-1` adds `"pol": -1` to NTP1 metadata and
+the decoder applies the sign back, so aligned copies carry alternating-sign
+common noise. Against correlated AWGN at SNR 0 dB with copy-noise rho=0.9/1.0,
+g3×2 mean rises from 0.8778/0.8472 to 1.0000/1.0000 (+12.22/+15.28 pp); at SNR
+-6 dB rho=0.9/1.0 from 0.1972/0.2264 to 1.0000/1.0000 (+80.28/+77.36 pp);
+identical coherent 64-sample bursts from 0.8375 to 1.0000 (+16.25 pp).
+Negative-frame overhead is ~6.5–8.7 B per compressed g3 frame (x2 total still
+~0.60× f16-zlib). An anti-correlated-pair control degrades 1.0000->0.8833
+(-11.67 pp), so polarity is channel-matched, not universal; `pol` metadata is
+unauthenticated (CRC32 only). Owner-run synthetic, not independent
+replication. Details: `docs/polarity_diversity.md`.
+
 ## 3. What is still not established
 
 1. **No real learned-embedding decoder study.** The text codebook uses hashed
