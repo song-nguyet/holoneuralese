@@ -65,9 +65,15 @@ def _validate_branches(branches: Any) -> List[Dict[str, Any]]:
             raise ValueError("duplicate roles")
         roles.add(role)
         weight = item.get("weight", 1.0)
-        if isinstance(weight, bool) or not isinstance(weight, (int, float)) or not math.isfinite(float(weight)) or abs(float(weight)) > _MAX_WEIGHT:
+        if isinstance(weight, bool) or not isinstance(weight, (int, float)):
             raise ValueError("invalid weight")
-        result.append({"role": role, "concept": concept, "weight": float(weight)})
+        try:
+            weight_value = float(weight)
+        except (OverflowError, TypeError, ValueError):
+            raise ValueError("invalid weight") from None
+        if not math.isfinite(weight_value) or abs(weight_value) > _MAX_WEIGHT:
+            raise ValueError("invalid weight")
+        result.append({"role": role, "concept": concept, "weight": weight_value})
     return result
 
 
@@ -559,6 +565,77 @@ class EpisodicMemoryStore:
             "merged_episode_count": len(compatible),
             "roles": roles_union,
             "consolidated_ntp_uri": encode_ntp_uri(merged, quantize_fp16=True),
+        }
+
+    def list_episodes(
+        self,
+        session_id: Optional[str] = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> List[Dict[str, Any]]:
+        """List stored episode metadata ordered by id (no vectors returned).
+
+        ``session_id`` optionally filters; ``limit`` is 1-200 and ``offset`` >= 0.
+        Malformed roles_json rows are skipped like recall/export.
+        """
+        if session_id is not None:
+            session_id = _text(session_id, "session_id")
+        if type(limit) is not int or not 1 <= limit <= 200:
+            raise ValueError("limit must be an integer in [1, 200]")
+        if type(offset) is not int or not 0 <= offset <= 1_000_000:
+            raise ValueError("offset must be an integer in [0, 1000000]")
+        with self._managed_connection() as conn:
+            if session_id is None:
+                rows = conn.execute(
+                    "SELECT id, session_id, topic, roles_json, created_at "
+                    "FROM episodes ORDER BY id LIMIT ? OFFSET ?",
+                    (limit, offset),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT id, session_id, topic, roles_json, created_at "
+                    "FROM episodes WHERE session_id = ? ORDER BY id "
+                    "LIMIT ? OFFSET ?",
+                    (session_id, limit, offset),
+                ).fetchall()
+        episodes = []
+        for ep_id, sess, topic, roles_js, ts in rows:
+            try:
+                roles = json.loads(roles_js)
+            except (ValueError, TypeError, RecursionError):
+                continue
+            if not isinstance(roles, dict) or any(
+                not isinstance(k, str) or not isinstance(v, str)
+                for k, v in roles.items()
+            ):
+                continue
+            episodes.append({
+                "episode_id": int(ep_id),
+                "session_id": sess,
+                "topic": topic,
+                "stored_branches": len(roles),
+                "created_at": float(ts),
+            })
+        return episodes
+
+    def stats(self) -> Dict[str, Any]:
+        """Return episode/session counts and timestamp range for this store."""
+        with self._managed_connection() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*), COUNT(DISTINCT session_id), "
+                "MIN(created_at), MAX(created_at) FROM episodes"
+            ).fetchone()
+        count, sessions, earliest, latest = row
+        return {
+            "dim": self.dim,
+            "episodes": int(count or 0),
+            "sessions": int(sessions or 0),
+            "earliest_created_at": (
+                None if earliest is None else float(earliest)
+            ),
+            "latest_created_at": (
+                None if latest is None else float(latest)
+            ),
         }
 
     def delete_episodes(self, episode_ids: List[int]) -> Dict[str, int]:

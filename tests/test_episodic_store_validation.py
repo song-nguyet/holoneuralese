@@ -43,6 +43,15 @@ class TestEpisodicStoreValidation(unittest.TestCase):
         with self.assertRaises(ValueError):
             EpisodicMemoryStore(db_path=self.tmp)
 
+    def test_episode_branch_weight_overflow_is_value_error(self):
+        store = EpisodicMemoryStore(db_path=self.db)
+        self.addCleanup(store.close)
+        with self.assertRaises(ValueError):
+            store.commit_episode(
+                "s1", "topic",
+                [{"role": "r", "concept": "concept", "weight": 10**400}],
+            )
+
     def test_deeply_nested_roles_json_is_skipped_on_recall_and_export(self):
         store = EpisodicMemoryStore(db_path=self.db)
         self.addCleanup(store.close)
