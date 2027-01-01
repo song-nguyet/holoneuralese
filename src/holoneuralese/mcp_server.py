@@ -29,7 +29,7 @@ from .channel_robust import (
     decode_roles_with_energy_fallback,
     combine_diverse_capsules,
 )
-from .integrity import reconstruct_from_decoded
+from .integrity import reconstruct_from_decoded, reconstruct_with_audit
 from .capsule import (
     encode_ntp_uri,
     decode_ntp_uri,
@@ -967,7 +967,7 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             work = cap
         joint = bool(args.get("joint", True))
         fit = bool(args.get("fit_amplitudes", False))
-        rebuilt, decoded = reconstruct_from_decoded(
+        rebuilt, decoded, audit = reconstruct_with_audit(
             work, candidates, cb,
             joint=joint,
             refine_passes=int(args.get("refine_passes", 0)),
@@ -991,6 +991,16 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             "fit_amplitudes": fit,
             "refine_passes": int(args.get("refine_passes", 0)),
             "restarts": int(args.get("restarts", 0)),
+            "residual_energy_fraction": round(
+                float(audit["residual_energy_fraction"]), 6
+            ),
+            "rebuilt_energy_fraction": round(
+                float(audit["rebuilt_energy_fraction"]), 6
+            ),
+            "cosine_with_rebuilt": round(
+                float(audit["cosine_with_rebuilt"]), 6
+            ),
+            "max_abs_residual": round(float(audit["max_abs_residual"]), 6),
             "quantization": quantization,
             "decoded": {
                 role: {

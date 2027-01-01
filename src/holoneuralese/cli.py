@@ -23,7 +23,7 @@ from .channel_robust import (
     combine_diverse_capsules,
 )
 from .episodic_memory import EpisodicMemoryStore
-from .integrity import reconstruct_from_decoded
+from .integrity import reconstruct_from_decoded, reconstruct_with_audit
 from .capsule import (
     encode_ntp_uri,
     decode_ntp_uri,
@@ -328,7 +328,7 @@ def reconstruct_command(capsule, concepts, roles=None, joint=True,
         [f"concept::{c}" for c in concept_list],
         capsule.dim, capsule.namespace_seed,
     )
-    rebuilt, decoded = reconstruct_from_decoded(
+    rebuilt, decoded, audit = reconstruct_with_audit(
         work, concept_list, cb,
         joint=bool(joint), refine_passes=int(refine_passes),
         restarts=int(restarts), fit_amplitudes=bool(fit_amplitudes),
@@ -349,6 +349,16 @@ def reconstruct_command(capsule, concepts, roles=None, joint=True,
         "fit_amplitudes": bool(fit_amplitudes),
         "refine_passes": int(refine_passes),
         "restarts": int(restarts),
+        "residual_energy_fraction": round(
+            float(audit["residual_energy_fraction"]), 6
+        ),
+        "rebuilt_energy_fraction": round(
+            float(audit["rebuilt_energy_fraction"]), 6
+        ),
+        "cosine_with_rebuilt": round(
+            float(audit["cosine_with_rebuilt"]), 6
+        ),
+        "max_abs_residual": round(float(audit["max_abs_residual"]), 6),
         "roles": list(rebuilt.manifest_roles),
         "decoded": {
             role: {

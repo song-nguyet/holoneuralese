@@ -145,6 +145,64 @@ def verify_branch(
     return hmac.compare_digest(expected, tag)
 
 
+def reconstruct_with_audit(
+    capsule: HolographicThoughtCapsule,
+    names: List[str],
+    codebook: np.ndarray,
+    *,
+    joint: bool = True,
+    refine_passes: int = 0,
+    restarts: int = 0,
+    fit_amplitudes: bool = False,
+) -> Tuple[HolographicThoughtCapsule, Dict[str, Tuple[str, float]], Dict[str, object]]:
+    """Run structural reconstruction and report what energy it removed.
+
+    Returns ``(rebuilt, decoded, metrics)``. ``metrics`` reports original,
+    rebuilt and residual L2 energy, residual/rebuilt energy fractions, cosine
+    between original and rebuilt vectors, max absolute residual, and the
+    decoded mapping. This is an audit of the projection's effect for a given
+    authoritative codebook, not a guarantee that hidden payloads are removed
+    for arbitrary encoders/codebooks.
+    """
+    rebuilt, decoded = reconstruct_from_decoded(
+        capsule, names, codebook,
+        joint=joint, refine_passes=refine_passes, restarts=restarts,
+        fit_amplitudes=fit_amplitudes,
+    )
+    psi = np.asarray(capsule.psi, dtype=np.float64)
+    rebuilt_psi = np.asarray(rebuilt.psi, dtype=np.float64)
+    if psi.shape != rebuilt_psi.shape or not np.all(np.isfinite(psi)):
+        raise ValueError("capsule psi must be finite and match rebuilt shape")
+    residual = psi - rebuilt_psi
+    original_energy = float(np.dot(psi, psi))
+    rebuilt_energy = float(np.dot(rebuilt_psi, rebuilt_psi))
+    residual_energy = float(np.dot(residual, residual))
+    if original_energy > 0.0:
+        residual_fraction = residual_energy / original_energy
+        rebuilt_fraction = rebuilt_energy / original_energy
+    else:
+        residual_fraction = 0.0
+        rebuilt_fraction = 0.0
+    norm_product = original_energy * rebuilt_energy
+    cosine = (
+        float(np.dot(psi, rebuilt_psi) / np.sqrt(norm_product))
+        if norm_product > 0.0 else 0.0
+    )
+    metrics = {
+        "original_energy": original_energy,
+        "rebuilt_energy": rebuilt_energy,
+        "residual_energy": residual_energy,
+        "residual_energy_fraction": residual_fraction,
+        "rebuilt_energy_fraction": rebuilt_fraction,
+        "cosine_with_rebuilt": cosine,
+        "max_abs_residual": (
+            float(np.max(np.abs(residual))) if residual.size else 0.0
+        ),
+        "roles": list(capsule.manifest_roles),
+    }
+    return rebuilt, decoded, metrics
+
+
 def project_quantized(psi: np.ndarray, bits: int = 4) -> np.ndarray:
     """Coordinate-quantize psi to `bits` bits and renormalize to its norm.
 

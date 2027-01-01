@@ -499,6 +499,19 @@ means for `sender_to_bus`; robust trimming refits means/rotation per kept set.
 Synthetic only; not raw-embedding protocol or independent replication.
 Details: `docs/procrustes_centering.md`.
 
+### 2.29 Structural projection audit metrics
+
+`integrity.reconstruct_with_audit(...)` wraps `reconstruct_from_decoded` and
+reports original/rebuilt/residual energy, residual and rebuilt energy
+fractions, cosine with rebuilt, max absolute residual, and roles; CLI
+`reconstruct` and MCP `holo_reconstruct` return the four scalar metrics while
+keeping prior fields. `benchmarks/structural_projection_audit.py` ->
+`structural_projection_audit_results.jsonl` (d=1024/K=32/M=200, 10 trials/
+cell, additive probe amps 0/.02/.05/.1/.2): clean residual 0; probe residual
+energy fractions 0.000408/0.002518/0.010033/0.038087 while Top-1 stays 1.0
+and bit match rate is 0.0. Owner-run synthetic, not a general steganography
+guarantee. Details: `docs/structural_projection_audit.md`.
+
 ## 3. What is still not established
 
 1. **No real learned-embedding decoder study.** The text codebook uses hashed

@@ -85,6 +85,72 @@ class TestStructuralProjection(unittest.TestCase):
             self.assertLess(recovered / total, 0.60, f"amp={amp}")
             self.assertGreater(correct / branches, 0.95, f"amp={amp}")
 
+    def test_reconstruct_with_audit_metrics_and_cli_fields(self):
+        from holoneuralese import cosine_similarity, reconstruct_with_audit
+        from holoneuralese.cli import reconstruct_command
+
+        rng = np.random.default_rng(77)
+        d, n, k = 256, 64, 8
+        names = [f"c{i}" for i in range(n)]
+        _, cb = sample_unitary_codebook(names, d, 7)
+        cap = HolographicThoughtCapsule(dim=d, namespace_seed=7)
+        for j in range(k):
+            cap.write_branch(f"r{j}", cb[j])
+        rebuilt, decoded, metrics = reconstruct_with_audit(cap, names, cb)
+        self.assertTrue(all(decoded[f"r{j}"][0] == names[j] for j in range(k)))
+        self.assertGreater(metrics["original_energy"], 0.0)
+        self.assertLess(metrics["residual_energy_fraction"], 1e-12)
+        self.assertGreater(metrics["cosine_with_rebuilt"], 0.999999)
+        self.assertEqual(metrics["roles"], [f"r{j}" for j in range(k)])
+        self.assertEqual(metrics["max_abs_residual"], float(np.max(np.abs(cap.psi - rebuilt.psi))))
+        np.testing.assert_allclose(rebuilt.psi, cap.psi, atol=1e-10)
+        self.assertGreater(
+            cosine_similarity(cap.psi, rebuilt.psi), 0.999999
+        )
+
+        # Additive spread-spectrum noise is largely removed by projection.
+        noisy = HolographicThoughtCapsule(dim=d, namespace_seed=7)
+        probe = rng.standard_normal(d)
+        probe /= np.linalg.norm(probe)
+        noisy.psi = cap.psi + 0.1 * np.linalg.norm(cap.psi) * probe
+        noisy.manifest_roles = list(cap.manifest_roles)
+        rebuilt_n, decoded_n, metrics_n = reconstruct_with_audit(
+            noisy, names, cb
+        )
+        self.assertGreater(metrics_n["residual_energy_fraction"], 0.001)
+        self.assertLess(metrics_n["cosine_with_rebuilt"], 0.999)
+        self.assertTrue(
+            all(decoded_n[f"r{j}"][0] == names[j] for j in range(k))
+        )
+        np.testing.assert_allclose(
+            rebuilt_n.psi, cap.psi, atol=1e-10
+        )
+
+        empty = HolographicThoughtCapsule(dim=d, namespace_seed=7)
+        _, empty_decoded, empty_metrics = reconstruct_with_audit(
+            empty, names, cb
+        )
+        self.assertEqual(empty_decoded, {})
+        self.assertEqual(empty_metrics["residual_energy_fraction"], 0.0)
+        bad = HolographicThoughtCapsule(dim=d, namespace_seed=7)
+        bad.psi = np.full(d, np.nan)
+        bad.manifest_roles = []
+        with self.assertRaises(ValueError):
+            reconstruct_with_audit(bad, names, cb)
+
+        _, cli_cb = sample_unitary_codebook(
+            [f"concept::{c}" for c in names], d, 7
+        )
+        cli_cap = HolographicThoughtCapsule(dim=d, namespace_seed=7)
+        for j in range(k):
+            cli_cap.write_branch(f"r{j}", cli_cb[j])
+        cli_result = reconstruct_command(cli_cap, names, refine_passes=0)
+        self.assertIn("residual_energy_fraction", cli_result)
+        self.assertIn("rebuilt_energy_fraction", cli_result)
+        self.assertIn("cosine_with_rebuilt", cli_result)
+        self.assertIn("max_abs_residual", cli_result)
+        self.assertLess(cli_result["residual_energy_fraction"], 1e-6)
+
     def test_weight_preserving_reconstruction_option(self):
         from holoneuralese import cosine_similarity
         rng = np.random.default_rng(11)
