@@ -139,6 +139,50 @@ class TestCCABridge(unittest.TestCase):
             self._cca_cosine(unweighted, a_test, b_test) + 0.05,
         )
 
+    def test_robust_trimming_recovers_poisoned_anchors(self):
+        plain_scores, robust_scores = [], []
+        for seed in range(2):
+            a, b, a_test, b_test, _ = self._nuisance_scenario(
+                900 + seed, d=64, n=128, poison=0.2
+            )
+            plain = CCAHeterogeneousBridge.fit(a, b, rank=16)
+            robust = CCAHeterogeneousBridge.fit(
+                a, b, rank=16, robust=True
+            )
+            self.assertFalse(plain.robust)
+            self.assertTrue(robust.robust)
+            self.assertEqual(plain.inlier_fraction, 1.0)
+            self.assertAlmostEqual(robust.inlier_fraction, 0.75, places=6)
+            plain_scores.append(self._cca_cosine(plain, a_test, b_test))
+            robust_scores.append(self._cca_cosine(robust, a_test, b_test))
+        self.assertGreater(
+            float(np.mean(robust_scores)),
+            float(np.mean(plain_scores)) + 0.1,
+        )
+
+        # Disabling trimming leaves the fit unchanged; trimming cannot drop
+        # below rank anchors.
+        a, b, a_test, b_test, _ = self._nuisance_scenario(333, d=48, n=64)
+        plain = CCAHeterogeneousBridge.fit(a, b, rank=16)
+        for options in (
+            {"trim_fraction": 0.0},
+            {"trim_iters": 0},
+            {"trim_fraction": 0.0, "trim_iters": 0},
+        ):
+            unchanged = CCAHeterogeneousBridge.fit(
+                a, b, rank=16, robust=True, **options
+            )
+            self.assertEqual(unchanged.inlier_fraction, 1.0)
+            np.testing.assert_allclose(
+                plain.sender_to_bus(a_test),
+                unchanged.sender_to_bus(a_test), atol=1e-12,
+            )
+        tiny = self._nuisance_scenario(334, d=48, n=16, n_test=32)
+        constrained = CCAHeterogeneousBridge.fit(
+            tiny[0], tiny[1], rank=16, robust=True
+        )
+        self.assertEqual(constrained.inlier_fraction, 1.0)
+
     def test_validation_and_unfitted_errors(self):
         rng = np.random.default_rng(12)
         a = rng.normal(size=(16, 6))
@@ -201,6 +245,19 @@ class TestCCABridge(unittest.TestCase):
             with self.assertRaises(ValueError):
                 CCAHeterogeneousBridge.fit(
                     a, b, shrinkage=bad_shrinkage
+                )
+        for bad_robust in (1, 0, "yes", None):
+            with self.assertRaises(ValueError):
+                CCAHeterogeneousBridge.fit(a, b, robust=bad_robust)
+        for bad_trim in (-0.1, 1.0, 1.5, np.nan, np.inf, True, "x"):
+            with self.assertRaises(ValueError):
+                CCAHeterogeneousBridge.fit(
+                    a, b, robust=True, trim_fraction=bad_trim
+                )
+        for bad_iters in (-1, True, 1.0, "2"):
+            with self.assertRaises(ValueError):
+                CCAHeterogeneousBridge.fit(
+                    a, b, robust=True, trim_iters=bad_iters
                 )
         n = len(a)
         for bad_weights in (

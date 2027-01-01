@@ -140,7 +140,7 @@ holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 holoneuralese memory-list --db mem2.sqlite --session-id s1 --limit 10
 holoneuralese memory-stats --db mem2.sqlite
 
-# Run all 211 mathematical & MCP JSON-RPC unit tests
+# Run all 212 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -904,19 +904,24 @@ automatic poison detector or real-model validation is provided. See
 ## CCA bridge library API (2027-01-01)
 
 `CCAHeterogeneousBridge.fit(anchors_sender, anchors_receiver, d_bus=None, *,
-rank=None, shrinkage=0.05, sample_weight=None)` exposes the rank-truncated
-regularized canonical-correlation map used by the CCA transfer studies. It
+rank=None, shrinkage=0.05, sample_weight=None, robust=False,
+trim_fraction=0.25, trim_iters=4)` exposes the rank-truncated regularized
+canonical-correlation map used by the CCA transfer studies. It
 pads/normalizes anchors like the Procrustes bridge, ridge-regularizes both
 covariances, keeps the leading canonical directions, and maps sender and
 receiver through `sender_to_bus` / `receiver_to_bus` into one normalized
 canonical bus. Uniform weights reproduce the unweighted fit; zero-variance
-anchors and invalid rank/shrinkage/weights raise `ValueError`. On a synthetic
-shared-latent design with receiver nuisance (`d ∈ {48,64}`, 64–256 anchors,
-rank 16, 10 trials/cell), CCA cosine was `0.858–0.997` versus `0.351–0.519`
-for centered Procrustes. **Caveat:** the scenario is synthetic; existing
-real-embedding CCA results are rank- and domain-dependent. See
-[docs/cca_bridge.md](docs/cca_bridge.md) and
-`benchmarks/cca_bridge_results.jsonl`.
+anchors and invalid rank/shrinkage/weights/trim parameters raise `ValueError`.
+On a synthetic shared-latent design with receiver nuisance (`d ∈ {48,64}`,
+64–256 anchors, rank 16, 10 trials/cell), CCA cosine was `0.858–0.997` versus
+`0.351–0.519` for centered Procrustes. With `robust=True`, synthetic 20–30%
+receiver-anchor poison gains `+23.8–26.8` cosine points over plain CCA while
+clean anchors lose `2.8–3.5` points; see
+[docs/robust_cca_bridge.md](docs/robust_cca_bridge.md). **Caveat:** the scenario
+is synthetic; existing real-embedding CCA results are rank- and
+domain-dependent. See [docs/cca_bridge.md](docs/cca_bridge.md),
+`benchmarks/cca_bridge_results.jsonl` and
+`benchmarks/robust_cca_bridge_results.jsonl`.
 
 ## Episodic recall scoring + vector index cache (2026-12-29)
 
