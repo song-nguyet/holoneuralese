@@ -21,10 +21,11 @@ Two classes implement the same persistent interface:
   journal_mode="WAL")` (subclass of `ReplayWindow`, so accepted everywhere a
   replay window is accepted): keeps one cached SQLite connection per instance
   (`check_same_thread=False` guarded by a lock), sets `WAL` by default, and
-  uses table `persistent_replay_state`. Call `close()` when done (`__del__`
-  closes best-effort). One cached connection is not fork-shared; create an
-  instance per process/thread group. Do not mix the two classes on one file
-  (separate state tables).
+  uses the same `replay_window_state` schema/state table. Call `close()` when
+  done (`__del__` closes best-effort). One cached connection is not
+  fork-shared; create an instance per process/thread group. Because the state
+  table is shared, operators can switch between the two classes on one
+  database without losing replay state (the cached class sets WAL mode).
 
 Both implement the same `accept(sequence) -> bool` interface as `ReplayWindow`
 and are accepted wherever `ReplayWindow` is accepted:
@@ -34,11 +35,11 @@ and are accepted wherever `ReplayWindow` is accepted:
   `decode_secure_fec_shards_sequenced(...)`
 
 State is one row (`id=1`, `highest`, `bitmap`, `window_size`) in table
-`replay_window_state` in the given SQLite file; all instances sharing a
-database must use the persisted `window_size`. `:memory:` is rejected because
-each operation uses a fresh connection. Each `accept` opens a
-connection, runs `BEGIN IMMEDIATE`, reads/updates the row only when the
-sequence is accepted, and commits; rollback/close happens on errors. The same
+`replay_window_state` in the given SQLite file (shared by both window classes);
+all instances sharing a database must use the persisted `window_size`.
+`:memory:` is rejected because each operation uses a fresh connection. Each
+`accept` opens a connection, runs `BEGIN IMMEDIATE`, reads/updates the row only
+when the sequence is accepted, and commits; rollback/close happens on errors. The same
 bounded-reordering transition as `ReplayWindow` is shared via
 `_advance_replay_state` (window `[1, 4096]`, sequences `[0, 2^64)`). Multiple
 instances/processes sharing the database serialize decisions through SQLite

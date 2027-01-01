@@ -127,6 +127,30 @@ class TestSqliteReplayWindow(unittest.TestCase):
                         )
             finally:
                 self._cleanup(ppath)
+
+            # Both window classes share the same state table/schema, so
+            # switching implementations on the same database preserves replay
+            # decisions in both directions.
+            spath = self._path("shared")
+            self._cleanup(spath)
+            try:
+                slow = SqliteReplayWindow(spath, window_size=8)
+                self.assertTrue(slow.accept(30))
+                del slow
+                fast = PersistentSqliteReplayWindow(spath, window_size=8)
+                self.assertFalse(fast.accept(30))
+                self.assertTrue(fast.accept(31))
+                fast.close()
+                slow2 = SqliteReplayWindow(spath, window_size=8)
+                self.assertFalse(slow2.accept(30))
+                self.assertFalse(slow2.accept(31))
+                self.assertTrue(slow2.accept(32))
+                fast2 = PersistentSqliteReplayWindow(spath, window_size=8)
+                self.assertFalse(fast2.accept(32))
+                self.assertTrue(fast2.accept(33))
+                fast2.close()
+            finally:
+                self._cleanup(spath)
         finally:
             self._cleanup(path)
 

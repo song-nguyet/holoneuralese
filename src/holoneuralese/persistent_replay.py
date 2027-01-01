@@ -8,8 +8,10 @@ accept, so multiple instances/processes sharing a local database still serialize
 decisions while avoiding a connection open/close per packet.
 
 The database is trusted local state, not distributed consensus or
-tamper-evident storage. Do not mix this class with ``SqliteReplayWindow`` on
-the same file: they use separate state tables.
+tamper-evident storage. This class shares the ``replay_window_state`` table
+schema with ``SqliteReplayWindow`` so instances can switch between the
+per-call-connection and cached-connection classes on the same database without
+losing replay state (the cached class sets WAL mode by default).
 """
 
 from __future__ import annotations
@@ -21,7 +23,9 @@ import threading
 from .aead_transport import ReplayWindow, _advance_replay_state
 
 _INIT_LOCK = threading.Lock()
-_TABLE = "persistent_replay_state"
+# Same state table/schema as SqliteReplayWindow so operators can switch between
+# the per-call-connection and cached-connection classes without losing replay state.
+_TABLE = "replay_window_state"
 
 
 class PersistentSqliteReplayWindow(ReplayWindow):
@@ -87,6 +91,28 @@ class PersistentSqliteReplayWindow(ReplayWindow):
                     "highest TEXT NOT NULL, bitmap TEXT NOT NULL, "
                     "window_size INTEGER NOT NULL)"
                 )
+                info = conn.execute(f"PRAGMA table_info({_TABLE})").fetchall()
+                column_types = {row[1]: str(row[2]).upper() for row in info}
+                if "window_size" not in column_types:
+                    conn.execute(
+                        f"ALTER TABLE {_TABLE} "
+                        f"ADD COLUMN window_size INTEGER NOT NULL DEFAULT {int(self.window_size)}"
+                    )
+                    column_types["window_size"] = "INTEGER"
+                if column_types.get("highest") != "TEXT":
+                    conn.execute(
+                        f"CREATE TABLE {_TABLE}_new ("
+                        "id INTEGER PRIMARY KEY CHECK (id = 1), "
+                        "highest TEXT NOT NULL, bitmap TEXT NOT NULL, "
+                        "window_size INTEGER NOT NULL)"
+                    )
+                    conn.execute(
+                        f"INSERT INTO {_TABLE}_new"
+                        "(id, highest, bitmap, window_size) "
+                        f"SELECT id, CAST(highest AS TEXT), bitmap, window_size FROM {_TABLE}"
+                    )
+                    conn.execute(f"DROP TABLE {_TABLE}")
+                    conn.execute(f"ALTER TABLE {_TABLE}_new RENAME TO {_TABLE}")
                 conn.execute(
                     f"INSERT OR IGNORE INTO {_TABLE}"
                     "(id, highest, bitmap, window_size) VALUES(1, '-1', '0', ?)",
