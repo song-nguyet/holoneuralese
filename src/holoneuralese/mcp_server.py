@@ -42,6 +42,7 @@ from .fec import (
     decode_fec_packets,
     inspect_fec_packets,
     plan_fec_options,
+    plan_capsule_fec_options,
 )
 
 TOOLS_SCHEMA: List[Dict[str, Any]] = [
@@ -309,11 +310,17 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
     },
     {
         "name": "holo_fec_plan",
-        "description": "Compare systematic RS(k,m) FEC group sizes by framed bytes and exact independent/burst-loss recovery probabilities (two-state Gilbert-Elliott model). Returns metadata plus options for group sizes dividing k and m; no automatic winner.",
+        "description": "Compare systematic RS(k,m) FEC group sizes by framed bytes and exact independent/burst-loss recovery probabilities (two-state Gilbert-Elliott model). Provide either frame_bytes or ntp_uri (with optional bits/compress to serialize a capsule frame). Returns metadata plus options for group sizes dividing k and m; no automatic winner without constraints.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "frame_bytes": {"type": "integer", "minimum": 1, "maximum": 10000000},
+                "ntp_uri": {"type": "string"},
+                "bits": {
+                    "enum": [4, 8, "g4", "g3"],
+                    "description": "Optional wire quantization for ntp_uri input; omitted uses float16.",
+                },
+                "compress": {"type": "boolean", "default": True},
                 "data_shards": {"type": "integer", "minimum": 1, "maximum": 254, "default": 8},
                 "parity_shards": {"type": "integer", "minimum": 1, "maximum": 254, "default": 4},
                 "group_sizes": {
@@ -325,7 +332,10 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                 "max_packet_bytes": {"type": "integer", "minimum": 1},
                 "min_burst_success": {"type": "number", "minimum": 0, "maximum": 1},
             },
-            "required": ["frame_bytes"],
+            "anyOf": [
+                {"required": ["frame_bytes"]},
+                {"required": ["ntp_uri"]},
+            ],
         },
     },
     {
@@ -510,7 +520,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         "holo_fec_split": {"ntp_uri", "data_shards", "parity_shards", "bits", "compress", "shard_size", "shards_per_packet"},
         "holo_fec_join": {"packets", "ignore_corrupt"},
         "holo_fec_inspect": {"packets", "ignore_corrupt"},
-        "holo_fec_plan": {"frame_bytes", "data_shards", "parity_shards", "group_sizes", "mean_packet_loss", "mean_burst_length", "max_packet_bytes", "min_burst_success"},
+        "holo_fec_plan": {"frame_bytes", "ntp_uri", "bits", "compress", "data_shards", "parity_shards", "group_sizes", "mean_packet_loss", "mean_burst_length", "max_packet_bytes", "min_burst_success"},
         "holo_memory_commit": {"session_id", "topic", "branches"},
         "holo_memory_recall": {"query_text", "role_to_unbind", "candidate_concepts", "top_k", "refine_passes", "session_id"},
         "holo_memory_merge": {"episode_ids"},
@@ -678,9 +688,23 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         if "ignore_corrupt" in args and type(args["ignore_corrupt"]) is not bool:
             raise ValueError("invalid flag")
     elif name == "holo_fec_plan":
-        fb = args.get("frame_bytes")
-        if type(fb) is not int or not 1 <= fb <= 10_000_000:
-            raise ValueError("invalid frame_bytes")
+        has_fb = "frame_bytes" in args
+        has_uri = "ntp_uri" in args
+        if has_fb == has_uri:
+            raise ValueError("provide exactly one of frame_bytes or ntp_uri")
+        if has_uri:
+            text("ntp_uri", True)
+            if "bits" in args and not (
+                args["bits"] in ("g4", "g3")
+                or (type(args["bits"]) is int and args["bits"] in (4, 8))
+            ):
+                raise ValueError("invalid bits")
+            if "compress" in args and type(args["compress"]) is not bool:
+                raise ValueError("invalid flag")
+        else:
+            fb = args.get("frame_bytes")
+            if type(fb) is not int or not 1 <= fb <= 10_000_000:
+                raise ValueError("invalid frame_bytes")
         k = args.get("data_shards", 8)
         m = args.get("parity_shards", 4)
         if type(k) is not int or not 1 <= k <= 254:
@@ -1146,15 +1170,28 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         }
 
     if name == "holo_fec_plan":
+        common = {
+            "group_sizes": args.get("group_sizes", [1, 2, 4, 8]),
+            "mean_packet_loss": args.get("mean_packet_loss", 0.0),
+            "mean_burst_length": args.get("mean_burst_length", 1.0),
+            "max_packet_bytes": args.get("max_packet_bytes"),
+            "min_burst_success": args.get("min_burst_success"),
+        }
+        if "ntp_uri" in args:
+            cap, _ = decode_ntp_uri(args["ntp_uri"])
+            return plan_capsule_fec_options(
+                cap,
+                args.get("data_shards", 8),
+                args.get("parity_shards", 4),
+                bits=args.get("bits"),
+                compress=args.get("compress", True),
+                **common,
+            )
         return plan_fec_options(
             args["frame_bytes"],
             args.get("data_shards", 8),
             args.get("parity_shards", 4),
-            group_sizes=args.get("group_sizes", [1, 2, 4, 8]),
-            mean_packet_loss=args.get("mean_packet_loss", 0.0),
-            mean_burst_length=args.get("mean_burst_length", 1.0),
-            max_packet_bytes=args.get("max_packet_bytes"),
-            min_burst_success=args.get("min_burst_success"),
+            **common,
         )
 
     if name == "holo_fec_inspect":

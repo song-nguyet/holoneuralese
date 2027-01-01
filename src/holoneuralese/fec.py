@@ -753,6 +753,46 @@ def plan_fec_options(
     }
 
 
+def plan_capsule_fec_options(
+    capsule,
+    data_shards: int = 8,
+    parity_shards: int = 4,
+    *,
+    bits=None,
+    compress: bool = False,
+    group_sizes=(1, 2, 4, 8),
+    mean_packet_loss: float = 0.0,
+    mean_burst_length: float = 1.0,
+    max_packet_bytes: Optional[int] = None,
+    min_burst_success: Optional[float] = None,
+) -> dict:
+    """Serialize a capsule and run ``plan_fec_options`` on its frame bytes."""
+    from .capsule import encode_ntp_bytes
+
+    frame = encode_ntp_bytes(capsule, bits=bits, compress=compress)
+    plan = plan_fec_options(
+        len(frame), data_shards, parity_shards,
+        group_sizes=group_sizes,
+        mean_packet_loss=mean_packet_loss,
+        mean_burst_length=mean_burst_length,
+        max_packet_bytes=max_packet_bytes,
+        min_burst_success=min_burst_success,
+    )
+    if bits is None:
+        quantization = "f16"
+    elif bits in ("g4", "g3"):
+        quantization = bits
+    else:
+        quantization = f"i{bits}"
+    plan.update({
+        "dim": capsule.dim,
+        "roles": list(capsule.manifest_roles),
+        "quantization": quantization,
+        "compress": bool(compress),
+    })
+    return plan
+
+
 def burst_loss_success_probability(
     packets: int,
     tolerance: int,

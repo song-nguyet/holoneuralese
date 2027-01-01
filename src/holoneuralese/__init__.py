@@ -43,6 +43,7 @@ from .fec import (
     decode_ntp_fec_packets,
     inspect_fec_packets,
     plan_fec_options,
+    plan_capsule_fec_options,
     erasure_recovery_probability,
     burst_loss_success_probability,
 )
@@ -138,6 +139,7 @@ __all__ = [
     "decode_ntp_fec_packets",
     "inspect_fec_packets",
     "plan_fec_options",
+    "plan_capsule_fec_options",
     "erasure_recovery_probability",
     "burst_loss_success_probability",
     "encode_secure_fec_shards",

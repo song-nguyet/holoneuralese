@@ -43,6 +43,7 @@ from .fec import (
     decode_fec_packets,
     inspect_fec_packets,
     plan_fec_options,
+    plan_capsule_fec_options,
 )
 from .mcp_server import main as run_mcp_stdio
 
@@ -901,7 +902,14 @@ def main(argv=None):
         "fec-plan",
         help="Compare NTF1/NTG1 FEC group options by bytes and exact loss success",
     )
-    p_fsplan.add_argument("--frame-bytes", type=int, required=True)
+    p_fsplan.add_argument("--frame-bytes", type=int, default=None)
+    p_fsplan.add_argument("--uri", type=str, default=None)
+    p_fsplan.add_argument("--file", type=str, default=None)
+    p_fsplan.add_argument("--bits", type=str, choices=("4", "8", "g4", "g3"), default=None)
+    p_fsplan.add_argument(
+        "--compress", action=argparse.BooleanOptionalAction, default=True,
+        help="zlib-compress capsule frame bytes when using --uri/--file (default: true)",
+    )
     p_fsplan.add_argument("--k", dest="data_shards", type=int, default=8)
     p_fsplan.add_argument("--m", dest="parity_shards", type=int, default=4)
     p_fsplan.add_argument("--group-sizes", type=str, default="1,2,4,8")
@@ -1112,14 +1120,37 @@ def main(argv=None):
                 int(x.strip()) for x in args.group_sizes.split(",")
                 if x.strip()
             ]
-            result = fec_plan_command(
-                args.frame_bytes, args.data_shards, args.parity_shards,
-                group_sizes=groups,
-                mean_packet_loss=args.mean_packet_loss,
-                mean_burst_length=args.mean_burst_length,
-                max_packet_bytes=args.max_packet_bytes,
-                min_burst_success=args.min_burst_success,
-            )
+            has_capsule = args.uri is not None or args.file is not None
+            if args.frame_bytes is not None and has_capsule:
+                raise ValueError(
+                    "provide either --frame-bytes or --uri/--file, not both"
+                )
+            if args.frame_bytes is None and not has_capsule:
+                raise ValueError("provide --frame-bytes or --uri/--file")
+            if has_capsule:
+                cap, _ = _load_capsule_input(args.uri, args.file)
+                bits = (
+                    args.bits if args.bits in (None, "g4", "g3")
+                    else int(args.bits)
+                )
+                result = plan_capsule_fec_options(
+                    cap, args.data_shards, args.parity_shards,
+                    bits=bits, compress=args.compress,
+                    group_sizes=groups,
+                    mean_packet_loss=args.mean_packet_loss,
+                    mean_burst_length=args.mean_burst_length,
+                    max_packet_bytes=args.max_packet_bytes,
+                    min_burst_success=args.min_burst_success,
+                )
+            else:
+                result = fec_plan_command(
+                    args.frame_bytes, args.data_shards, args.parity_shards,
+                    group_sizes=groups,
+                    mean_packet_loss=args.mean_packet_loss,
+                    mean_burst_length=args.mean_burst_length,
+                    max_packet_bytes=args.max_packet_bytes,
+                    min_burst_success=args.min_burst_success,
+                )
             print(json.dumps(result, indent=2))
         elif args.cmd == "fec-join":
             result = fec_join_command(

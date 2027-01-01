@@ -32,6 +32,7 @@ from holoneuralese import (
     erasure_recovery_probability,
     inspect_fec_packets,
     normalize_ntp_bytes,
+    plan_capsule_fec_options,
     plan_fec_options,
     ntp_bytes_to_uri,
     sample_unitary_codebook,
@@ -864,6 +865,67 @@ class TestReedSolomonFec(unittest.TestCase):
             constrained_resp["result"]["content"][0]["text"]
         )
         self.assertEqual(constrained_payload["recommended_group_size"], 4)
+
+        # Capsule input: derive frame bytes from a capsule URI and expose the
+        # same planner in CLI and MCP.
+        d, seed = 128, 33
+        _, cb = sample_unitary_codebook(["a", "b"], d, seed)
+        cap = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        cap.write_branch("left", cb[0])
+        cap.write_branch("right", cb[1])
+        cap_uri = encode_ntp_uri(cap, bits="g3")
+        cap_obj, _ = decode_ntp_uri(cap_uri)
+        cap_plan = plan_capsule_fec_options(
+            cap_obj, 4, 3, bits="g3", compress=True,
+            group_sizes=(1, 2), mean_packet_loss=0.1,
+        )
+        self.assertEqual(cap_plan["dim"], d)
+        self.assertEqual(cap_plan["quantization"], "g3")
+        self.assertTrue(cap_plan["compress"])
+        self.assertEqual(cap_plan["frame_bytes"], len(encode_ntp_bytes(cap_obj, bits="g3", compress=True)))
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            cli_main([
+                "fec-plan", "--uri", cap_uri, "--bits", "g3",
+                "--k", "4", "--m", "3", "--group-sizes", "1,2",
+                "--mean-packet-loss", "0.1",
+            ])
+        cli_cap_plan = json.loads(buf.getvalue())
+        self.assertEqual(cli_cap_plan["dim"], d)
+        self.assertEqual(cli_cap_plan["quantization"], "g3")
+        self.assertEqual(
+            cli_cap_plan["frame_bytes"], cap_plan["frame_bytes"]
+        )
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            cli_main([
+                "fec-plan", "--frame-bytes", "637", "--uri", cap_uri,
+            ])
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            cli_main(["fec-plan"])
+        mcp_cap_resp = handle_jsonrpc_request({
+            "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+            "params": {"name": "holo_fec_plan", "arguments": {
+                "ntp_uri": cap_uri, "bits": "g3", "compress": True,
+                "data_shards": 4, "parity_shards": 3,
+                "group_sizes": [1, 2], "mean_packet_loss": 0.1,
+            }},
+        })
+        mcp_cap_payload = json.loads(
+            mcp_cap_resp["result"]["content"][0]["text"]
+        )
+        self.assertEqual(mcp_cap_payload["dim"], d)
+        self.assertEqual(
+            mcp_cap_payload["frame_bytes"], cap_plan["frame_bytes"]
+        )
+        for bad in (
+            {"frame_bytes": 637, "ntp_uri": cap_uri},
+            {"frame_bytes": 637, "ntp_uri": cap_uri, "bits": "g3"},
+        ):
+            bad_plan = handle_jsonrpc_request({
+                "jsonrpc": "2.0", "id": 6, "method": "tools/call",
+                "params": {"name": "holo_fec_plan", "arguments": bad},
+            })
+            self.assertIn("error", bad_plan)
         for bad in (
             {"frame_bytes": 0},
             {"frame_bytes": True},
