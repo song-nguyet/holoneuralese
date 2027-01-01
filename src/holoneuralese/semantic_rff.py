@@ -173,8 +173,10 @@ class BochnerUnitaryEncoder:
         raw_spec = np.zeros_like(d1_spec)
         raw_spec[1:-1, :] = (1j * exp_ip)[:, None] * self.omega
         raw_jacobian = np.fft.irfft(raw_spec, n=self.dim, axis=0)
-        q_basis, _ = np.linalg.qr(np.column_stack([v0, j1, raw_jacobian]))
-        return q_basis
+        blocks = np.column_stack([v0, j1, raw_jacobian])
+        u, singular_values, _ = np.linalg.svd(blocks, full_matrices=False)
+        tolerance = singular_values[0] * max(blocks.shape) * np.finfo(float).eps
+        return u[:, singular_values > tolerance]
 
     def theoretical_kernel_similarity(self, emb1: np.ndarray, emb2: np.ndarray) -> float:
         """Exact analytical Bochner expectation: ((2/d) + ((d-2)/d) * exp(-0.5 * gamma^2 * ||e1 - e2||^2))."""

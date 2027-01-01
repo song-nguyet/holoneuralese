@@ -144,6 +144,31 @@ class TestHoloNeuraleseSuite(unittest.TestCase):
         self.assertLess(abs(after_leak), 0.15 * abs(before_leak))
         self.assertGreater(cosine_similarity(cap.read_branch("intent"), v_unrel), 0.90)
 
+    def test_tangent_cone_basis_truncates_to_numerical_rank(self):
+        for dim, d_emb in ((1024, 64), (8, 4)):
+            enc = BochnerUnitaryEncoder(dim=dim, d_emb=d_emb)
+            raw = np.random.default_rng(123).normal(size=d_emb)
+            norm = np.linalg.norm(raw)
+            e = raw / norm
+            v0 = enc.encode_embedding(raw)
+            phases = enc.omega @ e
+            exp_ip = np.exp(1j * phases)
+            spectra = np.zeros((dim // 2 + 1, d_emb), dtype=np.complex128)
+            spectra[1:-1] = (1j * exp_ip)[:, None] * enc.omega
+            raw_jacobian = np.fft.irfft(spectra, n=dim, axis=0)
+            phase_jacobian = enc.omega @ ((np.eye(d_emb) - np.outer(e, e)) / norm)
+            spectra[1:-1] = (1j * exp_ip)[:, None] * phase_jacobian
+            normalized_jacobian = np.fft.irfft(spectra, n=dim, axis=0)
+            blocks = np.column_stack((v0, normalized_jacobian, raw_jacobian))
+            expected_rank = np.linalg.matrix_rank(blocks)
+
+            q = enc.tangent_cone_basis("", custom_embedding=raw)
+
+            self.assertEqual(q.shape, (dim, expected_rank))
+            np.testing.assert_allclose(q.T @ q, np.eye(expected_rank), atol=1e-10)
+            residual = blocks - q @ (q.T @ blocks)
+            self.assertLess(float(np.max(np.abs(residual))), 1e-8)
+
     def test_v02_sqlite_episodic_memory_and_mcp_tools(self):
         tmp_dir = os.environ.get("TMPDIR", tempfile.gettempdir())
         db_file = os.path.join(tmp_dir, f"test_holo_mem_{os.getpid()}.sqlite")
