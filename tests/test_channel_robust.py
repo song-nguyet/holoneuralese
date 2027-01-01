@@ -26,11 +26,24 @@ class TestChannelRobust(unittest.TestCase):
         self.assertLessEqual(np.max(np.abs(fixed - np.median(fixed))), 5.0)
 
     def test_rejects_invalid_vectors_and_thresholds(self):
+        from holoneuralese.channel_robust import validate_energy_fallback_margin
+
         for vector in (np.zeros((2, 2)), np.array([0.0, np.nan, 0.0, 1.0])):
             with self.assertRaises(ValueError):
                 winsorize_channel_impulses(vector)
-        with self.assertRaises(ValueError):
-            winsorize_channel_impulses(np.ones(8), 0)
+        for bad in (0, -1, True, "4", float("nan"), float("inf"), 10**400):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                winsorize_channel_impulses(np.ones(8), bad)
+        for bad in (-0.1, 1.1, True, "0.1", float("nan"), float("inf"), 10**400):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                validate_energy_fallback_margin(bad)
+        cap = HolographicThoughtCapsule(dim=8)
+        cap.psi = np.ones(8)
+        for bad in (0, -1, True, "8", float("nan"), float("inf"), 10**400):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                combine_diverse_capsules(
+                    [cap], method="auto", auto_gap_factor=bad
+                )
 
     def test_robust_joint_receiver_recovers_from_burst(self):
         d, n, k, seed = 1024, 128, 48, 20300102
