@@ -21,6 +21,13 @@ URI_SCHEME = "ntp1-aead://"
 _URI_VERSION = "v1"
 _SEQUENCED_VERSION = "v1s"
 _AAD_PREFIX = b"holoneuralese:ntp1-aead:v1\x00"
+_BINARY_MAGIC = b"NTAB"
+_BINARY_SEQ_MAGIC = b"NTAS"
+_BINARY_VERSION = 1
+_BINARY_HEADER_BYTES = 4 + 1 + 12  # magic + version + nonce
+_BINARY_SEQ_HEADER_BYTES = 4 + 1 + 8 + 12  # magic + version + sequence + nonce
+_BINARY_AAD_PREFIX = b"holoneuralese:ntp1-aead-binary:v1\x00"
+_BINARY_SEQ_AAD_PREFIX = b"holoneuralese:ntp1-aead-binary-seq:v1\x00"
 _NONCE_BYTES = 12
 _TAG_BYTES = 16
 _MAX_PAYLOAD_BYTES = 4 * 1024 * 1024
@@ -50,6 +57,27 @@ def _sequence_context(sequence: int, context: bytes) -> bytes:
     if not isinstance(context, bytes) or len(context) > 65518:
         raise ValueError("sequenced associated_data must be bytes of at most 65518 bytes")
     return b"sequence\x00" + sequence.to_bytes(8, "little") + context
+
+
+def _binary_aad(context: bytes) -> bytes:
+    if not isinstance(context, bytes):
+        raise ValueError("associated_data must be bytes")
+    if len(context) > 65535:
+        raise ValueError("associated_data exceeds 65535 bytes")
+    return _BINARY_AAD_PREFIX + len(context).to_bytes(2, "little") + context
+
+
+def _binary_sequence_aad(sequence: int, context: bytes) -> bytes:
+    if type(sequence) is not int or not 0 <= sequence < 2**64:
+        raise ValueError("sequence must be an integer in [0, 2**64)")
+    if not isinstance(context, bytes) or len(context) > 65535:
+        raise ValueError("associated_data must be bytes of at most 65535 bytes")
+    return (
+        _BINARY_SEQ_AAD_PREFIX
+        + sequence.to_bytes(8, "little")
+        + len(context).to_bytes(2, "little")
+        + context
+    )
 
 
 def _advance_replay_state(
@@ -399,6 +427,129 @@ class AEADTransport:
             )
         except self._invalid_tag:
             raise ValueError("AEAD authentication failed") from None
+        return payload, sequence
+
+    def seal_bytes_binary(
+        self,
+        payload: bytes,
+        *,
+        associated_data: bytes = b"",
+        nonce: Optional[bytes] = None,
+    ) -> bytes:
+        """Encrypt and authenticate bytes, returning a binary AEAD envelope.
+
+        Format: magic ``NTAB`` (4 B), version (1 B), 12 B nonce, ciphertext+tag.
+        Uses a domain-separated associated-data prefix from the URI envelope.
+        """
+        if not isinstance(payload, bytes):
+            raise ValueError("payload must be bytes")
+        if len(payload) > _MAX_PAYLOAD_BYTES:
+            raise ValueError("payload exceeds 4 MiB limit")
+        nonce_bytes = os.urandom(_NONCE_BYTES) if nonce is None else nonce
+        if not isinstance(nonce_bytes, bytes) or len(nonce_bytes) != _NONCE_BYTES:
+            raise ValueError("AES-GCM nonce must be exactly 12 bytes")
+        ciphertext = self._aead.encrypt(
+            nonce_bytes, payload, _binary_aad(associated_data)
+        )
+        return (
+            _BINARY_MAGIC
+            + bytes([_BINARY_VERSION])
+            + nonce_bytes
+            + ciphertext
+        )
+
+    def open_bytes_binary(
+        self, envelope, *, associated_data: bytes = b""
+    ) -> bytes:
+        """Authenticate and decrypt one binary AEAD envelope."""
+        if not isinstance(envelope, (bytes, bytearray, memoryview)):
+            raise ValueError("binary AEAD envelope must be bytes-like")
+        blob = bytes(envelope)
+        if len(blob) > _BINARY_HEADER_BYTES + _MAX_CIPHERTEXT_BYTES:
+            raise ValueError("binary AEAD payload exceeds size limit")
+        if len(blob) < _BINARY_HEADER_BYTES + _TAG_BYTES:
+            raise ValueError("truncated binary AEAD envelope")
+        if blob[:4] != _BINARY_MAGIC:
+            raise ValueError("invalid binary AEAD magic")
+        if blob[4] != _BINARY_VERSION:
+            raise ValueError("malformed binary AEAD envelope version")
+        nonce_bytes = blob[5:17]
+        ciphertext = blob[17:]
+        try:
+            return self._aead.decrypt(
+                nonce_bytes, ciphertext, _binary_aad(associated_data)
+            )
+        except self._invalid_tag:
+            raise ValueError("AEAD authentication failed") from None
+
+    def _open_sequenced_binary_authenticated(
+        self, envelope, *, associated_data: bytes = b""
+    ) -> tuple[bytes, int]:
+        if not isinstance(envelope, (bytes, bytearray, memoryview)):
+            raise ValueError("binary AEAD envelope must be bytes-like")
+        blob = bytes(envelope)
+        if len(blob) > _BINARY_SEQ_HEADER_BYTES + _MAX_CIPHERTEXT_BYTES:
+            raise ValueError("binary AEAD payload exceeds size limit")
+        if len(blob) < _BINARY_SEQ_HEADER_BYTES + _TAG_BYTES:
+            raise ValueError("truncated binary AEAD envelope")
+        if blob[:4] != _BINARY_SEQ_MAGIC:
+            raise ValueError("invalid sequenced binary AEAD magic")
+        if blob[4] != _BINARY_VERSION:
+            raise ValueError("malformed binary AEAD envelope version")
+        sequence = int.from_bytes(blob[5:13], "little")
+        nonce_bytes = blob[13:25]
+        ciphertext = blob[25:]
+        try:
+            payload = self._aead.decrypt(
+                nonce_bytes,
+                ciphertext,
+                _binary_sequence_aad(sequence, associated_data),
+            )
+        except self._invalid_tag:
+            raise ValueError("AEAD authentication failed") from None
+        return payload, sequence
+
+    def seal_sequenced_binary(
+        self,
+        payload: bytes,
+        sequence: int,
+        *,
+        associated_data: bytes = b"",
+        nonce: Optional[bytes] = None,
+    ) -> bytes:
+        """Seal a payload with sequence authentication, returning binary bytes."""
+        if not isinstance(payload, bytes):
+            raise ValueError("payload must be bytes")
+        if len(payload) > _MAX_PAYLOAD_BYTES:
+            raise ValueError("payload exceeds 4 MiB limit")
+        aad = _binary_sequence_aad(sequence, associated_data)
+        nonce_bytes = os.urandom(_NONCE_BYTES) if nonce is None else nonce
+        if not isinstance(nonce_bytes, bytes) or len(nonce_bytes) != _NONCE_BYTES:
+            raise ValueError("AES-GCM nonce must be exactly 12 bytes")
+        ciphertext = self._aead.encrypt(nonce_bytes, payload, aad)
+        return (
+            _BINARY_SEQ_MAGIC
+            + bytes([_BINARY_VERSION])
+            + sequence.to_bytes(8, "little")
+            + nonce_bytes
+            + ciphertext
+        )
+
+    def open_sequenced_binary(
+        self,
+        envelope,
+        replay_window,
+        *,
+        associated_data: bytes = b"",
+    ) -> tuple[bytes, int]:
+        """Authenticate binary sequenced envelope then enforce replay window."""
+        if not isinstance(replay_window, (ReplayWindow, SqliteReplayWindow)):
+            raise ValueError("replay_window must be a ReplayWindow or SqliteReplayWindow")
+        payload, sequence = self._open_sequenced_binary_authenticated(
+            envelope, associated_data=associated_data
+        )
+        if not replay_window.accept(sequence):
+            raise ValueError("replayed or out-of-window AEAD sequence")
         return payload, sequence
 
     def open_sequenced(

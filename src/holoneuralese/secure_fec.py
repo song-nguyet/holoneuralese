@@ -9,7 +9,13 @@ here: use caller-managed sequence numbers/associated data and a replay window
 when needed, and never reuse a nonce with the same key.
 """
 
-from .aead_transport import AEADTransport, ReplayWindow, SqliteReplayWindow
+from .aead_transport import (
+    AEADTransport,
+    ReplayWindow,
+    SqliteReplayWindow,
+    _BINARY_MAGIC,
+    _BINARY_SEQ_MAGIC,
+)
 from .capsule import decode_ntp_bytes, encode_ntp_bytes
 from .fec import (
     FecShardSet,
@@ -25,6 +31,12 @@ def _validate_transport(transport):
 
 
 def _open_envelope_bytes(raw: bytes, transport, associated_data: bytes) -> bytes:
+    if raw[:4] == _BINARY_MAGIC:
+        return transport.open_bytes_binary(
+            raw, associated_data=associated_data
+        )
+    if raw[:4] == _BINARY_SEQ_MAGIC:
+        raise ValueError("unexpected sequenced AEAD envelope")
     try:
         envelope = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
@@ -43,15 +55,23 @@ def encode_secure_fec_shards(
     shard_size=None,
     associated_data: bytes = b"",
     nonce=None,
+    binary_envelope: bool = False,
 ) -> FecShardSet:
     """AEAD-seal an NTP1 frame, then encode it as systematic RS FEC shards."""
     transport = _validate_transport(transport)
+    if type(binary_envelope) is not bool:
+        raise ValueError("binary_envelope must be a bool")
     frame = encode_ntp_bytes(capsule, bits=bits, compress=compress)
-    envelope = transport.seal_bytes(
-        frame, associated_data=associated_data, nonce=nonce
-    )
+    if binary_envelope:
+        blob = transport.seal_bytes_binary(
+            frame, associated_data=associated_data, nonce=nonce
+        )
+    else:
+        blob = transport.seal_bytes(
+            frame, associated_data=associated_data, nonce=nonce
+        ).encode("utf-8")
     return encode_fec_shards(
-        envelope.encode("utf-8"),
+        blob,
         data_shards,
         parity_shards,
         shard_size=shard_size,
@@ -77,6 +97,12 @@ def decode_secure_fec_shards(
 def _open_sequenced_envelope_bytes(
     raw: bytes, transport, associated_data: bytes
 ):
+    if raw[:4] == _BINARY_SEQ_MAGIC:
+        return transport._open_sequenced_binary_authenticated(
+            raw, associated_data=associated_data
+        )
+    if raw[:4] == _BINARY_MAGIC:
+        raise ValueError("expected sequenced AEAD envelope")
     try:
         envelope = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
@@ -98,15 +124,23 @@ def encode_secure_fec_shards_sequenced(
     shard_size=None,
     associated_data: bytes = b"",
     nonce=None,
+    binary_envelope: bool = False,
 ) -> FecShardSet:
     """Seal frame with an authenticated sequence number, then RS-shard it."""
     transport = _validate_transport(transport)
+    if type(binary_envelope) is not bool:
+        raise ValueError("binary_envelope must be a bool")
     frame = encode_ntp_bytes(capsule, bits=bits, compress=compress)
-    envelope = transport.seal_sequenced(
-        frame, sequence, associated_data=associated_data, nonce=nonce
-    )
+    if binary_envelope:
+        blob = transport.seal_sequenced_binary(
+            frame, sequence, associated_data=associated_data, nonce=nonce
+        )
+    else:
+        blob = transport.seal_sequenced(
+            frame, sequence, associated_data=associated_data, nonce=nonce
+        ).encode("utf-8")
     return encode_fec_shards(
-        envelope.encode("utf-8"),
+        blob,
         data_shards,
         parity_shards,
         shard_size=shard_size,
@@ -149,12 +183,14 @@ def encode_secure_ntp_fec_packets_sequenced(
     shard_size=None,
     associated_data: bytes = b"",
     nonce=None,
+    binary_envelope: bool = False,
 ):
     """Return NTF1 packets wrapping a sequence-authenticated AEAD frame."""
     return encode_secure_fec_shards_sequenced(
         capsule, transport, sequence, data_shards, parity_shards,
         bits=bits, compress=compress, shard_size=shard_size,
         associated_data=associated_data, nonce=nonce,
+        binary_envelope=binary_envelope,
     ).packetize()
 
 
@@ -191,12 +227,14 @@ def encode_secure_ntp_fec_packets(
     shard_size=None,
     associated_data: bytes = b"",
     nonce=None,
+    binary_envelope: bool = False,
 ):
     """Return self-describing ``NTF1`` packets wrapping an AEAD-sealed frame."""
     return encode_secure_fec_shards(
         capsule, transport, data_shards, parity_shards,
         bits=bits, compress=compress, shard_size=shard_size,
         associated_data=associated_data, nonce=nonce,
+        binary_envelope=binary_envelope,
     ).packetize()
 
 

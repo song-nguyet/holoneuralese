@@ -440,6 +440,21 @@ overlap remains 0.8542 for all combiners. Owner-run synthetic, emitted bytes
 unchanged; heuristic gap factor not tuned per cell. Details:
 `docs/auto_diversity_combiner.md`.
 
+### 2.25 Binary AEAD envelopes for secure FEC transport
+
+`AEADTransport.seal_bytes_binary` / `open_bytes_binary` (`NTAB`, 17 B header +
+16 B GCM tag) and `seal_sequenced_binary` / `open_sequenced_binary` (`NTAS`,
+25 B header) use domain-separated AAD and fail closed on magic/version/tag/
+key/AAD errors; secure_fec accepts `binary_envelope=True` and auto-detects
+binary/URI and base/sequenced envelopes, with CLI `--binary-envelope`.
+`benchmarks/secure_fec_binary_envelope.py` ->
+`secure_fec_binary_envelope_results.jsonl` (d=1024/M=128, K=16/48,
+rs_8_4/rs_8_8/rs_16_8, G=4): binary envelopes are 73.3–73.6% of URI envelopes
+(K=48 911→670 B), secure NTF1 bytes are 19–23% smaller, grouped binary bytes
+0.56–0.76× rep3; 20/20 erasure/tamper patterns passed per cell. Owner-run
+synthetic; key/nonce/replay policy unchanged and required. Details:
+`docs/binary_aead_envelope.md`.
+
 ## 3. What is still not established
 
 1. **No real learned-embedding decoder study.** The text codebook uses hashed

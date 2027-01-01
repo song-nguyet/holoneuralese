@@ -134,7 +134,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 190 mathematical & MCP JSON-RPC unit tests
+# Run all 192 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -1382,7 +1382,11 @@ CLI `secure-fec-split` / `secure-fec-join` expose key-file (32 B) splitting,
 grouped packets, associated data, and sequenced replay-protected joining with
 `--replay-db` (SQLite `SqliteReplayWindow`); unlike MCP, no key material is
 passed as JSON arguments. Undecodable NTP payloads do not consume sequenced
-replay state.
+replay state. Optional binary AEAD envelopes (`seal_bytes_binary`,
+`seal_sequenced_binary`, `--binary-envelope`) cut envelope bytes to 73.3–73.6%
+of URI envelopes (K=48 911→670 B) and secure packets 19–23% smaller with
+domain-separated AAD and auto-detected decode; 20/20 erasure/tamper tests pass
+([`binary AEAD envelope`](docs/binary_aead_envelope.md)).
 
 ## Binary NTP1 wire API (2026-12-30)
 

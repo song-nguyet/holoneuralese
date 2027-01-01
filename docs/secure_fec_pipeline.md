@@ -84,6 +84,19 @@ holoneuralese secure-fec-join --key-file key.bin \
   closed; an undecodable authenticated payload does not consume its sequence.
   `--ignore-corrupt` skips CRC-failed packets/groups before AEAD verification.
 
+## Binary envelope option and wire-size results
+
+`binary_envelope=True` (CLI `--binary-envelope`) seals with the compact binary
+AEAD envelope (`NTAB`/`NTAS`, 17/25 B header) instead of the Base64URL URI
+envelope; decoders auto-detect. In
+`benchmarks/secure_fec_binary_envelope.py` ->
+`secure_fec_binary_envelope_results.jsonl` (d=1024/M=128, K=16/48,
+rs_8_4/rs_8_8/rs_16_8, G=4), binary envelopes are **73.3–73.6%** of URI
+envelopes (K=48 911→670 B; K=16 787→577 B), secure NTF1 packets are 19–23%
+smaller, and grouped binary secure bytes are **0.56–0.76×** rep3. All 20/20
+individual/grouped erasure patterns and valid-FEC forged-ciphertext
+rejections passed. Full table/API: [`binary AEAD envelope`](binary_aead_envelope.md).
+
 ## Protocol
 
 `d=1024`, `M=128`, compressed g3 frames (`552/637 B` at K=16/48), roles

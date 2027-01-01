@@ -535,7 +535,8 @@ def _read_aead_key(key_file):
 def secure_fec_split_command(capsule, key_file, data_shards=8, parity_shards=4,
                              *, bits=None, compress=True, shard_size=None,
                              shards_per_packet=1, sequence=None,
-                             associated_data=b"", out_dir=None):
+                             associated_data=b"", binary_envelope=False,
+                             out_dir=None):
     """AEAD-seal a capsule frame and write RS FEC packet files."""
     if not isinstance(out_dir, str) or not out_dir:
         raise ValueError("--out-dir path is required")
@@ -543,18 +544,22 @@ def secure_fec_split_command(capsule, key_file, data_shards=8, parity_shards=4,
         raise ValueError("shards_per_packet must be an integer in [1, 255]")
     if not isinstance(associated_data, bytes):
         raise ValueError("associated_data must be bytes")
+    if type(binary_envelope) is not bool:
+        raise ValueError("binary_envelope must be a bool")
     transport = AEADTransport(_read_aead_key(key_file))
     if sequence is None:
         shards = encode_secure_fec_shards(
             capsule, transport, data_shards, parity_shards,
             bits=bits, compress=compress, shard_size=shard_size,
             associated_data=associated_data,
+            binary_envelope=binary_envelope,
         )
     else:
         shards = encode_secure_fec_shards_sequenced(
             capsule, transport, sequence, data_shards, parity_shards,
             bits=bits, compress=compress, shard_size=shard_size,
             associated_data=associated_data,
+            binary_envelope=binary_envelope,
         )
     if shards_per_packet == 1:
         packets = shards.packetize()
@@ -586,6 +591,7 @@ def secure_fec_split_command(capsule, key_file, data_shards=8, parity_shards=4,
         "shards_per_packet": shards_per_packet,
         "sequence": sequence,
         "sequenced": sequence is not None,
+        "envelope_format": "binary" if binary_envelope else "uri",
         "associated_data_bytes": len(associated_data),
         "packet_count": len(packets),
         "packet_bytes": sum(len(p) for p in packets),
@@ -609,24 +615,40 @@ def secure_fec_join_command(packet_paths, key_file, *, associated_data=b"",
         with open(path, "rb") as fh:
             packets.append(fh.read())
     raw = decode_fec_packets(packets, ignore_corrupt=ignore_corrupt)
-    try:
-        envelope = raw.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise ValueError("AEAD envelope is not UTF-8") from exc
-    if envelope.startswith("ntp1-aead://v1s."):
+    is_binary = raw[:4] in (b"NTAB", b"NTAS")
+    envelope_format = "binary" if is_binary else "uri"
+    envelope = None
+    if not is_binary:
+        try:
+            envelope = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError("AEAD envelope is not UTF-8") from exc
+    if raw[:4] == b"NTAS" or (
+        envelope is not None and envelope.startswith("ntp1-aead://v1s.")
+    ):
         if not isinstance(replay_db, str) or not replay_db:
             raise ValueError("--replay-db is required for sequenced packets")
         window = SqliteReplayWindow(replay_db)
-        frame, sequence = transport.open_sequenced(
-            envelope, window, associated_data=associated_data
-        )
+        if raw[:4] == b"NTAS":
+            frame, sequence = transport.open_sequenced_binary(
+                raw, window, associated_data=associated_data
+            )
+        else:
+            frame, sequence = transport.open_sequenced(
+                envelope, window, associated_data=associated_data
+            )
         sequenced = True
     else:
         if replay_db is not None:
             raise ValueError("--replay-db only applies to sequenced packets")
-        frame = transport.open_bytes(
-            envelope, associated_data=associated_data
-        )
+        if raw[:4] == b"NTAB":
+            frame = transport.open_bytes_binary(
+                raw, associated_data=associated_data
+            )
+        else:
+            frame = transport.open_bytes(
+                envelope, associated_data=associated_data
+            )
         sequence = None
         sequenced = False
     cap, meta = decode_ntp_bytes(frame)
@@ -641,6 +663,7 @@ def secure_fec_join_command(packet_paths, key_file, *, associated_data=b"",
         "ignore_corrupt": bool(ignore_corrupt),
         "sequenced": sequenced,
         "sequence": sequence,
+        "envelope_format": envelope_format,
         "associated_data_bytes": len(associated_data),
         "recovered_frame_bytes": len(frame),
     }
@@ -829,6 +852,10 @@ def main(argv=None):
     p_sfs.add_argument("--sequence", type=int, default=None,
                        help="Optional authenticated sequence number (replay-protected join)")
     p_sfs.add_argument("--associated-data", type=str, default=None)
+    p_sfs.add_argument(
+        "--binary-envelope", action="store_true",
+        help="Use compact binary AEAD envelope instead of ntp1-aead:// text URI",
+    )
     p_sfs.add_argument("--out-dir", type=str, required=True)
 
     p_sfj = sub.add_parser(
@@ -983,6 +1010,7 @@ def main(argv=None):
                 shard_size=args.shard_size,
                 shards_per_packet=args.shards_per_packet,
                 sequence=args.sequence, associated_data=ad,
+                binary_envelope=args.binary_envelope,
                 out_dir=args.out_dir,
             )
             print(json.dumps(result, indent=2))
