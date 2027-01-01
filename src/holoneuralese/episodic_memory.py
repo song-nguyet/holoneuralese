@@ -615,6 +615,8 @@ class EpisodicMemoryStore:
     def _prepare_import_record(self, rec: Any):
         if not isinstance(rec, dict):
             raise ValueError
+        if set(rec) - {"session_id", "topic", "ntp_uri", "roles", "created_at"}:
+            raise ValueError
         session_id = _text(rec.get("session_id"), "session_id")
         topic = _text(rec.get("topic"), "topic")
         uri = rec.get("ntp_uri")
