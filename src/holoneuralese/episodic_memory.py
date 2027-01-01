@@ -475,14 +475,14 @@ class EpisodicMemoryStore:
                 target = ranked_map.get(role)
                 if target is not None:
                     filtered = [(name, round(cos, 4)) for name, cos in target if name in pool_set]
-                    filtered.sort(key=lambda z: z[1], reverse=True)
+                    filtered.sort(key=lambda z: abs(z[1]), reverse=True)
                     if filtered:
                         return filtered
             except (ValueError, TypeError, np.linalg.LinAlgError):
                 pass
         unbound = cap.read_branch(role)
         ranked = [(c, round(cosine_similarity(unbound, encode_cached(c)), 4)) for c in pool]
-        ranked.sort(key=lambda z: z[1], reverse=True)
+        ranked.sort(key=lambda z: abs(z[1]), reverse=True)
         return ranked
 
     def merge_episodes(self, episode_ids: List[int]) -> Dict[str, Any]:

@@ -77,6 +77,23 @@ class TestMemoryJointRoleDecode(unittest.TestCase):
         finally:
             store.close()
 
+    def test_negative_weight_role_ranks_by_absolute_cosine(self):
+        store = EpisodicMemoryStore(db_path=self.db)
+        try:
+            branches = [
+                {"role": "cause", "concept": "expired clock skew", "weight": -1.0},
+                {"role": "fix", "concept": "refresh token rotation"},
+            ]
+            store.commit_episode("s", "jwt timeout root cause", branches)
+            hits = store.recall_semantic(
+                "jwt timeout", role_to_unbind="cause",
+                candidate_concepts=["expired clock skew", "database lock"],
+                top_k=1,
+            )
+            self.assertEqual(hits[0]["top_decoded_concept"], "expired clock skew")
+        finally:
+            store.close()
+
     def test_single_branch_episode_still_works(self):
         store = EpisodicMemoryStore(db_path=self.db)
         try:
