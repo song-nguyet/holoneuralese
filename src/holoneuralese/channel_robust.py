@@ -9,6 +9,18 @@ import math
 import numpy as np
 
 
+def _positive_finite(value, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be finite and positive")
+    try:
+        numeric = float(value)
+    except (OverflowError, TypeError, ValueError):
+        raise ValueError(f"{name} must be finite and positive") from None
+    if not math.isfinite(numeric) or numeric <= 0:
+        raise ValueError(f"{name} must be finite and positive")
+    return numeric
+
+
 def winsorize_channel_impulses(vector: np.ndarray, sigma_limit: float = 4.0) -> np.ndarray:
     """Clip extreme coordinates using median/MAD scale; return a new float64 vector.
 
@@ -21,8 +33,7 @@ def winsorize_channel_impulses(vector: np.ndarray, sigma_limit: float = 4.0) -> 
         raise ValueError("vector must be a real one-dimensional array")
     if not np.all(np.isfinite(x)):
         raise ValueError("vector must contain only finite values")
-    if not math.isfinite(sigma_limit) or sigma_limit <= 0:
-        raise ValueError("sigma_limit must be finite and positive")
+    sigma_limit = _positive_finite(sigma_limit, "sigma_limit")
     x = x.astype(np.float64, copy=False)
     center = float(np.median(x))
     robust_sigma = 1.4826 * float(np.median(np.abs(x - center)))
@@ -35,10 +46,15 @@ def winsorize_channel_impulses(vector: np.ndarray, sigma_limit: float = 4.0) -> 
 def validate_energy_fallback_margin(margin) -> None:
     """Validate an optional energy-fallback margin (None or finite in [0, 1])."""
     if margin is not None:
-        if (isinstance(margin, bool)
-                or not isinstance(margin, (int, float))
-                or not math.isfinite(float(margin))
-                or not 0.0 <= float(margin) <= 1.0):
+        if isinstance(margin, bool) or not isinstance(margin, (int, float)):
+            raise ValueError("energy_fallback_margin must be finite and in [0, 1]")
+        try:
+            numeric = float(margin)
+        except (OverflowError, TypeError, ValueError):
+            raise ValueError(
+                "energy_fallback_margin must be finite and in [0, 1]"
+            ) from None
+        if not math.isfinite(numeric) or not 0.0 <= numeric <= 1.0:
             raise ValueError("energy_fallback_margin must be finite and in [0, 1]")
 
 
@@ -110,14 +126,7 @@ def decode_roles_with_energy_fallback(
 
 
 def _validate_auto_gap_factor(value) -> float:
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, (int, float))
-        or not math.isfinite(float(value))
-        or float(value) <= 0
-    ):
-        raise ValueError("auto_gap_factor must be finite and positive")
-    return float(value)
+    return _positive_finite(value, "auto_gap_factor")
 
 
 def combine_diverse_capsules(
