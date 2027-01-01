@@ -134,7 +134,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 189 mathematical & MCP JSON-RPC unit tests
+# Run all 190 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -1305,7 +1305,15 @@ Details/limits: [`polarity diversity`](docs/polarity_diversity.md); raw rows:
 `benchmarks/polarity_diversity_results.jsonl`. CLI `diversity-frames`
 (+ repeated `--uri` in `decode-all`) and MCP `holo_diversity_frames` expose
 the alternating-polarity URI path (frames carry `pol` metadata and decode
-aligned; pass returned `ntp_uris` to `holo_decode_all`).
+aligned; pass returned `ntp_uris` to `holo_decode_all`). A hybrid
+`diversity_method="auto"` combiner (`auto_gap_factor=8`) selects median only
+at coordinates with an outlier inter-copy gap else mean: across 8 synthetic
+cells (15 trials/cell) it matched the better fixed mean/median on 7 cells
+(one -0.28 pp L=64 burst difference), preserving mean's +9.0/+14.9 pp at
+AWGN -10/-6 dB and median's +20.4/+25.6 pp at L=256/128 bursts; coherent
+overlap remains unrecoverable (0.8542). Details:
+[`auto diversity combiner`](docs/auto_diversity_combiner.md); raw rows:
+`benchmarks/auto_diversity_combiner_results.jsonl`.
 
 **Reed-Solomon packet-erasure FEC (2027-01-01).** `encode_fec_shards`,
 `FecShardSet.decode`, `encode_ntp_fec_shards`, and `decode_ntp_fec_shards`

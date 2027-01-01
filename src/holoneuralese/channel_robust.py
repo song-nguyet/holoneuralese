@@ -109,11 +109,23 @@ def decode_roles_with_energy_fallback(
     return single, float(energy), True
 
 
+def _validate_auto_gap_factor(value) -> float:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(float(value))
+        or float(value) <= 0
+    ):
+        raise ValueError("auto_gap_factor must be finite and positive")
+    return float(value)
+
+
 def combine_diverse_capsules(
     capsules,
     method: str = "mean",
     *,
     winsorize_each_sigma=None,
+    auto_gap_factor: float = 8.0,
 ):
     """Combine independently received capsule copies coordinate-wise.
 
@@ -126,10 +138,18 @@ def combine_diverse_capsules(
     method:
         ``"mean"`` averages coordinates; ``"median"`` takes the coordinate-wise
         median, which rejects sparse outliers/bursts when fewer than half the
-        copies are corrupted at that coordinate.
+        copies are corrupted at that coordinate; ``"auto"`` (for >= 3 copies)
+        chooses per coordinate between median and mean. It computes sorted
+        coordinate gaps across copies and uses median where the largest gap
+        exceeds ``auto_gap_factor * median(all gaps)``, otherwise mean. This
+        keeps mean's lower variance on Gaussian noise while using median at
+        detected outlier coordinates.
     winsorize_each_sigma:
         Optional MAD winsorization threshold applied to each copy before
         combining (e.g. 4.0). ``None`` combines raw received vectors.
+    auto_gap_factor:
+        Gap-ratio threshold for ``method="auto"`` (default 8.0). Must be finite
+        and positive; tuning it changes the false-median rate on Gaussian noise.
 
     Returns a new capsule whose ``psi`` is the combined vector and whose
     metadata comes from the first copy. Does not mutate inputs.
@@ -139,8 +159,9 @@ def combine_diverse_capsules(
     caps = list(capsules)
     if not caps:
         raise ValueError("capsules must be nonempty")
-    if method not in ("mean", "median"):
-        raise ValueError("method must be 'mean' or 'median'")
+    if method not in ("mean", "median", "auto"):
+        raise ValueError("method must be 'mean', 'median', or 'auto'")
+    auto_gap_factor = _validate_auto_gap_factor(auto_gap_factor)
     first = caps[0]
     if not isinstance(first, HolographicThoughtCapsule):
         raise ValueError("capsules must contain HolographicThoughtCapsule objects")
@@ -159,8 +180,25 @@ def combine_diverse_capsules(
             psi = winsorize_channel_impulses(psi, winsorize_each_sigma)
         rows.append(psi)
     stacked = np.vstack(rows)
-    combined = (np.mean(stacked, axis=0) if method == "mean"
-                else np.median(stacked, axis=0))
+    if method == "mean":
+        combined = np.mean(stacked, axis=0)
+    elif method == "median":
+        combined = np.median(stacked, axis=0)
+    else:
+        mean = np.mean(stacked, axis=0)
+        if stacked.shape[0] < 3:
+            combined = mean
+        else:
+            median = np.median(stacked, axis=0)
+            sorted_vals = np.sort(stacked, axis=0)
+            gaps = np.diff(sorted_vals, axis=0)
+            typical_gap = float(np.median(gaps))
+            max_gap = np.max(gaps, axis=0)
+            if not np.isfinite(typical_gap) or typical_gap <= 0.0:
+                outlier_coords = max_gap > 0.0
+            else:
+                outlier_coords = max_gap > auto_gap_factor * typical_gap
+            combined = np.where(outlier_coords, median, mean)
     out = HolographicThoughtCapsule(dim=dim, namespace_seed=seed)
     out.psi = combined
     out.manifest_roles = roles
@@ -179,19 +217,22 @@ def decode_capsule_diverse(
     restarts: int = 0,
     min_cosine=None,
     energy_fallback_margin=None,
+    auto_gap_factor: float = 8.0,
 ):
     """Combine diverse capsule copies then jointly decode all roles.
 
     A repetition-diversity receiver for low-bit quantized capsules: each copy
     is independently received, optionally winsorized, combined coordinate-wise
-    (``mean`` or ``median``), and passed to the joint residual decoder (with
-    the optional energy fallback). Defaults to per-copy 4-sigma winsorization;
-    pass ``winsorize_each_sigma=None`` to disable. Returns the same mapping as
-    ``decode_all_residual`` when ``min_cosine`` is None (or checked mapping
-    when given), following ``decode_capsule_robust``'s conventions.
+    (``mean``, ``median``, or hybrid ``auto``), and passed to the joint
+    residual decoder (with the optional energy fallback). Defaults to per-copy
+    4-sigma winsorization; pass ``winsorize_each_sigma=None`` to disable.
+    Returns the same mapping as ``decode_all_residual`` when ``min_cosine`` is
+    None (or checked mapping when given), following
+    ``decode_capsule_robust``'s conventions.
     """
     combined = combine_diverse_capsules(
-        capsules, method=method, winsorize_each_sigma=winsorize_each_sigma
+        capsules, method=method, winsorize_each_sigma=winsorize_each_sigma,
+        auto_gap_factor=auto_gap_factor,
     )
     role_list = list(roles) if roles is not None else list(combined.manifest_roles)
     if min_cosine is None and energy_fallback_margin is None:

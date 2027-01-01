@@ -425,6 +425,21 @@ and stray float scale fields; all normal f16/i4/i8/g4/g3/polarity frames still
 round-trip. This is structural validation, not sender authentication; role
 names and vector bytes remain unauthenticated on bare capsules.
 
+### 2.24 Hybrid auto diversity combiner
+
+`combine_diverse_capsules(..., method="auto", auto_gap_factor=8.0)` and
+`decode_capsule_diverse` select mean except at coordinates whose largest
+inter-copy gap exceeds 8× the global median gap, where they use median; CLI
+`decode-all` and MCP `holo_decode_all` expose the same option.
+`benchmarks/auto_diversity_combiner.py` ->
+`auto_diversity_combiner_results.jsonl` (d=1024/M=128/K=48, 3 g3 copies, 15
+trials/cell, 8 cells): auto matches the better fixed mean/median on 7/8 cells
+(one -0.28 pp L=64 burst difference), preserving mean's +9.03/+14.86 pp at
+AWGN -10/-6 dB and median's +20.42/+25.56 pp at L=256/128 bursts; coherent
+overlap remains 0.8542 for all combiners. Owner-run synthetic, emitted bytes
+unchanged; heuristic gap factor not tuned per cell. Details:
+`docs/auto_diversity_combiner.md`.
+
 ## 3. What is still not established
 
 1. **No real learned-embedding decoder study.** The text codebook uses hashed

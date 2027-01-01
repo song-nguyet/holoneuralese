@@ -700,8 +700,9 @@ def main(argv=None):
         help="Capsule URI; repeat for diversity copies combined before decoding",
     )
     p_dec.add_argument("--file", type=str, default=None, help="Raw/zlib/URI capsule file")
-    p_dec.add_argument("--diversity-method", choices=("mean", "median"), default="mean")
+    p_dec.add_argument("--diversity-method", choices=("mean", "median", "auto"), default="mean")
     p_dec.add_argument("--winsorize-each-sigma", type=float, default=4.0)
+    p_dec.add_argument("--auto-gap-factor", type=float, default=8.0)
     p_dec.add_argument("--concepts", type=str, required=True,
                        help="Comma-separated candidate concept names")
     p_dec.add_argument("--roles", type=str, default=None, help="Comma-separated roles (default: manifest)")
@@ -881,6 +882,7 @@ def main(argv=None):
                 cap = combine_diverse_capsules(
                     copies, method=args.diversity_method,
                     winsorize_each_sigma=args.winsorize_each_sigma,
+                    auto_gap_factor=args.auto_gap_factor,
                 )
                 diversity_copies = len(copies)
             concepts = [c.strip() for c in args.concepts.split(",") if c.strip()]
@@ -899,6 +901,7 @@ def main(argv=None):
                     "diversity_copies": diversity_copies,
                     "diversity_method": args.diversity_method,
                     "winsorize_each_sigma": float(args.winsorize_each_sigma),
+                    "auto_gap_factor": float(args.auto_gap_factor),
                 })
             print(json.dumps(result, indent=2))
         elif args.cmd == "memory-export":

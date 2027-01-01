@@ -136,12 +136,16 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                     "description": "Diversity copies: matching-metadata URIs independently received, combined with diversity_method before decoding; mutually exclusive with ntp_uri.",
                 },
                 "diversity_method": {
-                    "enum": ["mean", "median"], "default": "mean",
-                    "description": "Coordinate-wise combining for ntp_uris (median rejects sparse outliers when fewer than half copies are corrupted at a coordinate).",
+                    "enum": ["mean", "median", "auto"], "default": "mean",
+                    "description": "Coordinate-wise combining for ntp_uris: mean averages; median rejects sparse outliers when fewer than half copies are corrupted at a coordinate; auto (>=3 copies) chooses median where a coordinate's largest inter-copy gap exceeds auto_gap_factor times the global median gap, else mean.",
                 },
                 "winsorize_each_sigma": {
                     "type": "number", "exclusiveMinimum": 0, "maximum": 1_000_000, "default": 4.0,
                     "description": "Per-copy MAD winsorization threshold applied before diversity combining (ntp_uris path).",
+                },
+                "auto_gap_factor": {
+                    "type": "number", "exclusiveMinimum": 0, "maximum": 1_000_000, "default": 8.0,
+                    "description": "Gap-ratio threshold for diversity_method='auto'.",
                 },
                 "roles": {"type": "array", "items": {"type": "string"}},
                 "candidate_concepts": {"type": "array", "items": {"type": "string"}},
@@ -449,7 +453,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         "holo_surgical_redact": {"ntp_uri", "role", "specific_concept", "semantic_rff"},
         "holo_redact_codebook": {"ntp_uri", "role", "roles", "candidate_concepts", "refine_passes", "min_cosine", "min_explained_energy", "semantic_rff"},
         "holo_firewall_audit": {"ntp_uri", "sanitize"},
-        "holo_decode_all": {"ntp_uri", "ntp_uris", "diversity_method", "winsorize_each_sigma", "roles", "candidate_concepts", "min_cosine", "semantic_rff", "refine_passes", "restarts", "winsorize_sigma", "energy_tolerance", "energy_fallback_margin"},
+        "holo_decode_all": {"ntp_uri", "ntp_uris", "diversity_method", "winsorize_each_sigma", "auto_gap_factor", "roles", "candidate_concepts", "min_cosine", "semantic_rff", "refine_passes", "restarts", "winsorize_sigma", "energy_tolerance", "energy_fallback_margin"},
         "holo_reconstruct": {"ntp_uri", "candidate_concepts", "roles", "semantic_rff", "joint", "refine_passes", "restarts", "fit_amplitudes", "bits"},
         "holo_resonator_demo": {"actors", "actions", "targets", "true_triple_indices", "dim"},
         "holo_diversity_frames": {"ntp_uri", "copies", "bits", "compress", "alternate_polarity"},
@@ -541,15 +545,16 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
             raise ValueError("provide exactly one of ntp_uri or ntp_uris")
         if has_uri:
             text("ntp_uri", True)
-            if "diversity_method" in args or "winsorize_each_sigma" in args:
+            if "diversity_method" in args or "winsorize_each_sigma" in args or "auto_gap_factor" in args:
                 raise ValueError("diversity options require ntp_uris")
         else:
             arr("ntp_uris", strings=True, min_len=1, max_len=64)
             if "winsorize_sigma" in args:
                 raise ValueError("use winsorize_each_sigma with ntp_uris")
-        if "diversity_method" in args and args["diversity_method"] not in ("mean", "median"):
+        if "diversity_method" in args and args["diversity_method"] not in ("mean", "median", "auto"):
             raise ValueError("invalid diversity_method")
         if "winsorize_each_sigma" in args and (isinstance(args["winsorize_each_sigma"], bool) or not isinstance(args["winsorize_each_sigma"], (int, float)) or not np.isfinite(float(args["winsorize_each_sigma"])) or not 0.0 < float(args["winsorize_each_sigma"]) <= 1e6): raise ValueError("invalid winsorize_each_sigma")
+        if "auto_gap_factor" in args and (isinstance(args["auto_gap_factor"], bool) or not isinstance(args["auto_gap_factor"], (int, float)) or not np.isfinite(float(args["auto_gap_factor"])) or not 0.0 < float(args["auto_gap_factor"]) <= 1e6): raise ValueError("invalid auto_gap_factor")
         if "roles" in args: arr("roles", strings=True)
         if "min_cosine" in args and (isinstance(args["min_cosine"], bool) or not isinstance(args["min_cosine"], (int, float)) or not np.isfinite(float(args["min_cosine"])) or not -1.0 <= float(args["min_cosine"]) <= 1.0): raise ValueError("invalid min_cosine")
         if "semantic_rff" in args and type(args["semantic_rff"]) is not bool: raise ValueError("invalid flag")
@@ -790,8 +795,10 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
                 copies.append(cap_copy)
             method = args.get("diversity_method", "mean")
             winsor_each = float(args.get("winsorize_each_sigma", 4.0))
+            auto_gap_factor = float(args.get("auto_gap_factor", 8.0))
             combined = combine_diverse_capsules(
-                copies, method=method, winsorize_each_sigma=winsor_each
+                copies, method=method, winsorize_each_sigma=winsor_each,
+                auto_gap_factor=auto_gap_factor,
             )
             roles = list(args.get("roles") or combined.manifest_roles)
             cb = _concept_codebook(
@@ -814,6 +821,7 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
                 "diversity_copies": len(copies),
                 "diversity_method": method,
                 "winsorize_each_sigma": winsor_each,
+                "auto_gap_factor": auto_gap_factor,
                 "energy_tolerance": tol,
                 "energy_fallback_margin": float(margin) if margin is not None else None,
                 "used_single_role_fallback": bool(used_fallback),

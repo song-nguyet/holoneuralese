@@ -99,6 +99,15 @@ majority-clean coordinates that x3 median still reaches 1.0 in this sample.
 - Sparse impulse/16-sample bursts at K=48 already saturate after per-copy
   winsorization; diversity is not needed there.
 
+## Follow-up: hybrid auto combiner
+
+`method="auto"` (`docs/auto_diversity_combiner.md`,
+`benchmarks/auto_diversity_combiner.py`) selects mean except at coordinates
+with an extreme inter-copy gap (median), matching the better fixed combiner on
+7/8 tested cells (15 trials/cell): mean's +9.0/+14.9 pp at AWGN -10/-6 dB and
+median's +20.4/+25.6 pp at L=256/128 bursts, with one -0.28 pp L=64 burst
+difference; coherent overlap stays 0.8542.
+
 ## Follow-up: alternating-polarity diversity
 
 A follow-up (`benchmarks/polarity_diversity.py`,

@@ -332,6 +332,92 @@ class TestChannelRobust(unittest.TestCase):
                 [clean], names, cb, roles, energy_fallback_margin=1.1
             )
 
+    def test_auto_combine_selects_median_only_at_outlier_coordinates(self):
+        import io
+        import json
+        from contextlib import redirect_stdout
+        from holoneuralese import encode_ntp_uri
+        from holoneuralese.cli import main as cli_main
+        from holoneuralese.mcp_server import handle_jsonrpc_request
+
+        d, seed = 32, 9
+        base = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        base.psi = np.zeros(d)
+        base.manifest_roles = ["r0"]
+        c1 = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        c1.psi = base.psi - 1.0
+        c1.manifest_roles = ["r0"]
+        c2 = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        c2.psi = base.psi.copy()
+        c2.manifest_roles = ["r0"]
+        c3 = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        c3.psi = base.psi + 1.0
+        c3.psi[0] = 100.0
+        c3.manifest_roles = ["r0"]
+
+        mean = combine_diverse_capsules([c1, c2, c3], method="mean")
+        self.assertAlmostEqual(float(mean.psi[0]), (100.0 - 1.0 + 0.0) / 3.0)
+        auto = combine_diverse_capsules([c1, c2, c3], method="auto")
+        np.testing.assert_allclose(auto.psi, base.psi, atol=1e-12)
+        # Large gap factor disables median gating and falls back to mean.
+        high = combine_diverse_capsules(
+            [c1, c2, c3], method="auto", auto_gap_factor=200.0
+        )
+        np.testing.assert_allclose(high.psi, mean.psi, atol=1e-12)
+        # Two copies: mean and auto coincide (median==mean for 2 copies).
+        np.testing.assert_allclose(
+            combine_diverse_capsules([c1, c3], method="auto").psi,
+            combine_diverse_capsules([c1, c3], method="mean").psi,
+            atol=1e-12,
+        )
+        for bad in (0, -1, True, "8", float("nan"), float("inf")):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                combine_diverse_capsules(
+                    [c1, c2, c3], method="auto", auto_gap_factor=bad
+                )
+
+        # CLI decode-all accepts diversity method auto + gap factor.
+        u1 = encode_ntp_uri(c1, quantize_fp16=True)
+        u2 = encode_ntp_uri(c2, quantize_fp16=True)
+        u3 = encode_ntp_uri(c3, quantize_fp16=True)
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            cli_main([
+                "decode-all", "--uri", u1, "--uri", u2, "--uri", u3,
+                "--concepts", "c0,c1", "--diversity-method", "auto",
+                "--auto-gap-factor", "8",
+            ])
+        out = json.loads(buf.getvalue())
+        self.assertEqual(out["diversity_method"], "auto")
+        self.assertEqual(out["auto_gap_factor"], 8.0)
+        self.assertEqual(out["diversity_copies"], 3)
+
+        # MCP holo_decode_all accepts auto and validates the factor.
+        call = lambda args: handle_jsonrpc_request({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": "holo_decode_all", "arguments": args},
+        })
+        resp = call({
+            "ntp_uris": [u1, u2, u3], "candidate_concepts": ["c0", "c1"],
+            "diversity_method": "auto", "auto_gap_factor": 8.0,
+        })
+        payload = json.loads(resp["result"]["content"][0]["text"])
+        self.assertEqual(payload["diversity_method"], "auto")
+        self.assertEqual(payload["auto_gap_factor"], 8.0)
+        for bad in (0, -1, True, "8"):
+            bad_resp = call({
+                "ntp_uris": [u1, u2, u3],
+                "candidate_concepts": ["c0", "c1"],
+                "diversity_method": "auto", "auto_gap_factor": bad,
+            })
+            self.assertIn("error", bad_resp)
+        # auto_gap_factor rejected on single-URI path.
+        single_resp = call({
+            "ntp_uri": u1, "candidate_concepts": ["c0", "c1"],
+            "auto_gap_factor": 8.0,
+        })
+        self.assertIn("error", single_resp)
+
     def test_mcp_decode_all_diversity_ntp_uris(self):
         import json
         from holoneuralese import encode_ntp_uri
