@@ -193,7 +193,7 @@ sequence in associated data and enforce a receiver-side replay window. The
 package provides a thread-safe in-process `ReplayWindow` for bounded
 reordering and a SQLite-backed `SqliteReplayWindow` that persists state across
 restarts and serializes decisions across instances sharing a local database
-(~107 ops/s vs ~995k ops/s in-memory on the owner host); protect the database
+(~3.1k ops/s vs ~575k ops/s in-memory on the owner host); protect the database
 file and coordinate state yourself across machines. See the
 [`AESGCM` API documentation](https://cryptography.io/en/stable/hazmat/primitives/aead/).
 

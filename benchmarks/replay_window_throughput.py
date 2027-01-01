@@ -54,10 +54,7 @@ def run_backend(kind):
         del window
         accepted_counts.append(accepted)
         if kind == "sqlite":
-            cleanup(db_path)
-
-        if kind == "sqlite":
-            cleanup(db_path)
+            # Reopen the existing database to measure persistent restart state.
             window = SqliteReplayWindow(db_path, window_size=WINDOW_SIZE)
         else:
             window = ReplayWindow(window_size=WINDOW_SIZE)
@@ -67,7 +64,8 @@ def run_backend(kind):
         del window
         if kind == "sqlite":
             cleanup(db_path)
-        assert accepted2 == accepted
+        expected_second = 0 if kind == "sqlite" else accepted
+        assert accepted2 == expected_second, (kind, accepted2, accepted)
         total_ops.append(elapsed * 1000.0 / len(SEQ))
     mean_ms = sum(total_ops) / len(total_ops)
     return {

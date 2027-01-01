@@ -297,6 +297,7 @@ class AEADTransport:
                 "base_envelope": False,
                 "sequenced_mode_with_window": True,
                 "window_persistent": False,
+                "optional_sqlite_backend": "SqliteReplayWindow (local persistence, not distributed)",
             },
             "nonce_reuse_warning": "never reuse a nonce with the same key",
         }

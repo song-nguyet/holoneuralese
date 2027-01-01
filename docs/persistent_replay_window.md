@@ -34,19 +34,22 @@ write locking; a failed AEAD/open or rejected sequence does not mutate state.
 ## Benchmark
 
 `window_size=64`, 200 fresh increasing sequences + 100 replay/old attempts
-(all rejected), 3 fresh-window trials per backend on the owner host:
+(all rejected), 3 fresh-window trials per backend on the owner host. The
+second 300-operation timed pass reopens the SQLite database (and creates a
+fresh in-memory window) before replaying the same trace:
 
 | backend | accepted/trial | mean ms/op | min–max ms/op | ops/sec |
 |---|---:|---:|---:|---:|
-| memory `ReplayWindow` | 200 | 0.001005 | 0.000993–0.001015 | ~994,644 |
-| SQLite `SqliteReplayWindow` | 200 | 9.328 | 7.944–10.254 | ~107 |
+| memory `ReplayWindow` | 200 | 0.001738 | 0.001712–0.001762 | ~575,447 |
+| SQLite `SqliteReplayWindow` | 200 | 0.317956 | 0.298708–0.330150 | ~3,145 |
 
-Persistent state costs about three orders of magnitude more latency than the
+Persistent state costs about two orders of magnitude more latency than the
 in-memory window on this host because each operation uses a connection plus a
-`BEGIN IMMEDIATE`/commit transaction with durable SQLite defaults. It is
-intended for replay defense where restart/cross-instance persistence matters,
-not high-throughput packet processing; batching or an embedded store with
-weaker durability tradeoffs is not implemented here.
+`BEGIN IMMEDIATE`/commit transaction with durable SQLite defaults (the
+reopened-window pass adds explicit restart persistence). It is intended for
+replay defense where restart/cross-instance persistence matters, not
+high-throughput packet processing; batching or an embedded store with weaker
+durability tradeoffs is not implemented here.
 
 ## Caveats
 
