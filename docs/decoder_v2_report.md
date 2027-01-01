@@ -336,9 +336,11 @@ rs_8_8 (1280 B payload, 16 slots, tolerate 8 erasures) reaches success
 0.8400 and repetition×3 (1911 B) 0.9920/0.9730/0.9360; rs_16_16 at same
 1280 B reaches 0.99997/0.9948/0.9080 with 32 slots. Real NTP FEC roundtrips
 were exact for 20/20 random erasure patterns per config. Self-describing
-`NTF1` packets add 15 B/shard; at K=48 framed rs_8_8 is 1520 B and rs_16_16
-1760 B vs rep3 1911 B, with per-packet CRC/index/metadata validation
-(`benchmarks/ntp_fec_packets.py` -> `ntp_fec_packets_results.jsonl`).
+`NTF1` packets add 19 B/shard (packet CRC + original-data CRC); at K=48
+framed rs_8_8 is 1584 B and rs_16_16 1888 B vs rep3 1911 B, with per-packet
+CRC/index/metadata validation and reconstructed-data CRC rejecting
+cross-message mixing (`benchmarks/ntp_fec_packets.py` ->
+`ntp_fec_packets_results.jsonl`).
 Payload bytes omit headers; independent erasure model only. Details:
 `docs/ntp_erasure_fec.md`.
 

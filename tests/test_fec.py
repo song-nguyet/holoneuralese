@@ -87,7 +87,7 @@ class TestReedSolomonFec(unittest.TestCase):
         shards = encode_fec_shards(data, 4, 3, shard_size=40)
         packets = shards.packetize()
         self.assertEqual(len(packets), 7)
-        self.assertTrue(all(len(p) == 40 + 15 for p in packets))
+        self.assertTrue(all(len(p) == 40 + 19 for p in packets))
         self.assertEqual(decode_fec_packets(packets), data)
         surviving = [packets[i] for i in (0, 2, 4, 6)]
         self.assertEqual(decode_fec_packets(surviving), data)
@@ -131,7 +131,7 @@ class TestReedSolomonFec(unittest.TestCase):
         shards = encode_fec_shards(data, data_shards=4, parity_shards=3)
         packets = shards.packetize()
         self.assertEqual(len(packets), 7)
-        self.assertTrue(all(len(p) == shards.shard_size + 15 for p in packets))
+        self.assertTrue(all(len(p) == shards.shard_size + 19 for p in packets))
         self.assertEqual(decode_fec_packets(packets), data)
         self.assertEqual(decode_fec_packets(packets[:4]), data)
 
@@ -154,6 +154,22 @@ class TestReedSolomonFec(unittest.TestCase):
         other = encode_fec_shards(data, data_shards=5, parity_shards=2).packetize()
         with self.assertRaises(ValueError):
             decode_fec_packets([packets[0], other[1]])
+        # Same k/m/length/shard_size but a different message is rejected by
+        # the per-message data CRC carried in every packet.
+        same_shape = encode_fec_shards(
+            bytes(reversed(data)), data_shards=4, parity_shards=3
+        ).packetize()
+        with self.assertRaises(ValueError):
+            decode_fec_packets([packets[0], *same_shape[1:4]])
+        # A shard modified with a recomputed packet CRC still fails the
+        # reconstructed-data CRC check.
+        import struct
+        import zlib
+        body = bytearray(packets[0][:-4])
+        body[15] ^= 1
+        bad_data = bytes(body) + struct.pack("<I", zlib.crc32(body))
+        with self.assertRaises(ValueError):
+            decode_fec_packets([bad_data, *packets[1:]])
 
         d, seed = 128, 9
         _, cb = sample_unitary_codebook(["x", "y"], d, seed)

@@ -33,7 +33,8 @@ import zlib
 import numpy as np
 
 _PACKET_MAGIC = b"NTF1"
-_PACKET_HEADER_BYTES = 11  # magic(4) + k(1) + m(1) + index(1) + original_len(4)
+# magic(4) + k(1) + m(1) + index(1) + original_len(4) + data_crc32(4)
+_PACKET_HEADER_BYTES = 15
 _PACKET_CRC_BYTES = 4
 
 
@@ -185,6 +186,7 @@ class FecShardSet:
     original_length: int
     shard_size: int
     shards: Tuple[bytes, ...]
+    data_crc32: Optional[int] = None
 
     @property
     def total_shards(self) -> int:
@@ -240,19 +242,26 @@ class FecShardSet:
         """Return self-describing packets (header + shard + CRC32 each).
 
         Packet layout: magic ``NTF1`` (4 B), k (1 B), m (1 B), shard index
-        (1 B), original length (uint32 little-endian), shard payload, CRC32
-        of all preceding bytes (4 B). Overhead is 15 bytes per packet.
+        (1 B), original length (uint32 little-endian), original-data CRC32
+        (uint32 little-endian), shard payload, packet CRC32 of all preceding
+        bytes (4 B). Overhead is 19 bytes per packet. The original-data CRC
+        detects cross-message shard mixing even when k/m/length/shard-size
+        metadata match.
         """
         if self.original_length > 0xFFFFFFFF:
             raise ValueError("original_length exceeds uint32")
         if not (self.data_shards <= 255 and self.parity_shards <= 255):
             raise ValueError("k and m must fit one byte")
+        if self.data_crc32 is None:
+            data_crc = zlib.crc32(self.decode(self.shards))
+        else:
+            data_crc = int(self.data_crc32)
         packets = []
         for idx, shard in enumerate(self.shards):
             header = (
                 _PACKET_MAGIC
                 + bytes([self.data_shards, self.parity_shards, idx])
-                + struct.pack("<I", self.original_length)
+                + struct.pack("<II", self.original_length, data_crc)
             )
             body = header + shard
             packets.append(body + struct.pack("<I", zlib.crc32(body)))
@@ -263,8 +272,10 @@ def decode_fec_packets(packets) -> bytes:
     """Decode self-describing FEC packets (any >= data_shards packets).
 
     Validates per-packet magic, length, CRC32, shard index, and consistent
-    k/m/original-length/shard-size metadata across packets. Duplicate indices,
-    malformed packets, and inconsistent metadata raise ``ValueError``.
+    k/m/original-length/shard-size/original-data-CRC metadata across packets,
+    then verifies the CRC32 of reconstructed bytes. Duplicate indices,
+    malformed packets, inconsistent/mixed messages, and CRC failures raise
+    ``ValueError``.
     """
     if not isinstance(packets, (list, tuple)) or not 1 <= len(packets) <= 255:
         raise ValueError("packets must be a list or tuple of 1-255 packets")
@@ -284,19 +295,24 @@ def decode_fec_packets(packets) -> bytes:
         k = int(body[4])
         m = int(body[5])
         idx = int(body[6])
-        original_length = struct.unpack("<I", body[7:11])[0]
-        shard = body[11:]
+        original_length, data_crc = struct.unpack("<II", body[7:15])
+        shard = body[15:]
         if k < 1 or m < 1 or k + m > 255 or idx >= k + m:
             raise ValueError("invalid FEC packet header")
-        current = (k, m, original_length, len(shard))
+        current = (k, m, original_length, len(shard), data_crc)
         if meta is not None and current != meta:
             raise ValueError("inconsistent FEC packet metadata")
         meta = current
         if idx in entries:
             raise ValueError("duplicate FEC shard index")
         entries[idx] = shard
-    k, m, original_length, shard_size = meta
-    return _reconstruct_bytes(k, m, original_length, shard_size, entries)
+    k, m, original_length, shard_size, data_crc = meta
+    result = _reconstruct_bytes(
+        k, m, original_length, shard_size, entries
+    )
+    if zlib.crc32(result) != data_crc:
+        raise ValueError("FEC reconstructed data CRC32 check failed")
+    return result
 
 
 def encode_fec_shards(
@@ -346,6 +362,7 @@ def encode_fec_shards(
         original_length=len(raw),
         shard_size=shard_size,
         shards=shards,
+        data_crc32=int(zlib.crc32(raw)),
     )
 
 

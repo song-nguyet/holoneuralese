@@ -1280,11 +1280,13 @@ independent erasures `p`): at p=0.30, `rs_8_8` (1280 B, 16 slots) succeeds
 0.9743 and `rs_16_16` (same 1280 B, 32 slots) 0.9948 vs repetition×2 (1274 B)
 0.9100 and repetition×3 (1911 B) 0.9730; all configs recovered exact NTP
 capsules for 20/20 random erasure patterns. Self-describing `NTF1` packet
-framing adds 15 B/shard: at K=48 framed rs_8_8 is 1520 B (0.80× rep3) and
-rs_16_16 1760 B (0.92× rep3), with per-packet CRC/index/metadata validation
-and 20/20 erasure-pattern roundtrips. Payload bytes below exclude headers;
-independent erasure model only; owner-run synthetic, not independent
-replication. Details: [`NTP erasure FEC`](docs/ntp_erasure_fec.md); raw rows:
+framing adds 19 B/shard (packet CRC + original-data CRC): at K=48 framed
+rs_8_8 is 1584 B (0.83× rep3) and rs_16_16 1888 B (0.99× rep3), with
+per-packet CRC/index/metadata validation, reconstructed-data CRC check
+against cross-message mixing, and 20/20 erasure-pattern roundtrips. Payload
+bytes below exclude headers; independent erasure model only; owner-run
+synthetic, not independent replication. Details:
+[`NTP erasure FEC`](docs/ntp_erasure_fec.md); raw rows:
 `benchmarks/ntp_erasure_fec_results.jsonl`,
 `benchmarks/ntp_fec_packets_results.jsonl`.
 
