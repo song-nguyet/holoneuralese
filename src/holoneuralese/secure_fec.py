@@ -9,7 +9,7 @@ here: use caller-managed sequence numbers/associated data and a replay window
 when needed, and never reuse a nonce with the same key.
 """
 
-from .aead_transport import AEADTransport, ReplayWindow
+from .aead_transport import AEADTransport, ReplayWindow, SqliteReplayWindow
 from .capsule import decode_ntp_bytes, encode_ntp_bytes
 from .fec import (
     FecShardSet,
@@ -164,8 +164,8 @@ def decode_secure_ntp_fec_packets_sequenced(
 ):
     """Reconstruct packets, verify sequence/replay, decode; returns (cap, meta, seq)."""
     transport = _validate_transport(transport)
-    if not isinstance(replay_window, ReplayWindow):
-        raise ValueError("replay_window must be a ReplayWindow")
+    if not isinstance(replay_window, (ReplayWindow, SqliteReplayWindow)):
+        raise ValueError("replay_window must be a ReplayWindow or SqliteReplayWindow")
     raw = decode_fec_packets(packets, ignore_corrupt=ignore_corrupt)
     frame, sequence = _open_sequenced_envelope_bytes(
         raw, transport, replay_window, associated_data

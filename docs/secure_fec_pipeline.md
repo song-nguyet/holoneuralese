@@ -53,10 +53,12 @@ to NTP decoding?
    fails AEAD (verified per row below). Wrong key or wrong associated data
    fails authentication.
 4. Replay is not handled by the base `seal_bytes` helpers; use the sequenced
-   variants above with a `ReplayWindow`, or supply caller sequence numbers /
-   associated data. Replay window state is in-process only (not durable across
-   restarts). Nonces must be unique per key; the benchmark uses distinct
-   12-byte counter nonces per message for one measurement key.
+   variants above with a `ReplayWindow`, `SqliteReplayWindow` (persistent
+   across restarts/local instances; see `docs/persistent_replay_window.md`),
+   or supply caller sequence numbers / associated data. The in-memory replay
+   window state is not durable; the SQLite window is local trusted state, not
+   distributed consensus. Nonces must be unique per key; the benchmark uses
+   distinct 12-byte counter nonces per message for one measurement key.
 
 ## Protocol
 

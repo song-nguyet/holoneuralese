@@ -8,8 +8,10 @@ unique 96-bit nonce per key and enforce any message-sequence policy they need.
 from __future__ import annotations
 
 import base64
+import math
 import os
 import re
+import sqlite3
 import threading
 from typing import Optional
 
@@ -50,11 +52,29 @@ def _sequence_context(sequence: int, context: bytes) -> bytes:
     return b"sequence\x00" + sequence.to_bytes(8, "little") + context
 
 
+def _advance_replay_state(
+    highest: int, bitmap: int, window_size: int, sequence: int
+):
+    """Pure replay-window transition returning (accepted, highest, bitmap)."""
+    if highest < 0:
+        return True, sequence, 1
+    if sequence > highest:
+        shift = sequence - highest
+        mask = (1 << window_size) - 1
+        new_bitmap = 1 if shift >= window_size else ((bitmap << shift) | 1) & mask
+        return True, sequence, new_bitmap
+    distance = highest - sequence
+    if distance >= window_size or (bitmap >> distance) & 1:
+        return False, highest, bitmap
+    return True, highest, bitmap | (1 << distance)
+
+
 class ReplayWindow:
     """Thread-safe in-process replay window for authenticated sequence numbers.
 
     State is not persisted. Applications needing replay defense across process
-    restarts or multiple receivers must store and coordinate this state.
+    restarts or multiple receivers must store and coordinate this state (for
+    example with ``SqliteReplayWindow`` on a shared local database).
     """
 
     def __init__(self, window_size: int = 64):
@@ -71,20 +91,126 @@ class ReplayWindow:
         if type(sequence) is not int or not 0 <= sequence < 2**64:
             raise ValueError("sequence must be an integer in [0, 2**64)")
         with self._lock:
-            if self._highest < 0:
-                self._highest = sequence
-                self._bitmap = 1
-                return True
-            if sequence > self._highest:
-                shift = sequence - self._highest
-                self._bitmap = 1 if shift >= self.window_size else ((self._bitmap << shift) | 1) & self._mask
-                self._highest = sequence
-                return True
-            distance = self._highest - sequence
-            if distance >= self.window_size or self._bitmap & (1 << distance):
-                return False
-            self._bitmap |= 1 << distance
-            return True
+            accepted, highest, bitmap = _advance_replay_state(
+                self._highest, self._bitmap, self.window_size, sequence
+            )
+            if accepted:
+                self._highest = highest
+                self._bitmap = bitmap
+            return accepted
+
+
+class SqliteReplayWindow:
+    """SQLite-backed replay window that persists across process restarts.
+
+    Each ``accept`` runs a ``BEGIN IMMEDIATE`` SQLite transaction over a
+    single-row state table, so multiple threads/processes using the same
+    database file see a serialized replay decision. The database file itself
+    is trusted local state: protect its permissions and do not place it on a
+    filesystem with unsafe locking semantics. This class does not provide
+    cross-machine/distributed consensus or tamper-evident storage.
+    """
+
+    def __init__(self, db_path: str, window_size: int = 64, *, timeout: float = 30.0):
+        if not isinstance(db_path, str) or not db_path or db_path == ":memory:":
+            raise ValueError("db_path must be a nonempty file path")
+        if type(window_size) is not int or not 1 <= window_size <= 4096:
+            raise ValueError("window_size must be an integer in [1, 4096]")
+        if (
+            isinstance(timeout, bool)
+            or not isinstance(timeout, (int, float))
+            or not math.isfinite(float(timeout))
+            or float(timeout) <= 0
+        ):
+            raise ValueError("timeout must be finite and positive")
+        self.db_path = db_path
+        self.window_size = window_size
+        self._timeout = float(timeout)
+        self._lock = threading.Lock()
+        conn = sqlite3.connect(self.db_path, timeout=self._timeout)
+        try:
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS replay_window_state ("
+                "id INTEGER PRIMARY KEY CHECK (id = 1), "
+                "highest INTEGER NOT NULL, bitmap TEXT NOT NULL, "
+                "window_size INTEGER NOT NULL)"
+            )
+            columns = {
+                row[1]
+                for row in conn.execute(
+                    "PRAGMA table_info(replay_window_state)"
+                ).fetchall()
+            }
+            if "window_size" not in columns:
+                conn.execute(
+                    "ALTER TABLE replay_window_state "
+                    f"ADD COLUMN window_size INTEGER NOT NULL DEFAULT {int(self.window_size)}"
+                )
+            conn.execute(
+                "INSERT OR IGNORE INTO replay_window_state"
+                "(id, highest, bitmap, window_size) VALUES(1, -1, '0', ?)",
+                (self.window_size,),
+            )
+            row = conn.execute(
+                "SELECT window_size FROM replay_window_state WHERE id = 1"
+            ).fetchone()
+            if row is None or int(row[0]) != self.window_size:
+                raise ValueError(
+                    "replay window size does not match existing database state"
+                )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def accept(self, sequence: int) -> bool:
+        """Atomically accept an unseen sequence; persist state only if accepted."""
+        if type(sequence) is not int or not 0 <= sequence < 2**64:
+            raise ValueError("sequence must be an integer in [0, 2**64)")
+        with self._lock:
+            conn = sqlite3.connect(
+                self.db_path, timeout=self._timeout, isolation_level=None
+            )
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                row = conn.execute(
+                    "SELECT highest, bitmap, window_size "
+                    "FROM replay_window_state WHERE id = 1"
+                ).fetchone()
+                if row is None:
+                    raise ValueError("replay window state missing")
+                try:
+                    stored_window_size = int(row[2])
+                except (TypeError, ValueError) as exc:
+                    raise ValueError("replay window state corrupted") from exc
+                if stored_window_size != self.window_size:
+                    raise ValueError(
+                        "replay window size does not match existing database state"
+                    )
+                highest = int(row[0])
+                try:
+                    bitmap = int(row[1])
+                except (TypeError, ValueError) as exc:
+                    raise ValueError("replay window bitmap corrupted") from exc
+                if highest < -1 or bitmap < 0:
+                    raise ValueError("replay window state corrupted")
+                accepted, new_highest, new_bitmap = _advance_replay_state(
+                    highest, bitmap, self.window_size, sequence
+                )
+                if accepted:
+                    conn.execute(
+                        "UPDATE replay_window_state SET highest = ?, bitmap = ? WHERE id = 1",
+                        (new_highest, str(new_bitmap)),
+                    )
+                conn.execute("COMMIT")
+                return accepted
+            except Exception:
+                try:
+                    conn.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+                raise
+            finally:
+                conn.close()
 
 
 class AEADTransport:
@@ -196,7 +322,7 @@ class AEADTransport:
     def open_sequenced(
         self,
         envelope: str,
-        replay_window: ReplayWindow,
+        replay_window: ReplayWindow | SqliteReplayWindow,
         *,
         associated_data: bytes = b"",
     ) -> tuple[bytes, int]:
@@ -205,8 +331,8 @@ class AEADTransport:
         Sequence numbers are part of the authenticated data. The replay state
         changes only after successful AEAD verification.
         """
-        if not isinstance(replay_window, ReplayWindow):
-            raise ValueError("replay_window must be a ReplayWindow")
+        if not isinstance(replay_window, (ReplayWindow, SqliteReplayWindow)):
+            raise ValueError("replay_window must be a ReplayWindow or SqliteReplayWindow")
         if not isinstance(envelope, str) or not envelope.startswith(URI_SCHEME):
             raise ValueError("invalid AEAD URI scheme")
         if len(envelope) > 4 * ((_MAX_CIPHERTEXT_BYTES + 2) // 3) + 100:

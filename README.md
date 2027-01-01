@@ -132,7 +132,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 176 mathematical & MCP JSON-RPC unit tests
+# Run all 178 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -188,8 +188,11 @@ associated data; it does **not** provide replay rejection by itself.
 Use unique 96-bit nonces per key. For replay protection, include a message
 sequence in associated data and enforce a receiver-side replay window. The
 package provides a thread-safe in-process `ReplayWindow` for bounded
-reordering; persist and coordinate state yourself across restarts or multiple
-receivers. See the [`AESGCM` API documentation](https://cryptography.io/en/stable/hazmat/primitives/aead/).
+reordering and a SQLite-backed `SqliteReplayWindow` that persists state across
+restarts and serializes decisions across instances sharing a local database
+(~107 ops/s vs ~995k ops/s in-memory on the owner host); protect the database
+file and coordinate state yourself across machines. See the
+[`AESGCM` API documentation](https://cryptography.io/en/stable/hazmat/primitives/aead/).
 
 ```python
 from holoneuralese import AEADTransport, ReplayWindow

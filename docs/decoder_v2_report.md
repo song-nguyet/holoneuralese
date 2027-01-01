@@ -406,8 +406,12 @@ ciphertexts and wrong key/context were rejected. Sequenced variants
 (`*_sequenced` with `ReplayWindow`) authenticate sequence numbers, reject
 replays/out-of-window sequences, and failed AEAD does not consume window
 state; sequenced envelope adds 3 B for one-digit sequences (787→790 B K=16;
-911→914 B K=48). Owner-run synthetic; nonce uniqueness, durable/distributed
-replay state remain caller-owned. Details: `docs/secure_fec_pipeline.md`.
+911→914 B K=48). `SqliteReplayWindow` persists/serializes replay state across
+restarts and local instances sharing a SQLite file (~9.33 ms/op vs 0.001 ms/op
+in-memory on the owner host), accepted by the sequenced AEAD/FEC APIs. Owner-run
+synthetic; nonce uniqueness, tamper-evident/durable storage, and distributed
+replay state remain caller-owned. Details: `docs/secure_fec_pipeline.md`,
+`docs/persistent_replay_window.md`.
 
 ### 2.23 Strict NTP1 metadata schema
 
