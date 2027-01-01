@@ -140,7 +140,7 @@ holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 holoneuralese memory-list --db mem2.sqlite --session-id s1 --limit 10
 holoneuralese memory-stats --db mem2.sqlite
 
-# Run all 206 mathematical & MCP JSON-RPC unit tests
+# Run all 207 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine

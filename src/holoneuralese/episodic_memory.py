@@ -609,12 +609,20 @@ class EpisodicMemoryStore:
                 for k, v in roles.items()
             ):
                 continue
+            if isinstance(ts, bool) or not isinstance(ts, (int, float)):
+                continue
+            try:
+                created_at = float(ts)
+            except (OverflowError, TypeError, ValueError):
+                continue
+            if not math.isfinite(created_at):
+                continue
             episodes.append({
                 "episode_id": int(ep_id),
                 "session_id": sess,
                 "topic": topic,
                 "stored_branches": len(roles),
-                "created_at": float(ts),
+                "created_at": created_at,
             })
         return episodes
 
@@ -623,19 +631,28 @@ class EpisodicMemoryStore:
         with self._managed_connection() as conn:
             row = conn.execute(
                 "SELECT COUNT(*), COUNT(DISTINCT session_id), "
-                "MIN(created_at), MAX(created_at) FROM episodes"
+                "MIN(CASE WHEN typeof(created_at) IN ('integer','real') "
+                "THEN created_at END), "
+                "MAX(CASE WHEN typeof(created_at) IN ('integer','real') "
+                "THEN created_at END) FROM episodes"
             ).fetchone()
         count, sessions, earliest, latest = row
+
+        def _timestamp(value):
+            if value is None:
+                return None
+            try:
+                numeric = float(value)
+            except (OverflowError, TypeError, ValueError):
+                return None
+            return numeric if math.isfinite(numeric) else None
+
         return {
             "dim": self.dim,
             "episodes": int(count or 0),
             "sessions": int(sessions or 0),
-            "earliest_created_at": (
-                None if earliest is None else float(earliest)
-            ),
-            "latest_created_at": (
-                None if latest is None else float(latest)
-            ),
+            "earliest_created_at": _timestamp(earliest),
+            "latest_created_at": _timestamp(latest),
         }
 
     def delete_episodes(self, episode_ids: List[int]) -> Dict[str, int]:

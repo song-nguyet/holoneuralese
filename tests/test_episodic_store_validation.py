@@ -43,6 +43,30 @@ class TestEpisodicStoreValidation(unittest.TestCase):
         with self.assertRaises(ValueError):
             EpisodicMemoryStore(db_path=self.tmp)
 
+    def test_corrupt_created_at_rows_are_handled(self):
+        store = EpisodicMemoryStore(db_path=self.db)
+        result = store.commit_episode(
+            "s1", "topic", [{"role": "r", "concept": "concept"}]
+        )
+        store.close()
+        conn = sqlite3.connect(self.db)
+        try:
+            with conn:
+                conn.execute(
+                    "UPDATE episodes SET created_at='not-a-timestamp' WHERE id=?",
+                    (result["episode_id"],),
+                )
+        finally:
+            conn.close()
+        reopened = EpisodicMemoryStore(db_path=self.db)
+        self.addCleanup(reopened.close)
+        self.assertEqual(reopened.list_episodes(), [])
+        stats = reopened.stats()
+        self.assertEqual(stats["episodes"], 1)
+        self.assertEqual(stats["sessions"], 1)
+        self.assertIsNone(stats["earliest_created_at"])
+        self.assertIsNone(stats["latest_created_at"])
+
     def test_episode_branch_weight_overflow_is_value_error(self):
         store = EpisodicMemoryStore(db_path=self.db)
         self.addCleanup(store.close)
