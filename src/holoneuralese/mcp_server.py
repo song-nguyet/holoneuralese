@@ -399,6 +399,18 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
         },
     },
     {
+        "name": "holo_memory_list",
+        "description": "List stored episodic memory episode metadata (id, session, topic, branch count, created_at) ordered by id, without vectors/URIs; optional session_id filter, limit 1-200, offset >= 0. Malformed rows are skipped like recall/export.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "session_id": {"type": "string"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50},
+                "offset": {"type": "integer", "minimum": 0, "maximum": 1000000, "default": 0},
+            },
+        },
+    },
+    {
         "name": "holo_memory_delete",
         "description": "Delete stored episodes by id; returns how many rows were removed.",
         "inputSchema": {
@@ -504,6 +516,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         "holo_memory_merge": {"episode_ids"},
         "holo_memory_export": {"episode_ids"},
         "holo_memory_delete": {"episode_ids"},
+        "holo_memory_list": {"session_id", "limit", "offset"},
         "holo_memory_import": {"records"},
     }.get(name)
     if allowed is None or any(k not in allowed for k in args):
@@ -717,6 +730,18 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
     elif name == "holo_memory_export":
         arr("episode_ids", ints=True, min_len=1, max_len=200)
         if any(i <= 0 for i in args["episode_ids"]): raise ValueError("invalid episode id")
+    elif name == "holo_memory_list":
+        if "session_id" in args:
+            text("session_id", True)
+        if "limit" in args and (
+            type(args["limit"]) is not int or not 1 <= args["limit"] <= 200
+        ):
+            raise ValueError("invalid limit")
+        if "offset" in args and (
+            type(args["offset"]) is not int
+            or not 0 <= args["offset"] <= 1_000_000
+        ):
+            raise ValueError("invalid offset")
     elif name == "holo_memory_delete":
         arr("episode_ids", ints=True, min_len=1, max_len=_MAX_EPISODE_IDS)
         if any(i <= 0 for i in args["episode_ids"]): raise ValueError("invalid episode id")
@@ -1201,6 +1226,21 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
     if name == "holo_memory_delete":
         store = _memory_store()
         return store.delete_episodes([int(x) for x in args["episode_ids"]])
+
+    if name == "holo_memory_list":
+        store = _memory_store()
+        episodes = store.list_episodes(
+            session_id=args.get("session_id"),
+            limit=int(args.get("limit", 50)),
+            offset=int(args.get("offset", 0)),
+        )
+        return {
+            "session_id": args.get("session_id"),
+            "limit": int(args.get("limit", 50)),
+            "offset": int(args.get("offset", 0)),
+            "count": len(episodes),
+            "episodes": episodes,
+        }
 
     if name == "holo_memory_import":
         store = _memory_store()

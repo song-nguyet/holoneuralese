@@ -9,7 +9,7 @@
   <a href="https://github.com/song-nguyet/holoneuralese/actions"><img src="https://img.shields.io/github/actions/workflow/status/song-nguyet/holoneuralese/ci.yml?branch=main&label=Python%20%2B%20Rust%20CI" alt="CI Status" /></a>
   <a href="https://song-nguyet.github.io/holoneuralese/"><img src="https://img.shields.io/badge/Live%20Studio-GitHub%20Pages-34d399" alt="Live Studio" /></a>
   <a href="https://github.com/song-nguyet/holoneuralese/releases/latest"><img src="https://img.shields.io/github/v/release/song-nguyet/holoneuralese?label=Release&color=10b981" alt="Latest release" /></a>
-  <img src="https://img.shields.io/badge/MCP%20Server-19%20Tools%20%2B%20SQLite%20Memory-38bdf8" alt="MCP Server" />
+  <img src="https://img.shields.io/badge/MCP%20Server-20%20Tools%20%2B%20SQLite%20Memory-38bdf8" alt="MCP Server" />
   <img src="https://img.shields.io/badge/Rust%20FFT-zero--dependency-fbbf24" alt="Zero-dependency Rust FFT" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-a78bfa" alt="MIT License" /></a>
 </p>
@@ -137,8 +137,10 @@ holoneuralese memory-export --db mem.sqlite --out episodes.jsonl
 holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
+holoneuralese memory-list --db mem2.sqlite --session-id s1 --limit 10
+holoneuralese memory-stats --db mem2.sqlite
 
-# Run all 205 mathematical & MCP JSON-RPC unit tests
+# Run all 206 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -156,12 +158,12 @@ cd rust && cargo test --release && cargo run --release
   }
 }
 ```
-Exposes **19 live MCP tools (`v2.1.0`)**:
+Exposes **20 live MCP tools (`v2.1.0`)**:
 - `holo_compose_capsule`, `holo_query_branch`, `holo_surgical_redact`, `holo_redact_codebook` *(single `role` or batch `roles`; experimental semantic-RFF option; codebook-guided redaction requires an authoritative codebook; redaction quality depends on codebook and target distribution and is not a safety guarantee)*, `holo_reconstruct` *(structural codebook projection; optional weight-preserving `fit_amplitudes` tradeoff documented in `docs/weight_preserving_reconstruction.md`)*
 - `holo_firewall_audit`, `holo_decode_all` (joint residual decoding of every role; optional `ntp_uris` + `diversity_method` mean/median repetition-diversity path and `energy_fallback_margin`), `holo_resonator_demo`
 - **Repetition / polarity diversity:** `holo_diversity_frames` *(encode an NTP URI as 1–64 `ntp1://` diversity copies, optional `alternate_polarity` for common-mode cancellation; pass `ntp_uris` to `holo_decode_all`)*
 - **Reed-Solomon erasure FEC:** `holo_fec_split` *(base64 `NTF1` packets, 19 B framing/shard; CRC32 only, not authentication)*, `holo_fec_join` *(reconstruct any `>= k` valid packets; `ignore_corrupt` skips CRC-failed packets as erasures; mixed-message metadata and reconstructed-data CRC still fail)*, `holo_fec_inspect` *(metadata/format/available-missing shards/corrupt-count inspection without reconstruction)*, and `holo_fec_plan` *(compare group sizes by framed bytes and exact independent/burst-loss success probabilities; no auto winner)*
-- **Persistent SQLite episodic memory bus:** `holo_memory_commit`, `holo_memory_recall`, `holo_memory_merge`, `holo_memory_export`, `holo_memory_import`, and `holo_memory_delete` — store/retrieve/backup/delete compressed records across sessions (validated, idempotent JSON records, max 200 per call); semantic usefulness depends on the stored representation and recall query.
+- **Persistent SQLite episodic memory bus:** `holo_memory_commit`, `holo_memory_recall`, `holo_memory_merge`, `holo_memory_export`, `holo_memory_import`, `holo_memory_delete`, and `holo_memory_list` *(metadata listing with session filter/limit/offset)* — store/retrieve/backup/delete/list compressed records across sessions (validated, idempotent JSON records, max 200 per call); semantic usefulness depends on the stored representation and recall query.
 - **Optional Rust C-ABI FFI (`native_accel.py`):** Python `fast_bind` / `fast_unbind` can load a compiled `libholoneuralese_rs` via `ctypes`; performance depends on the host and may be slower than NumPy.
 
 ---

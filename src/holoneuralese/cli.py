@@ -730,6 +730,33 @@ def secure_fec_join_command(packet_paths, key_file, *, associated_data=b"",
     return result
 
 
+def memory_list_command(db_path=None, session_id=None, limit=50, offset=0):
+    """List stored episode metadata ordered by id."""
+    store = EpisodicMemoryStore(db_path=db_path)
+    try:
+        episodes = store.list_episodes(
+            session_id=session_id, limit=limit, offset=offset
+        )
+        return {
+            "session_id": session_id,
+            "limit": int(limit),
+            "offset": int(offset),
+            "count": len(episodes),
+            "episodes": episodes,
+        }
+    finally:
+        store.close()
+
+
+def memory_stats_command(db_path=None):
+    """Return episode/session counts and timestamp bounds."""
+    store = EpisodicMemoryStore(db_path=db_path)
+    try:
+        return store.stats()
+    finally:
+        store.close()
+
+
 def memory_delete_command(db_path=None, episode_ids=None):
     """Delete episodes by id from the episodic memory store."""
     if not episode_ids:
@@ -808,6 +835,15 @@ def main(argv=None):
     p_mdel = sub.add_parser("memory-delete", help="Delete episodes by id from episodic memory")
     p_mdel.add_argument("--db", type=str, default=None)
     p_mdel.add_argument("--episode-id", action="append", type=int, required=True)
+
+    p_mlist = sub.add_parser("memory-list", help="List episode metadata from episodic memory")
+    p_mlist.add_argument("--db", type=str, default=None)
+    p_mlist.add_argument("--session-id", type=str, default=None)
+    p_mlist.add_argument("--limit", type=int, default=50)
+    p_mlist.add_argument("--offset", type=int, default=0)
+
+    p_mstats = sub.add_parser("memory-stats", help="Show episodic memory counts/timestamps")
+    p_mstats.add_argument("--db", type=str, default=None)
 
     p_cv = sub.add_parser("convert", help="Convert capsule URI/binary formats and optionally re-quantize")
     p_cv.add_argument("--uri", type=str, default=None)
@@ -1023,6 +1059,15 @@ def main(argv=None):
             print(json.dumps(result, indent=2))
         elif args.cmd == "memory-delete":
             result = memory_delete_command(db_path=args.db, episode_ids=args.episode_id)
+            print(json.dumps(result, indent=2))
+        elif args.cmd == "memory-list":
+            result = memory_list_command(
+                db_path=args.db, session_id=args.session_id,
+                limit=args.limit, offset=args.offset,
+            )
+            print(json.dumps(result, indent=2))
+        elif args.cmd == "memory-stats":
+            result = memory_stats_command(db_path=args.db)
             print(json.dumps(result, indent=2))
         elif args.cmd == "convert":
             cap, _ = _load_capsule_input(args.uri, args.file)
