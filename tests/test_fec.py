@@ -871,6 +871,7 @@ class TestReedSolomonFec(unittest.TestCase):
             (0, 1, 0.5), (4, 0, 0.5), (200, 100, 0.5),
             (4, 2, -0.1), (4, 2, 1.1), (4, 2, True), (4, 2, "0.5"),
             (4, 2, float("nan")), (4, 2, float("inf")),
+            (4, 2, 10**400),
         ):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 erasure_recovery_probability(*args)
