@@ -758,6 +758,7 @@ class TestReedSolomonFec(unittest.TestCase):
             {"frame_bytes": 0},
             {"frame_bytes": True},
             {"frame_bytes": 10_000_001},
+            {"frame_bytes": 10_000_000, "data_shards": 8, "parity_shards": 8},
             {"data_shards": 0},
             {"parity_shards": 0},
             {"data_shards": 200, "parity_shards": 100},

@@ -645,6 +645,8 @@ def plan_fec_options(
     burst_len = float(mean_burst_length)
     k, m = data_shards, parity_shards
     shard_size = (frame_bytes + k - 1) // k
+    if shard_size > 1_000_000:
+        raise ValueError("shard_size exceeds 1,000,000 bytes")
     options = []
     for g in sorted(set(group_sizes)):
         if k % g or m % g:
