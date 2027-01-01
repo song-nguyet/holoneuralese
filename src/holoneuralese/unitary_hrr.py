@@ -1307,6 +1307,17 @@ def resonator_factorize_3way(
       similarity/cosine still is a reconstruction cosine, not a probability, and
       ``steps_used`` counts iterations across both attempts.
     """
+    if type(max_iters) is not int or max_iters < 0:
+        raise ValueError("max_iters must be a nonnegative integer")
+    if (
+        isinstance(convergence_tol, bool)
+        or not isinstance(convergence_tol, (int, float))
+        or not math.isfinite(float(convergence_tol))
+        or not 0.0 <= float(convergence_tol) <= 1.0
+    ):
+        raise ValueError("convergence_tol must be finite and in [0, 1]")
+    if type(retry_on_failure) is not bool:
+        raise ValueError("retry_on_failure must be a bool")
     composite_psi = np.asarray(composite_psi, dtype=np.float64)
     codebook_a = np.array(codebook_a, dtype=np.float64, copy=True)
     codebook_b = np.array(codebook_b, dtype=np.float64, copy=True)

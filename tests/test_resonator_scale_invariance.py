@@ -4,6 +4,7 @@ import numpy as np
 
 from holoneuralese.unitary_hrr import (
     bind,
+    resonator_factorize_3way,
     resonator_factorize_3way_checked,
     sample_unitary_codebook,
 )
@@ -55,6 +56,21 @@ class TestResonatorScaleInvariance(unittest.TestCase):
             out["confidence_semantics"],
             "normalized_reconstruction_cosine_threshold_not_probability",
         )
+        for bad_iters in (-1, 1.5, True, "12"):
+            with self.assertRaises(ValueError):
+                resonator_factorize_3way(
+                    x, self.a, self.b, self.c, max_iters=bad_iters
+                )
+        for bad_tol in (-0.01, 1.01, float("nan"), float("inf"), True, "0.98"):
+            with self.assertRaises(ValueError):
+                resonator_factorize_3way(
+                    x, self.a, self.b, self.c, convergence_tol=bad_tol
+                )
+        for bad_retry in (0, 1, "yes", None):
+            with self.assertRaises(ValueError):
+                resonator_factorize_3way(
+                    x, self.a, self.b, self.c, retry_on_failure=bad_retry
+                )
 
 
 if __name__ == "__main__":
