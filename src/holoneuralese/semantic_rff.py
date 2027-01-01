@@ -22,6 +22,7 @@ embedding when that behavior is required.
 
 from dataclasses import dataclass, field
 import hashlib
+import math
 import unicodedata
 from typing import List, Optional
 import numpy as np
@@ -59,6 +60,10 @@ def lightweight_text_embedding(text: str, d_emb: int = 128) -> np.ndarray:
     this preserves orthographic input but does not align meanings across
     languages. Callers can supply an external dense embedding instead.
     """
+    if not isinstance(text, str):
+        raise ValueError("text must be a string")
+    if type(d_emb) is not int or d_emb < 1:
+        raise ValueError("d_emb must be a positive integer")
     normalized = unicodedata.normalize("NFKC", text).casefold()
     cleaned = "".join(
         char if unicodedata.category(char)[0] in "LNM" else " "
@@ -113,8 +118,15 @@ class BochnerUnitaryEncoder:
             raise ValueError(f"dim must be even >= 8, got {self.dim}")
         if type(self.d_emb) is not int or self.d_emb < 1 or self.d_emb + 1 > self.dim:
             raise ValueError("d_emb must be positive and d_emb + 1 <= dim")
-        if not np.isfinite(self.gamma) or self.gamma <= 0:
+        if (
+            isinstance(self.gamma, bool)
+            or not isinstance(self.gamma, (int, float))
+            or not math.isfinite(float(self.gamma))
+            or float(self.gamma) <= 0
+        ):
             raise ValueError("gamma must be finite and positive")
+        if type(self.seed) is not int or self.seed < 0:
+            raise ValueError("seed must be a nonnegative integer")
         rng = np.random.default_rng(self.seed)
         n_interior = self.dim // 2 - 1
         self.omega = rng.normal(0.0, self.gamma, size=(n_interior, self.d_emb))

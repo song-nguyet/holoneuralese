@@ -623,19 +623,20 @@ def secure_fec_join_command(packet_paths, key_file, *, associated_data=b"",
             envelope = raw.decode("utf-8")
         except UnicodeDecodeError as exc:
             raise ValueError("AEAD envelope is not UTF-8") from exc
+    pending_window = None
     if raw[:4] == b"NTAS" or (
         envelope is not None and envelope.startswith("ntp1-aead://v1s.")
     ):
         if not isinstance(replay_db, str) or not replay_db:
             raise ValueError("--replay-db is required for sequenced packets")
-        window = SqliteReplayWindow(replay_db)
+        pending_window = SqliteReplayWindow(replay_db)
         if raw[:4] == b"NTAS":
-            frame, sequence = transport.open_sequenced_binary(
-                raw, window, associated_data=associated_data
+            frame, sequence = transport._open_sequenced_binary_authenticated(
+                raw, associated_data=associated_data
             )
         else:
-            frame, sequence = transport.open_sequenced(
-                envelope, window, associated_data=associated_data
+            frame, sequence = transport._open_sequenced_authenticated(
+                envelope, associated_data=associated_data
             )
         sequenced = True
     else:
@@ -652,6 +653,8 @@ def secure_fec_join_command(packet_paths, key_file, *, associated_data=b"",
         sequence = None
         sequenced = False
     cap, meta = decode_ntp_bytes(frame)
+    if pending_window is not None and not pending_window.accept(sequence):
+        raise ValueError("replayed or out-of-window AEAD sequence")
     uri = ntp_bytes_to_uri(frame)
     result = {
         "ntp_uri": uri,

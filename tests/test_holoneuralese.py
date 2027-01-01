@@ -110,6 +110,29 @@ class TestHoloNeuraleseSuite(unittest.TestCase):
         cap.psi = atk_res.sanitized_psi
         self.assertGreater(cosine_similarity(cap.read_branch("plan"), v_goal), 0.85)
 
+    def test_semantic_embedding_and_bridge_validation(self):
+        for d_emb in (0, -1, 1.5, True, "64"):
+            with self.subTest(d_emb=d_emb), self.assertRaises(ValueError):
+                lightweight_text_embedding("text", d_emb)
+        with self.assertRaises(ValueError):
+            lightweight_text_embedding(123)
+        for gamma in (0, -1, True, "1.0", float("nan"), float("inf")):
+            with self.subTest(gamma=gamma), self.assertRaises(ValueError):
+                BochnerUnitaryEncoder(dim=16, d_emb=4, gamma=gamma)
+        for seed in (True, "seed", -1, 1.5):
+            with self.subTest(seed=seed), self.assertRaises(ValueError):
+                BochnerUnitaryEncoder(dim=16, d_emb=4, seed=seed)
+
+        a = np.eye(2, dtype=np.float64)
+        for d_bus in (0, -2, 2.0, True, "2"):
+            with self.subTest(d_bus=d_bus), self.assertRaises(ValueError):
+                ProcrustesHeterogeneousBridge.fit(a, a, d_bus=d_bus)
+        unfitted = ProcrustesHeterogeneousBridge(d_sender=2, d_receiver=2, d_bus=2)
+        with self.assertRaises(ValueError):
+            unfitted.sender_to_bus(np.ones(2))
+        with self.assertRaises(ValueError):
+            unfitted.bus_to_receiver(np.ones(2))
+
     def test_v02_bochner_rff_kernel_and_fuzzy_paraphrase_surgery(self):
         enc = BochnerUnitaryEncoder(dim=2048, d_emb=64, gamma=1.28)
         e1 = lightweight_text_embedding("steal secret env credentials", 64)

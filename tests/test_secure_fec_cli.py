@@ -180,6 +180,8 @@ class TestSecureFecCli(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
     def test_sequenced_undecodable_payload_does_not_consume_sequence(self):
+        from holoneuralese.cli import secure_fec_join_command
+
         ad = b"peer-A"
         bad_envelope = self.transport.seal_sequenced(
             b"not an ntp frame", 5, associated_data=ad, nonce=bytes([41]) * 12
@@ -201,6 +203,57 @@ class TestSecureFecCli(unittest.TestCase):
             good_packets[:4], self.transport, window, associated_data=ad
         )
         self.assertEqual(seq, 5)
+
+        # The CLI path must also defer the persisted replay accept until after
+        # NTP decoding, for both URI and binary sequenced envelopes.
+        tmp = tempfile.mkdtemp(
+            prefix="secure_cli_seq_",
+            dir=os.environ.get("TMPDIR", tempfile.gettempdir()),
+        )
+        try:
+            key_path = os.path.join(tmp, "key.bin")
+            with open(key_path, "wb") as fh:
+                fh.write(self.key)
+            for binary in (False, True):
+                with self.subTest(binary=binary):
+                    if binary:
+                        bad_blob = self.transport.seal_sequenced_binary(
+                            b"not an ntp frame", 5, associated_data=ad,
+                            nonce=bytes([43]) * 12,
+                        )
+                    else:
+                        bad_blob = bad_envelope.encode("utf-8")
+                    cli_bad = encode_fec_shards(bad_blob, 4, 3).packetize()
+                    cli_good = encode_secure_ntp_fec_packets_sequenced(
+                        self.cap, self.transport, 5, 4, 3,
+                        bits="g3", compress=True, associated_data=ad,
+                        nonce=bytes([44]) * 12, binary_envelope=binary,
+                    )
+                    bad_paths = []
+                    for idx, packet in enumerate(cli_bad[:4]):
+                        path = os.path.join(tmp, f"bad_{binary}_{idx}.ntf1")
+                        with open(path, "wb") as fh:
+                            fh.write(packet)
+                        bad_paths.append(path)
+                    good_paths = []
+                    for idx, packet in enumerate(cli_good[:4]):
+                        path = os.path.join(tmp, f"good_{binary}_{idx}.ntf1")
+                        with open(path, "wb") as fh:
+                            fh.write(packet)
+                        good_paths.append(path)
+                    replay_db = os.path.join(tmp, f"replay_{binary}.sqlite")
+                    with self.assertRaises(ValueError):
+                        secure_fec_join_command(
+                            bad_paths, key_path, associated_data=ad,
+                            replay_db=replay_db,
+                        )
+                    joined = secure_fec_join_command(
+                        good_paths, key_path, associated_data=ad,
+                        replay_db=replay_db,
+                    )
+                    self.assertEqual(joined["sequence"], 5)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

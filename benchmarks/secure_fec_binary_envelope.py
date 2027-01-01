@@ -107,6 +107,7 @@ def main():
                     and meta == expected_meta
                 ):
                     verified += 1
+            assert verified == 20, f"binary erasure patterns: {verified}/20"
             max_group_loss = m // GROUP_SIZE
             total_groups = len(bin_grouped)
             g_rng = np.random.default_rng(
@@ -134,6 +135,7 @@ def main():
                     and meta == expected_meta
                 ):
                     g_verified += 1
+            assert g_verified == 20, f"grouped erasure patterns: {g_verified}/20"
 
             # Forged binary valid-FEC message with tampered ciphertext.
             tampered_env = bytearray(

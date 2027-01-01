@@ -103,6 +103,8 @@ class ProcrustesHeterogeneousBridge:
             raise ValueError("trim_fraction must be finite and in [0, 1)")
         if type(trim_iters) is not int or trim_iters < 0:
             raise ValueError("trim_iters must be a nonnegative integer")
+        if d_bus is not None and (type(d_bus) is not int or d_bus < 1):
+            raise ValueError("d_bus must be a positive integer or None")
 
         d_a, d_b = a_raw.shape[1], b_raw.shape[1]
         target_bus = d_bus if d_bus is not None else max(d_a, d_b)
@@ -145,6 +147,8 @@ class ProcrustesHeterogeneousBridge:
 
     def sender_to_bus(self, h_sender: np.ndarray) -> np.ndarray:
         """Maps sender hidden state(s) onto the aligned normalized shared bus."""
+        if self.w_ortho is None:
+            raise ValueError("bridge must be fitted before use")
         arr = np.asarray(h_sender, dtype=np.float64)
         single = arr.ndim == 1
         if arr.ndim not in (1, 2) or arr.shape[-1] != self.d_sender:
@@ -155,6 +159,8 @@ class ProcrustesHeterogeneousBridge:
 
     def bus_to_receiver(self, h_bus: np.ndarray) -> np.ndarray:
         """Truncates bus vector(s) to receiver width and normalizes each row."""
+        if self.w_ortho is None:
+            raise ValueError("bridge must be fitted before use")
         arr = np.asarray(h_bus, dtype=np.float64)
         single = arr.ndim == 1
         if arr.ndim not in (1, 2) or arr.shape[-1] != self.d_bus:
