@@ -130,7 +130,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 166 mathematical & MCP JSON-RPC unit tests
+# Run all 167 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -1304,12 +1304,19 @@ mixed erasure+corrupted-packet patterns with `ignore_corrupt=True` (CRC-failed
 packets skipped within the same loss budget). Also exposed via CLI
 (`fec-split`/`fec-join`, `--ignore-corrupt`) and MCP (`holo_fec_split` /
 `holo_fec_join`, base64 packets); frame<->URI conversion preserves exact
-quantization bytes (`normalize_ntp_bytes`, `ntp_bytes_to_uri`). Payload
+quantization bytes (`normalize_ntp_bytes`, `ntp_bytes_to_uri`). GF(256)
+matmul inner-dimension broadcasting speeds dense matmul 2.0–5.8× at
+16/32/64-square shapes (8×4 encode-shape 0.87×, decode-shape 1.19×), and an
+all-data-shards systematic fast path decodes in 0.031–0.190 ms (8–23× faster
+than mixed recovery on the same payload); mixed decode 0.72–3.63 ms per
+4–8 KB on one host (`benchmarks/fec_speed.py` ->
+`fec_speed_results.jsonl`, [`FEC speed`](docs/fec_speed.md)). Payload
 bytes below exclude headers; independent erasure model only; owner-run
 synthetic, not independent replication. Details:
 [`NTP erasure FEC`](docs/ntp_erasure_fec.md); raw rows:
 `benchmarks/ntp_erasure_fec_results.jsonl`,
-`benchmarks/ntp_fec_packets_results.jsonl`.
+`benchmarks/ntp_fec_packets_results.jsonl`,
+`benchmarks/fec_speed_results.jsonl`.
 
 ## Binary NTP1 wire API (2026-12-30)
 

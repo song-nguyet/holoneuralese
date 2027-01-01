@@ -184,8 +184,18 @@ responsibility (e.g., AEADTransport per shard with replay policy). Latency
 slots assume one shard per slot; parallel transmission can reduce wall time
 but not bandwidth.
 
+## Performance notes
+
+GF(256) arithmetic is pure Python/NumPy. Decode uses an inner-dimension
+broadcast matmul (2.0–5.8× faster than the legacy row loop at 16/32/64-square
+shapes), a systematic fast path when all `k` data shards are present, and a
+bounded `lru_cache(128)` of read-only selected-inverse matrices; see
+`docs/fec_speed.md` and `benchmarks/fec_speed_results.jsonl` for measured
+timings and caveats.
+
 ## Reproduction
 
 ```sh
 PYTHONPATH=src python benchmarks/ntp_erasure_fec.py
+PYTHONPATH=src python benchmarks/fec_speed.py
 ```

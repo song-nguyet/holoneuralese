@@ -258,6 +258,49 @@ class TestReedSolomonFec(unittest.TestCase):
         self.assertEqual(meta, expected_meta)
         np.testing.assert_allclose(decoded.psi, expected.psi, atol=1e-12)
 
+    def test_gf_matmul_matches_reference_and_fast_paths(self):
+        from holoneuralese.fec import _gf_mat_mul, _selected_inverse
+
+        def reference(a, b):
+            out = np.zeros((a.shape[0], b.shape[1]), dtype=np.uint8)
+            for i in range(a.shape[0]):
+                acc = out[i]
+                for t in range(a.shape[1]):
+                    coeff = int(a[i, t])
+                    if coeff:
+                        acc ^= _MUL[coeff][b[t]]
+            return out
+
+        from holoneuralese.fec import _MUL
+        rng = np.random.default_rng(41)
+        for rows, inner, cols in (
+            (1, 1, 1), (4, 8, 64), (8, 8, 1024), (16, 16, 256),
+        ):
+            a = rng.integers(0, 256, (rows, inner), dtype=np.uint8)
+            b = rng.integers(0, 256, (inner, cols), dtype=np.uint8)
+            np.testing.assert_array_equal(
+                _gf_mat_mul(a, b), reference(a, b)
+            )
+        # Zero rows/columns and identity behave exactly.
+        a = np.zeros((4, 4), dtype=np.uint8)
+        a[0, 0] = 1
+        b = rng.integers(0, 256, (4, 16), dtype=np.uint8)
+        out = _gf_mat_mul(a, b)
+        self.assertFalse(out[1:].any())
+        np.testing.assert_array_equal(out[0], b[0])
+        with self.assertRaises(ValueError):
+            _gf_mat_mul(np.zeros((2, 3), dtype=np.uint8),
+                        np.zeros((4, 2), dtype=np.uint8))
+
+        inv = _selected_inverse(4, 3, (0, 1, 2, 3))
+        self.assertFalse(inv.flags.writeable)
+        self.assertIs(_selected_inverse(4, 3, (0, 1, 2, 3)), inv)
+        # Systematic fast path: all k data shards available, extra parity ignored.
+        data = bytes((i * 19 + 5) % 256 for i in range(137))
+        shards = encode_fec_shards(data, 4, 3)
+        self.assertEqual(shards.decode(shards.shards), data)
+        self.assertEqual(decode_fec_packets(shards.packetize()), data)
+
     def test_ntp_bytes_uri_normalization_helpers(self):
         d, seed = 128, 13
         _, cb = sample_unitary_codebook(["m", "n"], d, seed)

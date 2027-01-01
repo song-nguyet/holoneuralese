@@ -27,6 +27,7 @@ confidentiality/authenticity is needed.
 """
 
 from dataclasses import dataclass
+from functools import lru_cache
 import struct
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple, Union
 import zlib
@@ -84,18 +85,24 @@ def _gf_pow(a: int, power: int) -> int:
 
 
 def _gf_mat_mul(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """Matrix multiplication over GF(256) for byte arrays."""
+    """Matrix multiplication over GF(256) for byte arrays.
+
+    Loops over the inner dimension ``t`` and broadcasts each coefficient
+    column/row product across the whole output matrix, reducing Python loop
+    overhead from ``rows * inner`` to ``inner`` iterations versus a
+    row/t-inner reference implementation.
+    """
     a = np.asarray(a, dtype=np.uint8)
     b = np.asarray(b, dtype=np.uint8)
     if a.ndim != 2 or b.ndim != 2 or a.shape[1] != b.shape[0]:
         raise ValueError("GF matrix shapes are incompatible")
     out = np.zeros((a.shape[0], b.shape[1]), dtype=np.uint8)
-    for i in range(a.shape[0]):
-        acc = out[i]
-        for t in range(a.shape[1]):
-            coeff = int(a[i, t])
-            if coeff:
-                acc ^= _MUL[coeff][b[t]]
+    for t in range(a.shape[1]):
+        col = a[:, t]
+        row = b[t]
+        if not col.any() or not row.any():
+            continue
+        out ^= _MUL[col[:, None], row[None, :]]
     return out
 
 
@@ -153,6 +160,17 @@ def _generator_matrix(data_shards: int, parity_shards: int) -> np.ndarray:
     return gen
 
 
+@lru_cache(maxsize=128)
+def _selected_inverse(
+    data_shards: int, parity_shards: int, indices: Tuple[int, ...]
+) -> np.ndarray:
+    """Return a cached, read-only inverse of the selected generator rows."""
+    gen = _generator_matrix(data_shards, parity_shards)
+    inv = _gf_invert_matrix(gen[list(indices)])
+    inv.flags.writeable = False
+    return inv
+
+
 def _reconstruct_bytes(
     data_shards: int,
     parity_shards: int,
@@ -165,10 +183,12 @@ def _reconstruct_bytes(
         raise ValueError(
             f"need at least {data_shards} shards, got {len(entries)}"
         )
-    indices = sorted(entries)[:data_shards]
-    gen = _generator_matrix(data_shards, parity_shards)
-    selected = gen[indices]
-    inv = _gf_invert_matrix(selected)
+    indices = tuple(sorted(entries)[:data_shards])
+    if indices == tuple(range(data_shards)):
+        # Systematic code: the first k shards are the original data shards.
+        raw = b"".join(entries[idx] for idx in indices)
+        return raw[:original_length]
+    inv = _selected_inverse(data_shards, parity_shards, indices)
     vectors = np.vstack([
         np.frombuffer(entries[idx], dtype=np.uint8)
         for idx in indices

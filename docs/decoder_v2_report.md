@@ -362,6 +362,19 @@ Negative-frame overhead is ~6.5–8.7 B per compressed g3 frame (x2 total still
 unauthenticated (CRC32 only). Owner-run synthetic, not independent
 replication. Details: `docs/polarity_diversity.md`.
 
+### 2.20 GF(256) FEC matmul and systematic fast path
+
+`benchmarks/fec_speed.py` -> `fec_speed_results.jsonl` (four `(k,m,shard)`
+configs, warm generator-matrix cache, exact equality assertions): replacing
+the row-oriented GF(256) matmul with inner-dimension broadcasting gives
+**2.03–5.84×** dense matmul speedup at 16/32/64-square shapes (8×4
+encode-shape 0.87×, decode-shape 1.19×). A systematic all-data-shards fast
+path decodes in **0.031–0.190 ms** (8–23× faster than mixed recovery on the
+same payload); mixed data+parity decode is 0.72–3.63 ms per 4–8 KB on the
+test host. A bounded `lru_cache(128)` caches read-only selected-inverse
+matrices; its timing effect was small in this benchmark. Microbenchmark on
+one host, not independent replication. Details: `docs/fec_speed.md`.
+
 ## 3. What is still not established
 
 1. **No real learned-embedding decoder study.** The text codebook uses hashed
