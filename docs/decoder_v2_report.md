@@ -407,8 +407,11 @@ ciphertexts and wrong key/context were rejected. Sequenced variants
 replays/out-of-window sequences, and failed AEAD does not consume window
 state; sequenced envelope adds 3 B for one-digit sequences (787→790 B K=16;
 911→914 B K=48). `SqliteReplayWindow` persists/serializes replay state across
-restarts and local instances sharing a SQLite file (~9.33 ms/op vs 0.001 ms/op
-in-memory on the owner host), accepted by the sequenced AEAD/FEC APIs. Owner-run
+restarts and local instances sharing a SQLite file. `PersistentSqliteReplayWindow`
+(cached WAL connection, subclass of `ReplayWindow`) improves fresh accepts
+from ~4.98 ms/op to ~0.73 ms/op and replay rejection from ~0.293 ms/op to
+~0.0197 ms/op (~6.9× combined: 3.42→0.496 ms/op) on the same benchmark run;
+accepted by the sequenced AEAD/FEC APIs. Owner-run
 synthetic; nonce uniqueness, tamper-evident/durable storage, and distributed
 replay state remain caller-owned. Details: `docs/secure_fec_pipeline.md`,
 `docs/persistent_replay_window.md`.

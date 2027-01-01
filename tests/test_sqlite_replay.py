@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..",
 from holoneuralese import (
     AEADTransport,
     HolographicThoughtCapsule,
+    PersistentSqliteReplayWindow,
     ReplayWindow,
     SqliteReplayWindow,
     decode_secure_ntp_fec_packets_sequenced,
@@ -93,6 +94,39 @@ class TestSqliteReplayWindow(unittest.TestCase):
                 args.update(kwargs)
                 with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                     SqliteReplayWindow(**args)
+
+            # Cached-connection persistent variant: same bounds, reopen
+            # persistence, cross-instance sharing, and close semantics.
+            ppath = self._path("persistent")
+            self._cleanup(ppath)
+            try:
+                persistent = PersistentSqliteReplayWindow(ppath, window_size=8)
+                self.assertIsInstance(persistent, ReplayWindow)
+                self.assertEqual(persistent.journal_mode, "WAL")
+                self.assertTrue(persistent.accept(10))
+                self.assertFalse(persistent.accept(10))
+                self.assertTrue(persistent.accept(14))
+                persistent.close()
+                with self.assertRaises(ValueError):
+                    persistent.accept(15)
+                reopened_p = PersistentSqliteReplayWindow(ppath, window_size=8)
+                self.assertFalse(reopened_p.accept(10))
+                self.assertTrue(reopened_p.accept(15))
+                self.assertFalse(reopened_p.accept(14))
+                other_instance = PersistentSqliteReplayWindow(ppath, window_size=8)
+                self.assertFalse(other_instance.accept(15))
+                self.assertTrue(other_instance.accept(16))
+                self.assertTrue(reopened_p.accept(17))
+                self.assertFalse(other_instance.accept(17))
+                reopened_p.close()
+                other_instance.close()
+                for bad_mode in ("OFF", "MEMORY", "wal", "", None):
+                    with self.subTest(bad_mode=bad_mode), self.assertRaises(ValueError):
+                        PersistentSqliteReplayWindow(
+                            ppath, window_size=8, journal_mode=bad_mode
+                        )
+            finally:
+                self._cleanup(ppath)
         finally:
             self._cleanup(path)
 

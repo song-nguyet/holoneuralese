@@ -77,6 +77,7 @@ from .channel_robust import (
     decode_capsule_diverse,
 )
 from .aead_transport import AEADTransport, ReplayWindow, SqliteReplayWindow
+from .persistent_replay import PersistentSqliteReplayWindow
 
 __version__ = "2.1.0"
 __all__ = [
@@ -89,6 +90,7 @@ __all__ = [
     "AEADTransport",
     "ReplayWindow",
     "SqliteReplayWindow",
+    "PersistentSqliteReplayWindow",
     "winsorize_channel_impulses",
     "decode_capsule_robust",
     "combine_diverse_capsules",

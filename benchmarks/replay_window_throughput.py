@@ -18,7 +18,11 @@ import time
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")))
 
-from holoneuralese import ReplayWindow, SqliteReplayWindow
+from holoneuralese import (
+    PersistentSqliteReplayWindow,
+    ReplayWindow,
+    SqliteReplayWindow,
+)
 
 OUT = os.path.join(
     os.path.dirname(__file__), "replay_window_throughput_results.jsonl"
@@ -37,55 +41,78 @@ def cleanup(path):
             os.remove(path + ext)
 
 
+def make_window(kind, db_path):
+    if kind == "sqlite":
+        return SqliteReplayWindow(db_path, window_size=WINDOW_SIZE)
+    if kind == "persistent":
+        return PersistentSqliteReplayWindow(db_path, window_size=WINDOW_SIZE)
+    return ReplayWindow(window_size=WINDOW_SIZE)
+
+
 def run_backend(kind):
-    total_ops = []
-    accepted_counts = []
+    fresh_ops = []
+    replay_ops = []
     for trial in range(TRIALS):
         tmp = os.environ.get("TMPDIR", "/tmp")
         db_path = os.path.join(
             tmp, f"replay_bench_{os.getpid()}_{kind}_{trial}.sqlite"
         )
-        if kind == "sqlite":
+        if kind != "memory":
             cleanup(db_path)
-            window = SqliteReplayWindow(db_path, window_size=WINDOW_SIZE)
-        else:
-            window = ReplayWindow(window_size=WINDOW_SIZE)
-        accepted = sum(1 for seq in SEQ if window.accept(seq))
-        del window
-        accepted_counts.append(accepted)
-        if kind == "sqlite":
-            # Reopen the existing database to measure persistent restart state.
-            window = SqliteReplayWindow(db_path, window_size=WINDOW_SIZE)
-        else:
-            window = ReplayWindow(window_size=WINDOW_SIZE)
+        window = make_window(kind, db_path)
         t0 = time.perf_counter()
-        accepted2 = sum(1 for seq in SEQ if window.accept(seq))
-        elapsed = time.perf_counter() - t0
+        accepted_fresh = sum(1 for seq in FRESH if window.accept(seq))
+        fresh_elapsed = time.perf_counter() - t0
+        assert accepted_fresh == len(FRESH)
+        if kind != "memory":
+            # Reopen the existing database to measure persistent restart state.
+            del window
+            window = make_window(kind, db_path)
+        t0 = time.perf_counter()
+        accepted_replays = sum(1 for seq in REPLAYS if window.accept(seq))
+        replay_elapsed = time.perf_counter() - t0
+        assert accepted_replays == 0
         del window
-        if kind == "sqlite":
+        if kind != "memory":
             cleanup(db_path)
-        expected_second = 0 if kind == "sqlite" else accepted
-        assert accepted2 == expected_second, (kind, accepted2, accepted)
-        total_ops.append(elapsed * 1000.0 / len(SEQ))
-    mean_ms = sum(total_ops) / len(total_ops)
+        fresh_ops.append(fresh_elapsed * 1000.0 / len(FRESH))
+        replay_ops.append(replay_elapsed * 1000.0 / len(REPLAYS))
+    fresh_mean = sum(fresh_ops) / len(fresh_ops)
+    replay_mean = sum(replay_ops) / len(replay_ops)
+    combined_mean = (
+        fresh_mean * len(FRESH) + replay_mean * len(REPLAYS)
+    ) / len(SEQ)
+    backend_name = "persistent_sqlite" if kind == "persistent" else kind
     return {
         "experiment": "replay_window_throughput",
-        "backend": kind,
+        "backend": backend_name,
         "window_size": WINDOW_SIZE,
+        "journal_mode": (
+            "WAL" if kind == "persistent"
+            else "DELETE" if kind == "sqlite"
+            else None
+        ),
         "operations_per_trial": len(SEQ),
         "fresh_sequences": len(FRESH),
+        "accepted_fresh_per_trial": len(FRESH),
         "replay_attempts": len(REPLAYS),
-        "accepted_per_trial": accepted_counts[0],
+        "accepted_replays_per_trial": 0,
         "trials": TRIALS,
-        "mean_ms_per_op": round(mean_ms, 6),
-        "min_ms_per_op": round(min(total_ops), 6),
-        "max_ms_per_op": round(max(total_ops), 6),
-        "ops_per_sec": round(1000.0 / mean_ms, 1),
+        "fresh_mean_ms_per_op": round(fresh_mean, 6),
+        "fresh_ops_per_sec": round(1000.0 / fresh_mean, 1),
+        "replay_mean_ms_per_op": round(replay_mean, 6),
+        "replay_ops_per_sec": round(1000.0 / replay_mean, 1),
+        "mean_ms_per_op": round(combined_mean, 6),
+        "ops_per_sec": round(1000.0 / combined_mean, 1),
     }
 
 
 def main():
-    rows = [run_backend("memory"), run_backend("sqlite")]
+    rows = [
+        run_backend("memory"),
+        run_backend("sqlite"),
+        run_backend("persistent"),
+    ]
     with open(OUT, "w", encoding="utf-8") as fh:
         for row in rows:
             fh.write(json.dumps(row) + "\n")

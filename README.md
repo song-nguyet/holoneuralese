@@ -191,11 +191,12 @@ associated data; it does **not** provide replay rejection by itself.
 Use unique 96-bit nonces per key. For replay protection, include a message
 sequence in associated data and enforce a receiver-side replay window. The
 package provides a thread-safe in-process `ReplayWindow` for bounded
-reordering and a SQLite-backed `SqliteReplayWindow` that persists state across
-restarts and serializes decisions across instances sharing a local database
-(~3.1k ops/s vs ~575k ops/s in-memory on the owner host); protect the database
-file and coordinate state yourself across machines. See the
-[`AESGCM` API documentation](https://cryptography.io/en/stable/hazmat/primitives/aead/).
+reordering and a SQLite-backed `SqliteReplayWindow` (`PersistentSqliteReplayWindow`
+keeps a cached WAL connection: ~2.0k combined ops/s vs ~292 ops/s per-call
+SQLite and ~641k ops/s in-memory on the owner host) that persists state across
+restarts and serializes decisions across instances sharing a local database;
+protect the database file and coordinate state yourself across machines. See
+the [`AESGCM` API documentation](https://cryptography.io/en/stable/hazmat/primitives/aead/).
 
 ```python
 from holoneuralese import AEADTransport, ReplayWindow

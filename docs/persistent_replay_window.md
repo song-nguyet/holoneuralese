@@ -12,9 +12,22 @@ and share replay state locally without changing the sequenced AEAD/FEC API?
 
 ## API
 
-`SqliteReplayWindow(db_path, window_size=64, *, timeout=30.0)` implements the
-same `accept(sequence) -> bool` interface as `ReplayWindow` and is accepted
-wherever `ReplayWindow` is accepted:
+Two classes implement the same persistent interface:
+
+- `SqliteReplayWindow(db_path, window_size=64, *, timeout=30.0)`: opens a
+  SQLite connection per `accept` (default DELETE journal mode); state table
+  `replay_window_state`. Existing, simple/slow path.
+- `PersistentSqliteReplayWindow(db_path, window_size=64, *, timeout=30.0,
+  journal_mode="WAL")` (subclass of `ReplayWindow`, so accepted everywhere a
+  replay window is accepted): keeps one cached SQLite connection per instance
+  (`check_same_thread=False` guarded by a lock), sets `WAL` by default, and
+  uses table `persistent_replay_state`. Call `close()` when done (`__del__`
+  closes best-effort). One cached connection is not fork-shared; create an
+  instance per process/thread group. Do not mix the two classes on one file
+  (separate state tables).
+
+Both implement the same `accept(sequence) -> bool` interface as `ReplayWindow`
+and are accepted wherever `ReplayWindow` is accepted:
 
 - `AEADTransport.open_sequenced(envelope, window, associated_data=...)`
 - `decode_secure_ntp_fec_packets_sequenced(...)` /
@@ -31,25 +44,38 @@ bounded-reordering transition as `ReplayWindow` is shared via
 instances/processes sharing the database serialize decisions through SQLite
 write locking; a failed AEAD/open or rejected sequence does not mutate state.
 
+### Cached-connection variant
+
+`PersistentSqliteReplayWindow(db_path, window_size=64, *, timeout=30.0,
+journal_mode="WAL")` (`src/holoneuralese/persistent_replay.py`, subclass of
+`ReplayWindow` so all sequenced APIs accept it) stores state in a separate
+`persistent_replay_state` table and keeps one connection open per instance
+(`check_same_thread=False`, guarded by the instance lock). It uses WAL journal
+mode by default and one `BEGIN IMMEDIATE` transaction per `accept`; `close()`
+releases the connection (also best-effort in `__del__`). Do not mix the two
+window classes on one database file (separate tables); both preserve local
+restart/cross-instance semantics. WAL creates `-wal`/`-shm` sidecar files.
+
 ## Benchmark
 
-`window_size=64`, 200 fresh increasing sequences + 100 replay/old attempts
-(all rejected), 3 fresh-window trials per backend on the owner host. The
-second 300-operation timed pass reopens the SQLite database (and creates a
-fresh in-memory window) before replaying the same trace:
+`window_size=64`, 3 fresh-window trials per backend on the owner host:
+each trial times 200 fresh increasing accepts (all accepted), then reopens the
+SQLite database (for memory the window keeps state) and times 100 stale/replay
+attempts (all rejected).
 
-| backend | accepted/trial | mean ms/op | min–max ms/op | ops/sec |
-|---|---:|---:|---:|---:|
-| memory `ReplayWindow` | 200 | 0.001738 | 0.001712–0.001762 | ~575,447 |
-| SQLite `SqliteReplayWindow` | 200 | 0.317956 | 0.298708–0.330150 | ~3,145 |
+| backend | fresh ms/op | fresh ops/s | replay-reject ms/op | replay ops/s | combined ms/op | combined ops/s |
+|---|---:|---:|---:|---:|---:|---:|
+| memory `ReplayWindow` | 0.001844 | ~542,156 | 0.000989 | ~1,011,146 | 0.001559 | ~641,307 |
+| `SqliteReplayWindow` | 4.984072 | ~200.6 | 0.293060 | ~3,412 | 3.420401 | ~292.4 |
+| `PersistentSqliteReplayWindow` (WAL, cached conn) | **0.734699** | **~1,361** | **0.019693** | **~50,780** | **0.496364** | **~2,015** |
 
-Persistent state costs about two orders of magnitude more latency than the
-in-memory window on this host because each operation uses a connection plus a
-`BEGIN IMMEDIATE`/commit transaction with durable SQLite defaults (the
-reopened-window pass adds explicit restart persistence). It is intended for
-replay defense where restart/cross-instance persistence matters, not
-high-throughput packet processing; batching or an embedded store with weaker
-durability tradeoffs is not implemented here.
+The cached-connection WAL variant accepts fresh sequences ~6.8× faster and
+rejects replays ~15× faster than the per-call-connection `SqliteReplayWindow`
+on this run (~6.9× combined); it remains much slower than the in-memory
+window because each accepted sequence still commits a durable SQLite
+transaction. It is intended for replay defense where restart/cross-instance
+persistence matters, not high-throughput packet processing. Host load shifts
+absolute numbers between runs; ratios are from the same run.
 
 ## Caveats
 
