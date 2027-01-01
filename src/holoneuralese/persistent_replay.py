@@ -73,7 +73,13 @@ class PersistentSqliteReplayWindow(ReplayWindow):
             try:
                 current = conn.execute("PRAGMA journal_mode").fetchone()
                 if current is None or str(current[0]).upper() != journal_mode:
-                    conn.execute(f"PRAGMA journal_mode={journal_mode}")
+                    applied = conn.execute(
+                        f"PRAGMA journal_mode={journal_mode}"
+                    ).fetchone()
+                    if applied is None or str(applied[0]).upper() != journal_mode:
+                        raise ValueError(
+                            "replay window journal_mode could not be applied"
+                        )
                 conn.execute("BEGIN IMMEDIATE")
                 conn.execute(
                     f"CREATE TABLE IF NOT EXISTS {_TABLE} ("

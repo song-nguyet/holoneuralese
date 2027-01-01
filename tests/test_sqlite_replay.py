@@ -156,6 +156,52 @@ class TestSqliteReplayWindow(unittest.TestCase):
         finally:
             self._cleanup(path)
 
+    def test_persistent_window_rejects_unapplied_journal_mode(self):
+        import sqlite3
+        from unittest import mock
+        import holoneuralese.persistent_replay as pr
+
+        path = self._path("journal_mode")
+        self._cleanup(path)
+        real_connect = sqlite3.connect
+
+        class _Cursor:
+            def __init__(self, row):
+                self._row = row
+
+            def fetchone(self):
+                return self._row
+
+        class _RefusingConnection:
+            def __init__(self, conn):
+                self._conn = conn
+
+            def execute(self, sql, params=()):
+                upper = sql.strip().upper()
+                if upper == "PRAGMA JOURNAL_MODE" or upper.startswith(
+                    "PRAGMA JOURNAL_MODE="
+                ):
+                    return _Cursor(("delete",))
+                return self._conn.execute(sql, params)
+
+            def close(self):
+                self._conn.close()
+
+            def __getattr__(self, name):
+                return getattr(self._conn, name)
+
+        def fake_connect(*args, **kwargs):
+            return _RefusingConnection(real_connect(*args, **kwargs))
+
+        try:
+            with mock.patch.object(pr.sqlite3, "connect", fake_connect):
+                with self.assertRaises(ValueError):
+                    PersistentSqliteReplayWindow(
+                        path, window_size=8, journal_mode="WAL"
+                    )
+        finally:
+            self._cleanup(path)
+
     def test_concurrent_instances_and_sequenced_aead_integration(self):
         path = self._path("concurrent")
         self._cleanup(path)
