@@ -132,6 +132,14 @@ class TestHoloNeuraleseSuite(unittest.TestCase):
             unfitted.sender_to_bus(np.ones(2))
         with self.assertRaises(ValueError):
             unfitted.bus_to_receiver(np.ones(2))
+        enc = BochnerUnitaryEncoder(dim=16, d_emb=4, gamma=1.0)
+        self.assertAlmostEqual(
+            enc.theoretical_kernel_similarity([1.0, 0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]),
+            1.0,
+        )
+        for bad_emb in ([1.0, 0.0, 0.0], [1.0, 0.0, 0.0, float("nan")]):
+            with self.assertRaises(ValueError):
+                enc.theoretical_kernel_similarity(bad_emb, np.ones(4))
 
     def test_v02_bochner_rff_kernel_and_fuzzy_paraphrase_surgery(self):
         enc = BochnerUnitaryEncoder(dim=2048, d_emb=64, gamma=1.28)
