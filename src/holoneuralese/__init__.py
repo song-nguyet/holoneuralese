@@ -22,6 +22,7 @@ from .semantic_rff import BochnerUnitaryEncoder, lightweight_text_embedding
 from .episodic_memory import EpisodicMemoryStore
 from .native_accel import fast_bind, fast_unbind, is_rust_ffi_active
 from .procrustes_bridge import ProcrustesHeterogeneousBridge
+from .cca_bridge import CCAHeterogeneousBridge
 from .stego_firewall import HolographicStegoFirewall
 from .capsule import (
     encode_ntp_uri,
@@ -123,6 +124,7 @@ __all__ = [
     "fast_unbind",
     "is_rust_ffi_active",
     "ProcrustesHeterogeneousBridge",
+    "CCAHeterogeneousBridge",
     "HolographicStegoFirewall",
     "encode_ntp_uri",
     "decode_ntp_uri",
