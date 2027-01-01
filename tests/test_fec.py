@@ -887,6 +887,7 @@ class TestReedSolomonFec(unittest.TestCase):
             (2, 1, -0.1, 4.0), (2, 1, 1.1, 4.0), (2, 1, True, 4.0),
             (2, 1, 0.2, 0.5), (2, 1, 0.2, True), (2, 1, 0.2, "4"),
             (2, 1, float("nan"), 4.0), (2, 1, 0.2, float("inf")),
+            (2, 1, 10**400, 4.0), (2, 1, 0.2, 10**400),
         ):
             with self.subTest(burst_args=burst_args), self.assertRaises(ValueError):
                 burst_loss_success_probability(*burst_args)
