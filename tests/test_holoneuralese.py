@@ -231,7 +231,7 @@ class TestHoloNeuraleseSuite(unittest.TestCase):
 
             # Verify MCP exposes all 17 tools (incl. joint decode, reconstruct, memory CRUD/export)
             tlist = handle_jsonrpc_request({"jsonrpc": "2.0", "id": 10, "method": "tools/list"})
-            self.assertEqual(len(tlist["result"]["tools"]), 18)
+            self.assertEqual(len(tlist["result"]["tools"]), 19)
             names = {t["name"] for t in tlist["result"]["tools"]}
             self.assertIn("holo_decode_all", names)
             self.assertIn("holo_reconstruct", names)
@@ -242,6 +242,7 @@ class TestHoloNeuraleseSuite(unittest.TestCase):
             self.assertIn("holo_fec_split", names)
             self.assertIn("holo_fec_join", names)
             self.assertIn("holo_fec_inspect", names)
+            self.assertIn("holo_fec_plan", names)
             self.assertIn("holo_diversity_frames", names)
         finally:
             for ext in ("", "-wal", "-shm"):

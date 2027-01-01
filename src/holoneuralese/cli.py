@@ -42,6 +42,7 @@ from .fec import (
     encode_ntp_fec_shards,
     decode_fec_packets,
     inspect_fec_packets,
+    plan_fec_options,
 )
 from .mcp_server import main as run_mcp_stdio
 
@@ -440,6 +441,18 @@ def fec_split_command(capsule, data_shards=8, parity_shards=4, *,
     }
 
 
+def fec_plan_command(frame_bytes, data_shards=8, parity_shards=4,
+                     group_sizes=(1, 2, 4, 8), mean_packet_loss=0.0,
+                     mean_burst_length=1.0):
+    """Compare FEC packet grouping options by bytes and exact loss success."""
+    return plan_fec_options(
+        frame_bytes, data_shards, parity_shards,
+        group_sizes=group_sizes,
+        mean_packet_loss=mean_packet_loss,
+        mean_burst_length=mean_burst_length,
+    )
+
+
 def fec_inspect_command(packet_paths, *, ignore_corrupt=False):
     """Inspect Reed-Solomon FEC packet files without decoding the payload."""
     if not isinstance(packet_paths, (list, tuple)) or not packet_paths:
@@ -831,6 +844,17 @@ def main(argv=None):
     p_fsinsp.add_argument("--packet", action="append", required=True)
     p_fsinsp.add_argument("--ignore-corrupt", action="store_true")
 
+    p_fsplan = sub.add_parser(
+        "fec-plan",
+        help="Compare NTF1/NTG1 FEC group options by bytes and exact loss success",
+    )
+    p_fsplan.add_argument("--frame-bytes", type=int, required=True)
+    p_fsplan.add_argument("--k", dest="data_shards", type=int, default=8)
+    p_fsplan.add_argument("--m", dest="parity_shards", type=int, default=4)
+    p_fsplan.add_argument("--group-sizes", type=str, default="1,2,4,8")
+    p_fsplan.add_argument("--mean-packet-loss", type=float, default=0.0)
+    p_fsplan.add_argument("--mean-burst-length", type=float, default=1.0)
+
     p_fjoin = sub.add_parser(
         "fec-join",
         help="Reconstruct a capsule from Reed-Solomon FEC packet files",
@@ -1009,6 +1033,18 @@ def main(argv=None):
         elif args.cmd == "fec-inspect":
             result = fec_inspect_command(
                 args.packet, ignore_corrupt=args.ignore_corrupt
+            )
+            print(json.dumps(result, indent=2))
+        elif args.cmd == "fec-plan":
+            groups = [
+                int(x.strip()) for x in args.group_sizes.split(",")
+                if x.strip()
+            ]
+            result = fec_plan_command(
+                args.frame_bytes, args.data_shards, args.parity_shards,
+                group_sizes=groups,
+                mean_packet_loss=args.mean_packet_loss,
+                mean_burst_length=args.mean_burst_length,
             )
             print(json.dumps(result, indent=2))
         elif args.cmd == "fec-join":

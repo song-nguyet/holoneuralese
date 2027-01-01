@@ -32,6 +32,7 @@ from holoneuralese import (
     erasure_recovery_probability,
     inspect_fec_packets,
     normalize_ntp_bytes,
+    plan_fec_options,
     ntp_bytes_to_uri,
     sample_unitary_codebook,
 )
@@ -715,6 +716,113 @@ class TestReedSolomonFec(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_plan_fec_options_library_cli_and_mcp(self):
+        from holoneuralese.cli import fec_plan_command, main as cli_main
+        from holoneuralese.mcp_server import handle_jsonrpc_request
+
+        plan = plan_fec_options(
+            637, 8, 8,
+            group_sizes=(1, 2, 3, 4, 8),
+            mean_packet_loss=0.1, mean_burst_length=4.0,
+        )
+        self.assertEqual(plan["frame_bytes"], 637)
+        self.assertEqual(plan["shard_size"], 80)
+        self.assertEqual(plan["total_shards"], 16)
+        opts = {item["group_size"]: item for item in plan["options"]}
+        self.assertEqual(sorted(opts), [1, 2, 4, 8])  # 3 does not divide 8
+        self.assertEqual(opts[1]["packet_format"], "NTF1")
+        self.assertEqual(opts[1]["packet_count"], 16)
+        self.assertEqual(opts[1]["total_bytes"], 1584)
+        self.assertEqual(opts[1]["erasure_tolerance_packets"], 8)
+        self.assertEqual(opts[4]["packet_format"], "NTG1")
+        self.assertEqual(opts[4]["packet_count"], 4)
+        self.assertEqual(opts[4]["total_bytes"], 1360)
+        self.assertEqual(opts[4]["erasure_tolerance_packets"], 2)
+        self.assertEqual(opts[8]["packet_count"], 2)
+        self.assertEqual(opts[8]["total_bytes"], 1320)
+        self.assertEqual(opts[8]["erasure_tolerance_packets"], 1)
+        self.assertGreater(opts[1]["total_bytes"], opts[4]["total_bytes"])
+        self.assertGreater(
+            opts[1]["burst_success_probability"],
+            opts[4]["burst_success_probability"],
+        )
+        self.assertAlmostEqual(
+            opts[1]["burst_success_probability"], 0.9649, places=4
+        )
+        self.assertLessEqual(
+            opts[4]["burst_success_probability"],
+            opts[4]["independent_success_probability"],
+        )
+
+        for kwargs in (
+            {"frame_bytes": 0},
+            {"frame_bytes": True},
+            {"frame_bytes": 10_000_001},
+            {"data_shards": 0},
+            {"parity_shards": 0},
+            {"data_shards": 200, "parity_shards": 100},
+            {"group_sizes": []},
+            {"group_sizes": (3,)},
+            {"group_sizes": (0,)},
+            {"mean_packet_loss": -0.1},
+            {"mean_packet_loss": 1.1},
+            {"mean_burst_length": 0.5},
+        ):
+            args = {"frame_bytes": 637, "data_shards": 8, "parity_shards": 8}
+            args.update(kwargs)
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                plan_fec_options(**args)
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            cli_main([
+                "fec-plan", "--frame-bytes", "637", "--k", "8", "--m", "8",
+                "--group-sizes", "1,4,8", "--mean-packet-loss", "0.1",
+                "--mean-burst-length", "4",
+            ])
+        cli_plan = json.loads(buf.getvalue())
+        cli_opts = {item["group_size"]: item for item in cli_plan["options"]}
+        self.assertEqual(cli_opts[4]["total_bytes"], 1360)
+        direct = fec_plan_command(637, 8, 8, group_sizes=(1, 4))
+        self.assertEqual(len(direct["options"]), 2)
+
+        resp = handle_jsonrpc_request({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": "holo_fec_plan", "arguments": {
+                "frame_bytes": 637, "data_shards": 8, "parity_shards": 8,
+                "group_sizes": [1, 4, 8], "mean_packet_loss": 0.1,
+                "mean_burst_length": 4.0,
+            }},
+        })
+        payload = json.loads(resp["result"]["content"][0]["text"])
+        self.assertEqual(
+            {item["group_size"]: item["total_bytes"]
+             for item in payload["options"]},
+            {1: 1584, 4: 1360, 8: 1320},
+        )
+        for bad in (
+            {"frame_bytes": 0},
+            {"frame_bytes": True},
+            {"frame_bytes": 637, "data_shards": 8, "parity_shards": 8,
+             "group_sizes": [3]},
+            {"frame_bytes": 637, "data_shards": 8, "parity_shards": 8,
+             "mean_packet_loss": 1.1},
+            {"frame_bytes": 637, "data_shards": 8, "parity_shards": 8,
+             "mean_burst_length": 0.5},
+        ):
+            err_resp = handle_jsonrpc_request({
+                "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                "params": {"name": "holo_fec_plan", "arguments": bad},
+            })
+            self.assertIn("error", err_resp)
+            self.assertEqual(err_resp["error"]["code"], -32602)
+        listing = handle_jsonrpc_request({
+            "jsonrpc": "2.0", "id": 3, "method": "tools/list",
+        })
+        names = {t["name"] for t in listing["result"]["tools"]}
+        self.assertEqual(len(names), 19)
+        self.assertIn("holo_fec_plan", names)
+
     def test_inspect_fec_packets_library_cli_and_mcp(self):
         from holoneuralese.cli import fec_inspect_command, main as cli_main
         from holoneuralese.mcp_server import handle_jsonrpc_request
@@ -824,7 +932,7 @@ class TestReedSolomonFec(unittest.TestCase):
             "jsonrpc": "2.0", "id": 4, "method": "tools/list",
         })
         names = {t["name"] for t in listing["result"]["tools"]}
-        self.assertEqual(len(names), 18)
+        self.assertEqual(len(names), 19)
         self.assertIn("holo_fec_inspect", names)
 
     def _join_frame(self, packet_paths):
@@ -933,7 +1041,7 @@ class TestReedSolomonFec(unittest.TestCase):
             "jsonrpc": "2.0", "id": 6, "method": "tools/list",
         })
         names = {t["name"] for t in listing["result"]["tools"]}
-        self.assertEqual(len(names), 18)
+        self.assertEqual(len(names), 19)
         self.assertIn("holo_fec_split", names)
         self.assertIn("holo_fec_join", names)
         self.assertIn("holo_diversity_frames", names)

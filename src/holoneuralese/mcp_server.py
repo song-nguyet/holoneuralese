@@ -41,6 +41,7 @@ from .fec import (
     encode_ntp_fec_shards,
     decode_fec_packets,
     inspect_fec_packets,
+    plan_fec_options,
 )
 
 TOOLS_SCHEMA: List[Dict[str, Any]] = [
@@ -307,6 +308,25 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
         },
     },
     {
+        "name": "holo_fec_plan",
+        "description": "Compare systematic RS(k,m) FEC group sizes by framed bytes and exact independent/burst-loss recovery probabilities (two-state Gilbert-Elliott model). Returns metadata plus options for group sizes dividing k and m; no automatic winner.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "frame_bytes": {"type": "integer", "minimum": 1, "maximum": 10000000},
+                "data_shards": {"type": "integer", "minimum": 1, "maximum": 254, "default": 8},
+                "parity_shards": {"type": "integer", "minimum": 1, "maximum": 254, "default": 4},
+                "group_sizes": {
+                    "type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 255},
+                    "minItems": 1, "maxItems": 255, "default": [1, 2, 4, 8],
+                },
+                "mean_packet_loss": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.0},
+                "mean_burst_length": {"type": "number", "minimum": 1, "maximum": 1000000, "default": 1.0},
+            },
+            "required": ["frame_bytes"],
+        },
+    },
+    {
         "name": "holo_memory_commit",
         "description": "Persist a role-value capsule and supplied labels to a local SQLite database for later retrieval.",
         "inputSchema": {
@@ -476,6 +496,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         "holo_fec_split": {"ntp_uri", "data_shards", "parity_shards", "bits", "compress", "shard_size", "shards_per_packet"},
         "holo_fec_join": {"packets", "ignore_corrupt"},
         "holo_fec_inspect": {"packets", "ignore_corrupt"},
+        "holo_fec_plan": {"frame_bytes", "data_shards", "parity_shards", "group_sizes", "mean_packet_loss", "mean_burst_length"},
         "holo_memory_commit": {"session_id", "topic", "branches"},
         "holo_memory_recall": {"query_text", "role_to_unbind", "candidate_concepts", "top_k", "refine_passes", "session_id"},
         "holo_memory_merge": {"episode_ids"},
@@ -641,6 +662,34 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
             raise ValueError("invalid packet string")
         if "ignore_corrupt" in args and type(args["ignore_corrupt"]) is not bool:
             raise ValueError("invalid flag")
+    elif name == "holo_fec_plan":
+        fb = args.get("frame_bytes")
+        if type(fb) is not int or not 1 <= fb <= 10_000_000:
+            raise ValueError("invalid frame_bytes")
+        k = args.get("data_shards", 8)
+        m = args.get("parity_shards", 4)
+        if type(k) is not int or not 1 <= k <= 254:
+            raise ValueError("invalid data_shards")
+        if type(m) is not int or not 1 <= m <= 254 or k + m > 255:
+            raise ValueError("invalid parity_shards")
+        if "group_sizes" in args:
+            arr("group_sizes", ints=True, min_len=1, max_len=255)
+            if any(not 1 <= g <= 255 for g in args["group_sizes"]):
+                raise ValueError("invalid group_sizes")
+        if "mean_packet_loss" in args and (
+            isinstance(args["mean_packet_loss"], bool)
+            or not isinstance(args["mean_packet_loss"], (int, float))
+            or not np.isfinite(float(args["mean_packet_loss"]))
+            or not 0.0 <= float(args["mean_packet_loss"]) <= 1.0
+        ):
+            raise ValueError("invalid mean_packet_loss")
+        if "mean_burst_length" in args and (
+            isinstance(args["mean_burst_length"], bool)
+            or not isinstance(args["mean_burst_length"], (int, float))
+            or not np.isfinite(float(args["mean_burst_length"]))
+            or not 1.0 <= float(args["mean_burst_length"]) <= 1_000_000
+        ):
+            raise ValueError("invalid mean_burst_length")
     elif name == "holo_memory_commit":
         text("session_id", True); text("topic", True); branches()
     elif name == "holo_memory_recall":
@@ -1043,6 +1092,16 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             "quantization": quantization,
             "compress": bool(compress),
         }
+
+    if name == "holo_fec_plan":
+        return plan_fec_options(
+            args["frame_bytes"],
+            args.get("data_shards", 8),
+            args.get("parity_shards", 4),
+            group_sizes=args.get("group_sizes", [1, 2, 4, 8]),
+            mean_packet_loss=args.get("mean_packet_loss", 0.0),
+            mean_burst_length=args.get("mean_burst_length", 1.0),
+        )
 
     if name == "holo_fec_inspect":
         raw_packets = args["packets"]

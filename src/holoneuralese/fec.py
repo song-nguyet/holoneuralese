@@ -605,6 +605,97 @@ def erasure_recovery_probability(
     )
 
 
+def plan_fec_options(
+    frame_bytes: int,
+    data_shards: int = 8,
+    parity_shards: int = 4,
+    *,
+    group_sizes=(1, 2, 4, 8),
+    mean_packet_loss: float = 0.0,
+    mean_burst_length: float = 1.0,
+) -> dict:
+    """Compare FEC packetization options by bytes and erasure/burst success.
+
+    Computes exact NTF1/NTG1 framed bytes, packet counts, erasure tolerance,
+    independent binomial recovery probability and exact two-state burst-loss
+    recovery probability for each group size that divides both ``data_shards``
+    and ``parity_shards``. Returns a metadata dict with an ``options`` list;
+    does not choose a winner (bytes vs resilience is caller-dependent).
+    """
+    if type(frame_bytes) is not int or not 1 <= frame_bytes <= 10_000_000:
+        raise ValueError("frame_bytes must be an integer in [1, 10,000,000]")
+    if type(data_shards) is not int or not 1 <= data_shards <= 254:
+        raise ValueError("data_shards must be an integer in [1, 254]")
+    if type(parity_shards) is not int or not 1 <= parity_shards <= 254:
+        raise ValueError("parity_shards must be an integer in [1, 254]")
+    if data_shards + parity_shards > 255:
+        raise ValueError("data_shards + parity_shards must be <= 255")
+    if not isinstance(group_sizes, (list, tuple)) or not group_sizes:
+        raise ValueError("group_sizes must be a nonempty list or tuple")
+    if len(group_sizes) > 255:
+        raise ValueError("group_sizes has too many entries")
+    for g in group_sizes:
+        if type(g) is not int or not 1 <= g <= 255:
+            raise ValueError("group_sizes entries must be integers in [1, 255]")
+    # Validate loss/burst parameters through the exact helper.
+    burst_loss_success_probability(
+        1, 0, mean_packet_loss, mean_burst_length
+    )
+    p = float(mean_packet_loss)
+    burst_len = float(mean_burst_length)
+    k, m = data_shards, parity_shards
+    shard_size = (frame_bytes + k - 1) // k
+    options = []
+    for g in sorted(set(group_sizes)):
+        if k % g or m % g:
+            continue
+        packets = (k + m) // g
+        tolerance = m // g
+        if g == 1:
+            packet_format = "NTF1"
+            packet_bytes = shard_size + 19
+            total_bytes = (k + m) * packet_bytes
+        else:
+            packet_format = "NTG1"
+            packet_bytes = 20 + g * shard_size
+            total_bytes = packets * packet_bytes
+        independent = erasure_recovery_probability(k // g, m // g, p)
+        burst = burst_loss_success_probability(
+            packets, tolerance, p, burst_len
+        )
+        options.append(
+            {
+                "group_size": g,
+                "packet_format": packet_format,
+                "packet_count": packets,
+                "packet_bytes": packet_bytes,
+                "shard_size": shard_size,
+                "total_bytes": total_bytes,
+                "erasure_tolerance_packets": tolerance,
+                "erasure_tolerance_shards": m,
+                "independent_success_probability": round(independent, 5),
+                "burst_success_probability": round(burst, 5),
+                "burst_vs_independent_pp": round(
+                    100.0 * (burst - independent), 2
+                ),
+            }
+        )
+    if not options:
+        raise ValueError(
+            "no group_size divides both data_shards and parity_shards"
+        )
+    return {
+        "frame_bytes": frame_bytes,
+        "data_shards": k,
+        "parity_shards": m,
+        "total_shards": k + m,
+        "shard_size": shard_size,
+        "mean_packet_loss": p,
+        "mean_burst_length": burst_len,
+        "options": options,
+    }
+
+
 def burst_loss_success_probability(
     packets: int,
     tolerance: int,
