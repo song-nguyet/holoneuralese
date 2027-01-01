@@ -3,7 +3,10 @@ import unicodedata
 
 import numpy as np
 
-from holoneuralese.semantic_rff import lightweight_text_embedding
+from holoneuralese.semantic_rff import (
+    BochnerUnitaryEncoder,
+    lightweight_text_embedding,
+)
 
 
 class TestUnicodeTextFeatures(unittest.TestCase):
@@ -25,6 +28,25 @@ class TestUnicodeTextFeatures(unittest.TestCase):
         np.testing.assert_array_equal(cached_b, baseline)
         with self.assertRaises(ValueError):
             lightweight_text_embedding(123)
+        # Unitary text encoding cache: same-parameter instances reuse cached
+        # vectors, returned arrays are isolated copies, and custom embeddings
+        # bypass the cache.
+        enc = BochnerUnitaryEncoder(dim=64, d_emb=16)
+        vec_a = enc.encode_text("unitary cache phrase")
+        baseline = vec_a.copy()
+        vec_a[0] += 77.0
+        vec_b = BochnerUnitaryEncoder(dim=64, d_emb=16).encode_text(
+            "unitary cache phrase"
+        )
+        np.testing.assert_array_equal(vec_b, baseline)
+        custom_embedding = np.ones(16)
+        custom = enc.encode_text("unitary cache phrase", custom_embedding=custom_embedding)
+        np.testing.assert_allclose(
+            custom, enc.encode_embedding(custom_embedding), atol=0.0
+        )
+        self.assertFalse(np.allclose(custom, baseline))
+        with self.assertRaises(ValueError):
+            enc.encode_text(123)
 
     def test_unicode_scripts_remain_nonempty_and_distinct(self):
         phrases = [

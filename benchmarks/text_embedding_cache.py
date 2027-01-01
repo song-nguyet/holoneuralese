@@ -18,7 +18,11 @@ import time
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")))
 
 from holoneuralese import BochnerUnitaryEncoder, lightweight_text_embedding
-from holoneuralese.semantic_rff import _lightweight_text_embedding_cached
+from holoneuralese.semantic_rff import (
+    _lightweight_text_embedding_cached,
+    clear_text_embedding_caches,
+    text_encoding_cache_stats,
+)
 
 OUT = os.path.join(
     os.path.dirname(__file__), "text_embedding_cache_results.jsonl"
@@ -52,7 +56,7 @@ def main():
         else:
             fn = lambda text: encoder.encode_text(text)
 
-        _lightweight_text_embedding_cached.cache_clear()
+        clear_text_embedding_caches()
         t0 = time.perf_counter()
         for text in TEXTS:
             fn(text)
@@ -66,26 +70,40 @@ def main():
         warm_total = time.perf_counter() - t0
         warm_ms = 1000.0 * warm_total / (REPEATS * len(TEXTS))
 
-        info = _lightweight_text_embedding_cached.cache_info()
+        if encoder is None:
+            info = _lightweight_text_embedding_cached.cache_info()
+            cache_maxsize = info.maxsize
+            cache_hits = info.hits
+            cache_misses = info.misses
+            cache_currsize = info.currsize
+        else:
+            info = text_encoding_cache_stats()
+            cache_maxsize = info["maxsize"]
+            cache_hits = info["hits"]
+            cache_misses = info["misses"]
+            cache_currsize = info["currsize"]
         expected_hits = REPEATS * len(TEXTS)
         expected_misses = len(TEXTS)
-        assert info.maxsize == 1024
-        assert info.hits == expected_hits, (info.hits, expected_hits)
-        assert info.misses == expected_misses, (info.misses, expected_misses)
-        assert info.currsize == len(TEXTS), (info.currsize, len(TEXTS))
+        if encoder is None:
+            assert cache_maxsize == 1024
+        else:
+            assert cache_maxsize == 512
+        assert cache_hits == expected_hits, (cache_hits, expected_hits)
+        assert cache_misses == expected_misses, (cache_misses, expected_misses)
+        assert cache_currsize == len(TEXTS), (cache_currsize, len(TEXTS))
         row = {
             "experiment": "text_embedding_cache",
             "function": name,
             "texts": len(TEXTS),
             "warm_repeats": REPEATS,
-            "cache_maxsize": info.maxsize,
+            "cache_maxsize": cache_maxsize,
             "cold_mean_ms": round(cold_ms, 6),
             "warm_mean_ms": round(warm_ms, 6),
             "speedup": round(cold_ms / warm_ms, 2) if warm_ms > 0 else None,
             "warm_ops_per_sec": round(1000.0 / warm_ms, 1) if warm_ms > 0 else None,
-            "cache_hits": info.hits,
-            "cache_misses": info.misses,
-            "cache_currsize": info.currsize,
+            "cache_hits": cache_hits,
+            "cache_misses": cache_misses,
+            "cache_currsize": cache_currsize,
         }
         rows.append(row)
         print(json.dumps(row), flush=True)

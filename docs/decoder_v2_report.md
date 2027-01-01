@@ -462,11 +462,14 @@ synthetic; key/nonce/replay policy unchanged and required. Details:
 
 `semantic_rff.lightweight_text_embedding` uses a bounded `lru_cache(1024)` for
 inputs up to 16,384 characters (read-only cached arrays, writable caller
-copies; longer inputs bypass). `benchmarks/text_embedding_cache.py` ->
-`text_embedding_cache_results.jsonl`: 64 fixed texts, 20 warm repeats:
-`lightweight_text_embedding` 0.372→0.00149 ms/call (~250×), `encode_text`
-0.664→0.116 ms/call (~5.75×); cache hits 1,280, misses 64. Owner-run synthetic
-microbenchmark; no semantic/format change. Details:
+copies; longer inputs bypass), and `BochnerUnitaryEncoder.encode_text` caches
+complete default unitary vectors in a bounded 512-entry LRU keyed by
+encoder parameters and text (custom embeddings bypass).
+`benchmarks/text_embedding_cache.py` -> `text_embedding_cache_results.jsonl`:
+64 fixed texts, 20 warm repeats: `lightweight_text_embedding` 0.258→0.00105
+ms/call (~245×), `encode_text` 0.402→0.00221 ms/call (~182×); cache hits
+1,280, misses 64 for each; `clear_text_embedding_caches()` resets both.
+Owner-run synthetic microbenchmark; no semantic/format change. Details:
 `docs/text_embedding_cache.md`.
 
 ## 3. What is still not established

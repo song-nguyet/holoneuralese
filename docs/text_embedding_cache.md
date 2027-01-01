@@ -13,33 +13,40 @@ writable copy, so mutating a returned vector cannot corrupt the cache. Longer
 inputs bypass the cache and are computed directly. The feature values,
 NFKC/case/Unicode behavior, synonym table, and returned vectors are unchanged.
 
-`BochnerUnitaryEncoder.encode_text` benefits indirectly because it calls
-`lightweight_text_embedding` for default text inputs; the FFT phase projection
-still runs per call. Callers with external custom embeddings are unaffected.
+`BochnerUnitaryEncoder.encode_text` now also memoises the complete default
+unitary phase vector in a bounded LRU (512 entries) keyed by
+`(dim, d_emb, gamma, seed, text)` for texts up to 16,384 characters; cached
+arrays are read-only and callers receive writable copies, and custom
+embeddings bypass the cache. `clear_text_embedding_caches()` clears both
+caches and resets encoded-text hit/miss counters; `text_encoding_cache_stats()`
+reports maxsize/currsize/hits/misses.
 
 ## Benchmark
 
-64 fixed synthetic texts, cache cleared before the cold pass (one call per
+64 fixed synthetic texts, caches cleared before the cold pass (one call per
 text), then 20 warm repeats over the same texts (1,280 calls; cache hits
 1,280, misses 64, currsize 64), on one host:
 
-| function | cold ms/call | warm ms/call | speedup | warm ops/s |
-|---|---:|---:|---:|---:|
-| `lightweight_text_embedding(d_emb=128)` | 0.372102 | **0.001489** | **250×** | ~671,753 |
-| `BochnerUnitaryEncoder(dim=1024, d_emb=64).encode_text` | 0.663782 | **0.115515** | **5.75×** | ~8,657 |
+| function | cache maxsize | cold ms/call | warm ms/call | speedup | warm ops/s |
+|---|---:|---:|---:|---:|---:|
+| `lightweight_text_embedding(d_emb=128)` | 1024 | 0.258165 | **0.001051** | **245×** | ~951,074 |
+| `BochnerUnitaryEncoder(dim=1024, d_emb=64).encode_text` | 512 | 0.401803 | **0.002209** | **181.9×** | ~452,678 |
 
-The embedding cache removes repeated hashing/Unicode-feature work; the
-remaining `encode_text` time is the matrix multiply and inverse FFT for the
-unitary phase vector.
+The embedding cache removes repeated hashing/Unicode-feature work; the encoded
+text cache also skips the matrix multiply and inverse FFT for repeated default
+texts. A cold `encode_text` call includes constructing the phase projection and
+hashing, so its cold time is slightly higher than embedding-only.
 
 ## Caveats
 
 Owner-run synthetic microbenchmark on one host; timings vary with host load,
-text length, and number of unique strings. The cache holds up to 1,024 entries
-(roughly 1 MB at d_emb=128), so high-cardinality unique-text workloads see
-little benefit and bounded memory still retains recent strings; texts over
-16,384 characters are not cached. This changes no semantic or cryptographic
-claims; the small synonym table is still not a learned semantic model.
+text length, and number of unique strings. The lightweight embedding cache
+holds up to 1,024 entries (roughly 1 MB at d_emb=128), while the encoded-text
+cache holds up to 512 unitary vectors (roughly 4 MB at dim=1024); both are
+thread-safe and retain recent strings, so high-cardinality unique-text
+workloads see little benefit. Texts over 16,384 characters are not cached.
+This changes no semantic or cryptographic claims; the small synonym table is
+still not a learned semantic model.
 
 ## Reproduction
 

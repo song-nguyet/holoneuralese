@@ -20,10 +20,12 @@ guaranteed paraphrase matching. Callers may instead provide an external dense
 embedding when that behavior is required.
 """
 
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from functools import lru_cache
 import hashlib
 import math
+import threading
 import unicodedata
 from typing import List, Optional
 import numpy as np
@@ -54,6 +56,32 @@ _SYNONYM_CANON = {
 
 _TEXT_CACHE_MAX_CHARS = 16384
 _TEXT_CACHE_SIZE = 1024
+_ENCODE_TEXT_CACHE: "OrderedDict[tuple, np.ndarray]" = OrderedDict()
+_ENCODE_TEXT_CACHE_SIZE = 512
+_ENCODE_TEXT_LOCK = threading.Lock()
+_ENCODE_TEXT_HITS = 0
+_ENCODE_TEXT_MISSES = 0
+
+
+def clear_text_embedding_caches() -> None:
+    """Clear the bounded lightweight-embedding and encoded-text caches."""
+    global _ENCODE_TEXT_HITS, _ENCODE_TEXT_MISSES
+    _lightweight_text_embedding_cached.cache_clear()
+    with _ENCODE_TEXT_LOCK:
+        _ENCODE_TEXT_CACHE.clear()
+        _ENCODE_TEXT_HITS = 0
+        _ENCODE_TEXT_MISSES = 0
+
+
+def text_encoding_cache_stats() -> dict:
+    """Return bounded encoded-text cache size and hit/miss counters."""
+    with _ENCODE_TEXT_LOCK:
+        return {
+            "maxsize": _ENCODE_TEXT_CACHE_SIZE,
+            "currsize": len(_ENCODE_TEXT_CACHE),
+            "hits": _ENCODE_TEXT_HITS,
+            "misses": _ENCODE_TEXT_MISSES,
+        }
 
 
 @lru_cache(maxsize=_TEXT_CACHE_SIZE)
@@ -171,10 +199,48 @@ class BochnerUnitaryEncoder:
         spec[1:-1] = np.exp(1j * phases)
         return np.fft.irfft(spec, n=self.dim)
 
-    def encode_text(self, text: str, custom_embedding: Optional[np.ndarray] = None) -> np.ndarray:
-        """Maps configured text features or a supplied embedding to unitary RFF features."""
+    def _encode_text_uncached(
+        self, text: str, custom_embedding: Optional[np.ndarray] = None
+    ) -> np.ndarray:
         emb = custom_embedding if custom_embedding is not None else lightweight_text_embedding(text, self.d_emb)
         return self.encode_embedding(emb)
+
+    def encode_text(self, text: str, custom_embedding: Optional[np.ndarray] = None) -> np.ndarray:
+        """Maps configured text features or a supplied embedding to unitary RFF features.
+
+        Default text encodings (no ``custom_embedding``) for strings up to
+        16,384 characters are cached in a bounded 512-entry LRU keyed by
+        encoder parameters and text; cached arrays are read-only and callers
+        receive writable copies. Custom embeddings bypass the cache.
+        """
+        if custom_embedding is not None:
+            return self._encode_text_uncached(text, custom_embedding)
+        if not isinstance(text, str):
+            raise ValueError("text must be a string")
+        if len(text) <= _TEXT_CACHE_MAX_CHARS:
+            key = (
+                self.dim, self.d_emb, float(self.gamma),
+                self.seed, text,
+            )
+            with _ENCODE_TEXT_LOCK:
+                global _ENCODE_TEXT_HITS
+                cached = _ENCODE_TEXT_CACHE.get(key)
+                if cached is not None:
+                    _ENCODE_TEXT_CACHE.move_to_end(key)
+                    _ENCODE_TEXT_HITS += 1
+                    return cached.copy()
+            vec = self._encode_text_uncached(text)
+            readonly = vec.copy()
+            readonly.setflags(write=False)
+            with _ENCODE_TEXT_LOCK:
+                global _ENCODE_TEXT_MISSES
+                _ENCODE_TEXT_CACHE[key] = readonly
+                _ENCODE_TEXT_CACHE.move_to_end(key)
+                _ENCODE_TEXT_MISSES += 1
+                if len(_ENCODE_TEXT_CACHE) > _ENCODE_TEXT_CACHE_SIZE:
+                    _ENCODE_TEXT_CACHE.popitem(last=False)
+            return vec
+        return self._encode_text_uncached(text)
 
     def tangent_cone_basis(self, text: str, custom_embedding: Optional[np.ndarray] = None) -> np.ndarray:
         """
