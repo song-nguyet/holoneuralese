@@ -57,6 +57,12 @@ class TestKeyedCommitSemantics(unittest.TestCase):
         with self.assertRaises(ValueError):
             cipher.seal_uri(np.zeros(8), nonce=b"too-short")
         with self.assertRaises(ValueError):
+            SharedKeyUnitaryCipher(1234567890)
+        # An integer nonce must not be coerced by bytes(n) into an all-zero
+        # nonce, which would silently reuse the same mask across messages.
+        with self.assertRaises(ValueError):
+            cipher.seal_uri(np.zeros(8), nonce=16)
+        with self.assertRaises(ValueError):
             cipher.open_uri("https://example.invalid/capsule")
 
     def test_docs_do_not_claim_zero_knowledge_or_zero_trust(self):

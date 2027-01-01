@@ -221,6 +221,10 @@ class SharedKeyUnitaryCipher:
     def __init__(self, shared_secret: bytes | str):
         if isinstance(shared_secret, str):
             shared_secret = shared_secret.encode("utf-8")
+        elif isinstance(shared_secret, (bytes, bytearray, memoryview)):
+            shared_secret = bytes(shared_secret)
+        else:
+            raise ValueError("Shared secret must be bytes or a string")
         if len(shared_secret) < 16:
             raise ValueError(
                 "Shared secret must be at least 16 bytes for keyed authenticated transport"
@@ -276,7 +280,11 @@ class SharedKeyUnitaryCipher:
         if not np.all(np.isfinite(vec)):
             raise ValueError("Capsule vector must contain only finite values")
 
-        nonce_bytes = os.urandom(12) if nonce is None else bytes(nonce)
+        nonce_bytes = os.urandom(12) if nonce is None else None
+        if nonce_bytes is None:
+            if not isinstance(nonce, (bytes, bytearray, memoryview)):
+                raise ValueError("Nonce must be bytes-like")
+            nonce_bytes = bytes(nonce)
         if not 12 <= len(nonce_bytes) <= 64:
             raise ValueError("Nonce must be between 12 and 64 bytes")
 
@@ -300,6 +308,11 @@ class SharedKeyUnitaryCipher:
 
         Accepts canonical `ntp1-keyed://` URIs and legacy `ntp1-zk://` URIs.
         """
+        if not isinstance(uri, str):
+            raise ValueError(
+                "Invalid keyed Neuralese URI scheme "
+                "(expected ntp1-keyed:// or legacy ntp1-zk://)"
+            )
         if uri.startswith(self.uri_scheme):
             scheme = self.uri_scheme
         elif uri.startswith(self.legacy_uri_scheme):
@@ -309,6 +322,8 @@ class SharedKeyUnitaryCipher:
                 "Invalid keyed Neuralese URI scheme "
                 "(expected ntp1-keyed:// or legacy ntp1-zk://)"
             )
+        if len(uri) > len(scheme) + 4 * ((_MAX_URI_PAYLOAD_BYTES + 2) // 3) + 512:
+            raise ValueError("Keyed capsule URI exceeds size limit")
 
         parts = uri[len(scheme) :].split(".")
         if len(parts) != 5 or parts[0] != "v1":
@@ -320,6 +335,8 @@ class SharedKeyUnitaryCipher:
             raise ValueError("Malformed capsule dimension") from exc
         _validate_cipher_dim(dim)
 
+        if len(nonce_hex) > 128:
+            raise ValueError("Malformed capsule nonce")
         try:
             nonce_bytes = bytes.fromhex(nonce_hex)
         except ValueError as exc:
