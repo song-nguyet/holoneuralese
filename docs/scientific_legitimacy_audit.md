@@ -200,6 +200,17 @@ and should not be mistaken for independent replication.
   declined sharply, and even r=32 remained far below receiver self-space
   ([bilingual report](canonical_cca_subspace_transfer.md),
   [preregistration and numerical amendment](canonical_cca_subspace_transfer_preregistration.md)).
+- A prospective fixed-rank r=32 CCA replication on the unseen BANKING77 test
+  pool reached 80.16% Top-1 versus 33.02% for centered-forward Procrustes on
+  MiniLM→E5 at 512 anchors/K=32/g4; paired gain +47.141 pp [95% CI
+  +45.062,+49.188]. It met the registered −5 pp non-inferiority margin against
+  E5 self-space (−0.359 pp [−4.406,+3.719]). MiniLM→BGE also gained +48.500 pp
+  over the centered baseline, while remaining 14.391 pp below BGE self-space.
+  This confirms the low-rank method on a new fixed banking-query pool but is
+  still owner-run identity retrieval, not independent replication, intent
+  classification, or general hidden-state interoperability
+  ([bilingual report](canonical_cca_r32_banking77_replication.md),
+  [preregistration](canonical_cca_r32_banking77_replication_preregistration.md)).
 - Invite an outside group to run the scripts without author-provided caches;
   record environment, exact artifact hashes and deviations.
 - Test the receiver winsorizer on real channel traces and diverse synthetic
