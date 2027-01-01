@@ -42,6 +42,7 @@ from .fec import (
     encode_ntp_fec_packets,
     decode_ntp_fec_packets,
     erasure_recovery_probability,
+    burst_loss_success_probability,
 )
 from .secure_fec import (
     encode_secure_fec_shards,
@@ -132,6 +133,7 @@ __all__ = [
     "encode_ntp_fec_packets",
     "decode_ntp_fec_packets",
     "erasure_recovery_probability",
+    "burst_loss_success_probability",
     "encode_secure_fec_shards",
     "decode_secure_fec_shards",
     "encode_secure_fec_shards_sequenced",

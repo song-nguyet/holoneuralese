@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..",
 from holoneuralese import (
     FecShardSet,
     HolographicThoughtCapsule,
+    burst_loss_success_probability,
     decode_fec_packets,
     decode_ntp_bytes,
     decode_ntp_fec_packets,
@@ -867,6 +868,28 @@ class TestReedSolomonFec(unittest.TestCase):
                 for j in range(8, 17)
             ),
         )
+        self.assertAlmostEqual(
+            burst_loss_success_probability(1, 0, 0.2, 4.0), 0.8
+        )
+        self.assertEqual(burst_loss_success_probability(4, 4, 0.2, 4.0), 1.0)
+        self.assertEqual(burst_loss_success_probability(4, 0, 0.0, 4.0), 1.0)
+        self.assertEqual(burst_loss_success_probability(4, 4, 1.0, 4.0), 1.0)
+        self.assertEqual(burst_loss_success_probability(4, 0, 1.0, 4.0), 0.0)
+        self.assertAlmostEqual(
+            burst_loss_success_probability(2, 0, 0.1, 1.0), 0.8
+        )
+        self.assertLess(
+            burst_loss_success_probability(16, 4, 0.2, 8.0),
+            burst_loss_success_probability(16, 4, 0.2, 1.0),
+        )
+        for burst_args in (
+            (0, 1, 0.2, 4.0), (2, -1, 0.2, 4.0), (2, True, 0.2, 4.0),
+            (2, 1, -0.1, 4.0), (2, 1, 1.1, 4.0), (2, 1, True, 4.0),
+            (2, 1, 0.2, 0.5), (2, 1, 0.2, True), (2, 1, 0.2, "4"),
+            (2, 1, float("nan"), 4.0), (2, 1, 0.2, float("inf")),
+        ):
+            with self.subTest(burst_args=burst_args), self.assertRaises(ValueError):
+                burst_loss_success_probability(*burst_args)
         for args in (
             (0, 1, 0.5), (4, 0, 0.5), (200, 100, 0.5),
             (4, 2, -0.1), (4, 2, 1.1), (4, 2, True), (4, 2, "0.5"),

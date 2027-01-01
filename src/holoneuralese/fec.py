@@ -538,6 +538,74 @@ def erasure_recovery_probability(
     )
 
 
+def burst_loss_success_probability(
+    packets: int,
+    tolerance: int,
+    mean_loss: float,
+    mean_burst_length: float,
+) -> float:
+    """Exact two-state Gilbert-Elliott burst-loss recovery probability.
+
+    Packets form a two-state Markov chain: good state loses nothing, bad state
+    loses the packet; stationary bad fraction is ``mean_loss`` and mean
+    consecutive bad-state length is ``mean_burst_length`` packets
+    (bad->good = 1/L, good->bad = mean_loss*(1/L)/(1-mean_loss)). Recovery
+    succeeds when at most ``tolerance`` packets are lost (for grouped shards,
+    pass ``floor(m/G)`` tolerance and ``(k+m)/G`` packets). Computed by exact
+    dynamic programming, not Monte Carlo.
+    """
+    if type(packets) is not int or packets < 1:
+        raise ValueError("packets must be a positive integer")
+    if type(tolerance) is not int or tolerance < 0:
+        raise ValueError("tolerance must be a nonnegative integer")
+    for name, value in (
+        ("mean_loss", mean_loss),
+        ("mean_burst_length", mean_burst_length),
+    ):
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(float(value))
+        ):
+            raise ValueError(f"{name} must be finite")
+    p = float(mean_loss)
+    burst_len = float(mean_burst_length)
+    if not 0.0 <= p <= 1.0:
+        raise ValueError("mean_loss must be in [0, 1]")
+    if burst_len < 1.0:
+        raise ValueError("mean_burst_length must be >= 1")
+    if tolerance >= packets:
+        return 1.0
+    if p == 0.0:
+        return 1.0
+    if p == 1.0:
+        return 0.0
+    b = 1.0 / burst_len
+    a = (p * b) / (1.0 - p)
+    # After the first packet: good with 0 losses, bad with 1 loss.
+    good = [0.0] * (tolerance + 1)
+    bad = [0.0] * (tolerance + 1)
+    good[0] = 1.0 - p
+    if tolerance >= 1:
+        bad[1] = p
+    for _ in range(1, packets):
+        new_good = [0.0] * (tolerance + 1)
+        new_bad = [0.0] * (tolerance + 1)
+        for losses in range(tolerance + 1):
+            g = good[losses]
+            bprob = bad[losses]
+            if g:
+                new_good[losses] += g * (1.0 - a)
+                if losses + 1 <= tolerance:
+                    new_bad[losses + 1] += g * a
+            if bprob:
+                new_good[losses] += bprob * b
+                if losses + 1 <= tolerance:
+                    new_bad[losses + 1] += bprob * (1.0 - b)
+        good, bad = new_good, new_bad
+    return float(min(1.0, max(0.0, sum(good) + sum(bad))))
+
+
 def encode_fec_shards(
     data: Union[bytes, bytearray, memoryview],
     data_shards: int = 8,

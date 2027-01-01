@@ -1360,11 +1360,13 @@ skips CRC-failed groups. Details:
 [`grouped FEC packets`](docs/ntp_fec_grouped.md), raw rows:
 `benchmarks/ntp_fec_grouped_results.jsonl`. A burst-loss follow-up
 (`benchmarks/ntp_fec_burst_loss.py` -> `ntp_fec_burst_loss_results.jsonl`,
-Gilbert-Elliott two-state packet loss, 5,000 trials/cell) shows independent
-binomial probabilities overstate bursty-link reliability and that grouping
-trades resilience for bytes: K=48 `rs_16_16` p=.1/L=4 G=1 0.9862 (1888 B)
-vs G=8 0.9296 (1360 B); p=.2/L=8 G=1 0.8936 vs G=8 0.8284. Also adds public
-`erasure_recovery_probability(k, m, p)` exact binomial helper
+exact Gilbert-Elliott two-state packet loss via
+`burst_loss_success_probability`) shows independent binomial probabilities
+overstate bursty-link reliability and grouping trades resilience for bytes:
+K=48 `rs_16_16` p=.1/L=4 G=1 0.9889 (1888 B) vs G=8 0.9286 (1360 B);
+p=.2/L=8 G=1 0.8957 vs G=8 0.8264. Also adds public
+`erasure_recovery_probability(k, m, p)` and
+`burst_loss_success_probability(packets, tolerance, p, L)` helpers
 ([`burst-loss FEC`](docs/ntp_fec_burst_loss.md)). Payload
 bytes below exclude headers; independent erasure model only; owner-run
 synthetic, not independent replication. Details:

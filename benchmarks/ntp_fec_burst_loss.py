@@ -6,9 +6,10 @@ mean bad-run length L packets) against the independent-packet binomial
 baseline. Grouping G shards per packet lowers framing bytes but one lost
 grouped packet erases up to G shards, so burst loss can penalize larger G.
 
-Owner-run synthetic simulation at d=1024, M=128, compressed g3 frames,
+Exact two-state Gilbert-Elliott packet-loss analytic calculation via
+`burst_loss_success_probability` at d=1024, M=128, compressed g3 frames,
 K in {16, 48}, configs rs_8_8/rs_16_16, G in {1,2,4,8}, p in {0.1,0.2},
-L in {1,4,8}, 5000 trials/cell. Not RF/network trace data.
+L in {1,4,8}. Not RF/network trace data.
 
 Output: benchmarks/ntp_fec_burst_loss_results.jsonl
 Run:    PYTHONPATH=src python benchmarks/ntp_fec_burst_loss.py
@@ -17,12 +18,11 @@ import json
 import os
 import sys
 
-import numpy as np
-
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")))
 
 from holoneuralese import (
     HolographicThoughtCapsule,
+    burst_loss_success_probability,
     encode_ntp_bytes,
     encode_ntp_fec_shards,
     erasure_recovery_probability,
@@ -36,20 +36,6 @@ CONFIGS = ((8, 8), (16, 16))
 GROUP_SIZES = (1, 2, 4, 8)
 P_RATES = (0.10, 0.20)
 BURST_LENGTHS = (1, 4, 8)
-TRIALS = 5000
-
-
-def simulate_burst_loss(rng, packets, tolerance, mean_loss, burst_len):
-    """Return success fraction under a two-state Markov packet-loss process."""
-    b = 1.0 / float(burst_len)
-    a = (mean_loss * b) / (1.0 - mean_loss)
-    state = rng.random(TRIALS) < mean_loss  # stationary initial state
-    lost = state.astype(np.int16)
-    for _ in range(1, packets):
-        draw = rng.random(TRIALS)
-        state = np.where(state, draw >= b, draw < a)
-        lost += state.astype(np.int16)
-    return float(np.mean(lost <= tolerance))
 
 
 def main():
@@ -82,14 +68,8 @@ def main():
                         k // g, m // g, p
                     )
                     for burst_len in BURST_LENGTHS:
-                        seed = (
-                            SEED + 30000 + 131 * k_roles + 17 * k
-                            + 7 * m + 53 * g + 1009 * int(p * 100)
-                            + 13 * burst_len
-                        )
-                        rng = np.random.default_rng(seed)
-                        burst_prob = simulate_burst_loss(
-                            rng, total_packets, tolerance, p, burst_len
+                        burst_prob = burst_loss_success_probability(
+                            total_packets, tolerance, p, burst_len
                         )
                         row = {
                             "experiment": "ntp_fec_burst_loss",
@@ -103,7 +83,7 @@ def main():
                             "packet_bytes": packet_bytes,
                             "mean_packet_loss": p,
                             "mean_burst_length_packets": burst_len,
-                            "trials": TRIALS,
+                            "method": "exact_dp",
                             "independent_success_probability": round(
                                 independent, 5
                             ),

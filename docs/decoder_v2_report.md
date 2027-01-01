@@ -472,17 +472,19 @@ ms/call (~245×), `encode_text` 0.402→0.00221 ms/call (~182×); cache hits
 Owner-run synthetic microbenchmark; no semantic/format change. Details:
 `docs/text_embedding_cache.md`.
 
-### 2.27 Burst-loss FEC study and erasure probability helper
+### 2.27 Burst-loss FEC study and erasure probability helpers
 
 `fec.erasure_recovery_probability(k, m, p)` computes exact independent-erasure
-recovery probability and is exported top-level. `benchmarks/ntp_fec_burst_loss.py`
--> `ntp_fec_burst_loss_results.jsonl` simulates two-state Gilbert-Elliott
-packet loss (K=16/48, rs_8_8/rs_16_16, G=1/2/4/8, p=.1/.2, L=1/4/8, 5000
-trials/cell): independent binomial underestimates burst loss (K=48 rs_16_16
-p=.2,L=8: G=1 0.8936 vs 1.0000 independent), and grouping trades resilience
-for bytes (p=.1,L=4: G=1 0.9862/1888 B vs G=8 0.9296/1360 B). Owner-run
-synthetic simulation, not RF traces or independent replication. Details:
-`docs/ntp_fec_burst_loss.md`.
+recovery probability and `fec.burst_loss_success_probability(packets,
+tolerance, p, L)` computes exact two-state Gilbert-Elliott burst loss by
+dynamic programming; both are exported top-level.
+`benchmarks/ntp_fec_burst_loss.py` -> `ntp_fec_burst_loss_results.jsonl`
+evaluates exact burst probabilities (K=16/48, rs_8_8/rs_16_16, G=1/2/4/8,
+p=.1/.2, L=1/4/8): independent binomial overstates bursty reliability (K=48
+rs_16_16 p=.2,L=8: G=1 0.8957 vs 1.0000 independent), and grouping trades
+resilience for bytes (p=.1,L=4: G=1 0.9889/1888 B vs G=8 0.9286/1360 B).
+Owner-run synthetic exact calculation, not RF traces or independent
+replication. Details: `docs/ntp_fec_burst_loss.md`.
 
 ## 3. What is still not established
 
