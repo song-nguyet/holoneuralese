@@ -30,6 +30,7 @@ needed.
 
 from dataclasses import dataclass
 from functools import lru_cache
+import math
 import struct
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple, Union
 import zlib
@@ -492,6 +493,46 @@ def decode_fec_packets(packets, *, ignore_corrupt: bool = False) -> bytes:
     if last_error is not None:
         raise last_error
     raise ValueError("FEC reconstructed data CRC32 check failed")
+
+
+def erasure_recovery_probability(
+    data_shards: int,
+    parity_shards: int,
+    erasure_probability: float,
+) -> float:
+    """Exact probability that any >= data_shards of k+m survive independent erasures.
+
+    Models independent packet/shard erasures: each of ``k + m`` units is
+    erased with probability ``erasure_probability``; recovery succeeds when
+    at least ``k`` units survive. Validates ``k,m >= 1``, ``k+m <= 255`` and
+    finite probability in ``[0, 1]``.
+    """
+    if type(data_shards) is not int or not 1 <= data_shards <= 254:
+        raise ValueError("data_shards must be an integer in [1, 254]")
+    if type(parity_shards) is not int or not 1 <= parity_shards <= 254:
+        raise ValueError("parity_shards must be an integer in [1, 254]")
+    if data_shards + parity_shards > 255:
+        raise ValueError("data_shards + parity_shards must be <= 255")
+    if (
+        isinstance(erasure_probability, bool)
+        or not isinstance(erasure_probability, (int, float))
+        or not math.isfinite(float(erasure_probability))
+        or not 0.0 <= float(erasure_probability) <= 1.0
+    ):
+        raise ValueError("erasure_probability must be finite and in [0, 1]")
+    p = float(erasure_probability)
+    k = data_shards
+    n = data_shards + parity_shards
+    if p == 0.0:
+        return 1.0
+    if p == 1.0:
+        return 0.0
+    return float(
+        sum(
+            math.comb(n, j) * ((1.0 - p) ** j) * (p ** (n - j))
+            for j in range(k, n + 1)
+        )
+    )
 
 
 def encode_fec_shards(

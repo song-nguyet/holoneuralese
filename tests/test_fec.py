@@ -3,6 +3,7 @@ import base64
 import io
 import itertools
 import json
+import math
 import os
 import shutil
 import sys
@@ -27,6 +28,7 @@ from holoneuralese import (
     encode_ntp_fec_packets,
     encode_ntp_fec_shards,
     encode_ntp_uri,
+    erasure_recovery_probability,
     normalize_ntp_bytes,
     ntp_bytes_to_uri,
     sample_unitary_codebook,
@@ -853,6 +855,25 @@ class TestReedSolomonFec(unittest.TestCase):
             shards.decode({9: shards.shards[0], 1: shards.shards[1], 2: shards.shards[2]})
         with self.assertRaises(ValueError):
             decode_ntp_fec_shards(object(), shards.shards)
+        self.assertEqual(erasure_recovery_probability(4, 2, 0.0), 1.0)
+        self.assertEqual(erasure_recovery_probability(4, 2, 1.0), 0.0)
+        self.assertAlmostEqual(
+            erasure_recovery_probability(4, 2, 0.5), 22.0 / 64.0
+        )
+        self.assertAlmostEqual(
+            erasure_recovery_probability(8, 8, 0.2),
+            sum(
+                math.comb(16, j) * (0.8 ** j) * (0.2 ** (16 - j))
+                for j in range(8, 17)
+            ),
+        )
+        for args in (
+            (0, 1, 0.5), (4, 0, 0.5), (200, 100, 0.5),
+            (4, 2, -0.1), (4, 2, 1.1), (4, 2, True), (4, 2, "0.5"),
+            (4, 2, float("nan")), (4, 2, float("inf")),
+        ):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                erasure_recovery_probability(*args)
 
 
 if __name__ == "__main__":

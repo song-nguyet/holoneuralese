@@ -70,8 +70,12 @@ lost).
   likely to erase a group of contiguous shards.
 - The packet-loss model here is independent per **packet** and idealized;
   burst packet loss, MTU limits, and real network loss correlations are not
-  tested. Owner-run synthetic study (one d/M/seed, 20 erasure patterns/cell),
-  not independent replication or RF data.
+  tested here. A follow-up Gilbert-Elliott burst-loss simulation
+  (`docs/ntp_fec_burst_loss.md`) shows grouping trades resilience for bytes:
+  at K=48 `rs_16_16` p=.1/L=4, G=1 is 0.9862 (1888 B) vs G=8 0.9296 (1360 B);
+  independent-erasure success probabilities overstate bursty-link reliability.
+  Owner-run synthetic studies (one d/M/seed, 20 erasure patterns/cell and
+  5,000 burst-loss trials/cell), not independent replication or RF data.
 - CRC32 catches accidental corruption/mixed shards, not authentication;
   use AEAD for integrity/confidentiality. The `NTG1` framing adds 20 B per
   packet (1 B more than `NTF1`) and at G=1 is less efficient than `NTF1`;

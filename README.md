@@ -1351,14 +1351,22 @@ packets are exposed via CLI `fec-split --shards-per-packet G` (writes
 / `holo_fec_join` auto-detect `NTG1` and `--ignore-corrupt`/`ignore_corrupt`
 skips CRC-failed groups. Details:
 [`grouped FEC packets`](docs/ntp_fec_grouped.md), raw rows:
-`benchmarks/ntp_fec_grouped_results.jsonl`. Payload
+`benchmarks/ntp_fec_grouped_results.jsonl`. A burst-loss follow-up
+(`benchmarks/ntp_fec_burst_loss.py` -> `ntp_fec_burst_loss_results.jsonl`,
+Gilbert-Elliott two-state packet loss, 5,000 trials/cell) shows independent
+binomial probabilities overstate bursty-link reliability and that grouping
+trades resilience for bytes: K=48 `rs_16_16` p=.1/L=4 G=1 0.9862 (1888 B)
+vs G=8 0.9296 (1360 B); p=.2/L=8 G=1 0.8936 vs G=8 0.8284. Also adds public
+`erasure_recovery_probability(k, m, p)` exact binomial helper
+([`burst-loss FEC`](docs/ntp_fec_burst_loss.md)). Payload
 bytes below exclude headers; independent erasure model only; owner-run
 synthetic, not independent replication. Details:
 [`NTP erasure FEC`](docs/ntp_erasure_fec.md); raw rows:
 `benchmarks/ntp_erasure_fec_results.jsonl`,
 `benchmarks/ntp_fec_packets_results.jsonl`,
 `benchmarks/fec_speed_results.jsonl`,
-`benchmarks/ntp_fec_grouped_results.jsonl`.
+`benchmarks/ntp_fec_grouped_results.jsonl`,
+`benchmarks/ntp_fec_burst_loss_results.jsonl`.
 
 **Authenticated FEC pipeline (2027-01-01).** `encode_secure_fec_shards` /
 `decode_secure_fec_shards` and `encode_secure_ntp_fec_packets` /
