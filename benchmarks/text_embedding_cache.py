@@ -67,6 +67,12 @@ def main():
         warm_ms = 1000.0 * warm_total / (REPEATS * len(TEXTS))
 
         info = _lightweight_text_embedding_cached.cache_info()
+        expected_hits = REPEATS * len(TEXTS)
+        expected_misses = len(TEXTS)
+        assert info.maxsize == 1024
+        assert info.hits == expected_hits, (info.hits, expected_hits)
+        assert info.misses == expected_misses, (info.misses, expected_misses)
+        assert info.currsize == len(TEXTS), (info.currsize, len(TEXTS))
         row = {
             "experiment": "text_embedding_cache",
             "function": name,
