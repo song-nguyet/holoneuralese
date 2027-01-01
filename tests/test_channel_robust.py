@@ -431,6 +431,115 @@ class TestChannelRobust(unittest.TestCase):
         })
         self.assertIn("error", single_resp)
 
+    def test_polarity_mean_balances_common_mode_and_auto_rejects_mixed(self):
+        import io
+        import json
+        from contextlib import redirect_stderr, redirect_stdout
+        from holoneuralese import (
+            encode_diversity_frames,
+            encode_ntp_uri,
+            ntp_bytes_to_uri,
+        )
+        from holoneuralese.cli import main as cli_main
+        from holoneuralese.mcp_server import handle_jsonrpc_request
+
+        d, seed = 32, 9
+        common = np.linspace(1.0, 2.0, d)
+        base = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        base.psi = np.zeros(d)
+        base.manifest_roles = ["r"]
+        caps = []
+        for sign in (1, -1, 1):
+            cap = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+            cap.psi = base.psi + sign * common
+            cap.manifest_roles = ["r"]
+            caps.append(cap)
+        mean = combine_diverse_capsules(caps, method="mean")
+        np.testing.assert_allclose(mean.psi, common / 3.0, atol=1e-12)
+        balanced = combine_diverse_capsules(
+            caps, method="polarity_mean", polarities=[1, -1, 1]
+        )
+        np.testing.assert_allclose(balanced.psi, base.psi, atol=1e-12)
+        two = combine_diverse_capsules(
+            caps[:2], method="polarity_mean", polarities=[1, -1]
+        )
+        np.testing.assert_allclose(two.psi, base.psi, atol=1e-12)
+        same = combine_diverse_capsules(
+            caps, method="polarity_mean", polarities=[1, 1, 1]
+        )
+        np.testing.assert_allclose(same.psi, mean.psi, atol=1e-12)
+        with self.assertRaises(ValueError):
+            combine_diverse_capsules(caps, method="polarity_mean")
+        with self.assertRaises(ValueError):
+            combine_diverse_capsules(
+                caps, method="polarity_mean", polarities=[1, -1]
+            )
+        with self.assertRaises(ValueError):
+            combine_diverse_capsules(
+                caps, method="polarity_mean", polarities=[1, 0, 1]
+            )
+        with self.assertRaises(ValueError):
+            combine_diverse_capsules(
+                caps, method="polarity_mean", polarities=[1, True, 1]
+            )
+        with self.assertRaises(ValueError):
+            combine_diverse_capsules(
+                caps, method="auto", polarities=[1, -1, 1]
+            )
+        combine_diverse_capsules(
+            caps, method="auto", polarities=[1, 1, 1]
+        )
+
+        # CLI / MCP preserve pol metadata and expose polarity_mean; auto on
+        # mixed-polarity URIs fails closed.
+        _, cb = sample_unitary_codebook(
+            [f"concept::{c}" for c in ("alpha", "beta", "gamma")], d, seed
+        )
+        cap = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        cap.write_branch("goal", cb[0])
+        cap.write_branch("risk", cb[1])
+        frames = encode_diversity_frames(
+            cap, copies=3, bits="g3", compress=True,
+            alternate_polarity=True,
+        )
+        uris = [ntp_bytes_to_uri(frame) for frame in frames]
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            cli_main([
+                "decode-all", "--uri", uris[0], "--uri", uris[1],
+                "--uri", uris[2], "--concepts", "alpha,beta,gamma",
+                "--diversity-method", "polarity_mean",
+            ])
+        cli_out = json.loads(buf.getvalue())
+        self.assertEqual(cli_out["diversity_method"], "polarity_mean")
+        self.assertEqual(cli_out["diversity_polarities"], [1, -1, 1])
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            cli_main([
+                "decode-all", "--uri", uris[0], "--uri", uris[1],
+                "--uri", uris[2], "--concepts", "alpha,beta,gamma",
+                "--diversity-method", "auto",
+            ])
+        resp = handle_jsonrpc_request({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": "holo_decode_all", "arguments": {
+                "ntp_uris": uris,
+                "candidate_concepts": ["alpha", "beta", "gamma"],
+                "diversity_method": "polarity_mean",
+            }},
+        })
+        payload = json.loads(resp["result"]["content"][0]["text"])
+        self.assertEqual(payload["diversity_method"], "polarity_mean")
+        self.assertEqual(payload["diversity_polarities"], [1, -1, 1])
+        bad_resp = handle_jsonrpc_request({
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": {"name": "holo_decode_all", "arguments": {
+                "ntp_uris": uris,
+                "candidate_concepts": ["alpha", "beta", "gamma"],
+                "diversity_method": "auto",
+            }},
+        })
+        self.assertIn("error", bad_resp)
+
     def test_mcp_decode_all_diversity_ntp_uris(self):
         import json
         from holoneuralese import encode_ntp_uri

@@ -138,8 +138,8 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                     "description": "Diversity copies: matching-metadata URIs independently received, combined with diversity_method before decoding; mutually exclusive with ntp_uri.",
                 },
                 "diversity_method": {
-                    "enum": ["mean", "median", "auto"], "default": "mean",
-                    "description": "Coordinate-wise combining for ntp_uris: mean averages; median rejects sparse outliers when fewer than half copies are corrupted at a coordinate; auto (>=3 copies) chooses median where a coordinate's largest inter-copy gap exceeds auto_gap_factor times the global median gap, else mean.",
+                    "enum": ["mean", "median", "auto", "polarity_mean"], "default": "mean",
+                    "description": "Coordinate-wise combining for ntp_uris: mean averages; median rejects sparse outliers when fewer than half copies are corrupted at a coordinate; auto (>=3 copies) chooses median where a coordinate's largest inter-copy gap exceeds auto_gap_factor times the global median gap, else mean (rejects mixed-polarity URIs); polarity_mean balances weights from NTP1 pol metadata so common-mode noise cancels (use for mixed-polarity frames instead of auto/median).",
                 },
                 "winsorize_each_sigma": {
                     "type": "number", "exclusiveMinimum": 0, "maximum": 1_000_000, "default": 4.0,
@@ -591,7 +591,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
             arr("ntp_uris", strings=True, min_len=1, max_len=64)
             if "winsorize_sigma" in args:
                 raise ValueError("use winsorize_each_sigma with ntp_uris")
-        if "diversity_method" in args and args["diversity_method"] not in ("mean", "median", "auto"):
+        if "diversity_method" in args and args["diversity_method"] not in ("mean", "median", "auto", "polarity_mean"):
             raise ValueError("invalid diversity_method")
         if "winsorize_each_sigma" in args and (isinstance(args["winsorize_each_sigma"], bool) or not isinstance(args["winsorize_each_sigma"], (int, float)) or not np.isfinite(float(args["winsorize_each_sigma"])) or not 0.0 < float(args["winsorize_each_sigma"]) <= 1e6): raise ValueError("invalid winsorize_each_sigma")
         if "auto_gap_factor" in args and (isinstance(args["auto_gap_factor"], bool) or not isinstance(args["auto_gap_factor"], (int, float)) or not np.isfinite(float(args["auto_gap_factor"])) or not 0.0 < float(args["auto_gap_factor"]) <= 1e6): raise ValueError("invalid auto_gap_factor")
@@ -879,15 +879,17 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         margin = args.get("energy_fallback_margin")
         if "ntp_uris" in args:
             copies = []
+            polarities = []
             for uri in args["ntp_uris"]:
-                cap_copy, _ = decode_ntp_uri(uri)
+                cap_copy, meta = decode_ntp_uri(uri)
                 copies.append(cap_copy)
+                polarities.append(int(meta.get("pol", 1)))
             method = args.get("diversity_method", "mean")
             winsor_each = float(args.get("winsorize_each_sigma", 4.0))
             auto_gap_factor = float(args.get("auto_gap_factor", 8.0))
             combined = combine_diverse_capsules(
                 copies, method=method, winsorize_each_sigma=winsor_each,
-                auto_gap_factor=auto_gap_factor,
+                auto_gap_factor=auto_gap_factor, polarities=polarities,
             )
             roles = list(args.get("roles") or combined.manifest_roles)
             cb = _concept_codebook(
@@ -911,6 +913,7 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
                 "diversity_method": method,
                 "winsorize_each_sigma": winsor_each,
                 "auto_gap_factor": auto_gap_factor,
+                "diversity_polarities": polarities,
                 "energy_tolerance": tol,
                 "energy_fallback_margin": float(margin) if margin is not None else None,
                 "used_single_role_fallback": bool(used_fallback),

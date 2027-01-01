@@ -364,6 +364,20 @@ unauthenticated (CRC32 only). CLI `diversity-frames` + repeated `--uri`
 expose this path. Owner-run synthetic, not independent
 replication. Details: `docs/polarity_diversity.md`.
 
+### 2.30 Polarity-balanced combiner and auto interaction
+
+Mixed-polarity copies (`pol` metadata `[+,-,...]` aligned to the same vector)
+break gap-based `auto`/median when common-mode noise dominates; with explicit
+`polarities`, `combine_diverse_capsules(..., method="polarity_mean")` uses
+balanced weights `1/(2*n_plus)`, `1/(2*n_minus)` to cancel common mode exactly
+(CLI/MCP extract `pol` and reject `auto` on mixed polarities).
+`benchmarks/polarity_auto_comparison.py` ->
+`polarity_auto_comparison_results.jsonl` (d=1024/M=128/K=48, 10 trials/cell):
+at SNR 0 dB/rho=1.0, x3 polarity_mean 1.0000 vs auto/median 0.8750 (+12.5 pp);
+at -6 dB/rho=1.0, 1.0000 vs auto 0.2354 (+76.46 pp); x2 mean alt already
+cancels common mode exactly. Owner-run synthetic; not RF data or independent
+replication. Details: `docs/polarity_auto_comparison.md`.
+
 ### 2.20 GF(256) FEC matmul and systematic fast path
 
 `benchmarks/fec_speed.py` -> `fec_speed_results.jsonl` (four `(k,m,shard)`

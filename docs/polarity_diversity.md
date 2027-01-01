@@ -59,6 +59,13 @@ holoneuralese decode-all --uri "ntp1://copy0..." --uri "ntp1://copy1..." \
   channel correlation sign; callers choose `alternate_polarity` for expected
   positive common-mode correlated noise (see the anti-correlated control
   above).
+- Important combiner interaction: `auto`/`median` are **not polarity-aware**
+  for mixed-sign copies (gap-based selection can choose the majority
+  corrupted value). Use `method="polarity_mean"` with `polarities` (balanced
+  weights `1/(2*n_plus)`, `1/(2*n_minus)`) — CLI/MCP auto-extract NTP1 `pol`
+  metadata and reject `auto` on mixed-polarity URIs. Measured failure/fix:
+  [`polarity auto comparison`](polarity_auto_comparison.md)
+  (`benchmarks/polarity_auto_comparison.py`).
 
 ## Protocol
 

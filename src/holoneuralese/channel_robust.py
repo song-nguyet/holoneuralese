@@ -129,12 +129,26 @@ def _validate_auto_gap_factor(value) -> float:
     return _positive_finite(value, "auto_gap_factor")
 
 
+def _validate_polarities(polarities, count: int):
+    if polarities is None:
+        return None
+    if not isinstance(polarities, (list, tuple)) or len(polarities) != count:
+        raise ValueError("polarities must match the number of capsules")
+    out = []
+    for value in polarities:
+        if type(value) is not int or value not in (-1, 1):
+            raise ValueError("polarities entries must be 1 or -1")
+        out.append(value)
+    return out
+
+
 def combine_diverse_capsules(
     capsules,
     method: str = "mean",
     *,
     winsorize_each_sigma=None,
     auto_gap_factor: float = 8.0,
+    polarities=None,
 ):
     """Combine independently received capsule copies coordinate-wise.
 
@@ -159,6 +173,14 @@ def combine_diverse_capsules(
     auto_gap_factor:
         Gap-ratio threshold for ``method="auto"`` (default 8.0). Must be finite
         and positive; tuning it changes the false-median rate on Gaussian noise.
+    polarities:
+        Optional sequence of 1/-1 per capsule (for example from decoded NTP1
+        metadata ``pol``). Required for ``method="polarity_mean"``, which uses
+        positive weights summing to one with zero signed sum (positive weights
+        ``1/(2*n_positive)`` and negative ``1/(2*n_negative)``) so a common-mode
+        additive component cancels exactly when both signs are present (uniform
+        weights otherwise). Mixed polarities are rejected with ``method="auto"``
+        because gap-based median selection is not common-mode aware.
 
     Returns a new capsule whose ``psi`` is the combined vector and whose
     metadata comes from the first copy. Does not mutate inputs.
@@ -168,9 +190,23 @@ def combine_diverse_capsules(
     caps = list(capsules)
     if not caps:
         raise ValueError("capsules must be nonempty")
-    if method not in ("mean", "median", "auto"):
-        raise ValueError("method must be 'mean', 'median', or 'auto'")
+    if method not in ("mean", "median", "auto", "polarity_mean"):
+        raise ValueError(
+            "method must be 'mean', 'median', 'auto', or 'polarity_mean'"
+        )
     auto_gap_factor = _validate_auto_gap_factor(auto_gap_factor)
+    polarities = _validate_polarities(polarities, len(caps))
+    if method == "polarity_mean" and polarities is None:
+        raise ValueError("polarity_mean requires polarities")
+    if (
+        method == "auto"
+        and polarities is not None
+        and len(set(polarities)) > 1
+    ):
+        raise ValueError(
+            "auto is not polarity-aware for mixed polarities; "
+            "use method='polarity_mean' or 'mean'"
+        )
     first = caps[0]
     if not isinstance(first, HolographicThoughtCapsule):
         raise ValueError("capsules must contain HolographicThoughtCapsule objects")
@@ -193,6 +229,19 @@ def combine_diverse_capsules(
         combined = np.mean(stacked, axis=0)
     elif method == "median":
         combined = np.median(stacked, axis=0)
+    elif method == "polarity_mean":
+        positives = sum(1 for value in polarities if value == 1)
+        negatives = len(polarities) - positives
+        if positives and negatives:
+            w_pos = 1.0 / (2.0 * positives)
+            w_neg = 1.0 / (2.0 * negatives)
+            weights = np.asarray(
+                [w_pos if value == 1 else w_neg for value in polarities],
+                dtype=np.float64,
+            )
+        else:
+            weights = np.full(len(polarities), 1.0 / len(polarities))
+        combined = weights @ stacked
     else:
         mean = np.mean(stacked, axis=0)
         if stacked.shape[0] < 3:
@@ -227,21 +276,22 @@ def decode_capsule_diverse(
     min_cosine=None,
     energy_fallback_margin=None,
     auto_gap_factor: float = 8.0,
+    polarities=None,
 ):
     """Combine diverse capsule copies then jointly decode all roles.
 
     A repetition-diversity receiver for low-bit quantized capsules: each copy
     is independently received, optionally winsorized, combined coordinate-wise
-    (``mean``, ``median``, or hybrid ``auto``), and passed to the joint
-    residual decoder (with the optional energy fallback). Defaults to per-copy
-    4-sigma winsorization; pass ``winsorize_each_sigma=None`` to disable.
-    Returns the same mapping as ``decode_all_residual`` when ``min_cosine`` is
-    None (or checked mapping when given), following
-    ``decode_capsule_robust``'s conventions.
+    (``mean``, ``median``, hybrid ``auto``, or ``polarity_mean`` with
+    ``polarities``), and passed to the joint residual decoder (with the
+    optional energy fallback). Defaults to per-copy 4-sigma winsorization;
+    pass ``winsorize_each_sigma=None`` to disable. Returns the same mapping as
+    ``decode_all_residual`` when ``min_cosine`` is None (or checked mapping
+    when given), following ``decode_capsule_robust``'s conventions.
     """
     combined = combine_diverse_capsules(
         capsules, method=method, winsorize_each_sigma=winsorize_each_sigma,
-        auto_gap_factor=auto_gap_factor,
+        auto_gap_factor=auto_gap_factor, polarities=polarities,
     )
     role_list = list(roles) if roles is not None else list(combined.manifest_roles)
     if min_cosine is None and energy_fallback_margin is None:

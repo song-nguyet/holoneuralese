@@ -138,7 +138,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 203 mathematical & MCP JSON-RPC unit tests
+# Run all 204 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -1320,7 +1320,12 @@ Details/limits: [`polarity diversity`](docs/polarity_diversity.md); raw rows:
 `benchmarks/polarity_diversity_results.jsonl`. CLI `diversity-frames`
 (+ repeated `--uri` in `decode-all`) and MCP `holo_diversity_frames` expose
 the alternating-polarity URI path (frames carry `pol` metadata and decode
-aligned; pass returned `ntp_uris` to `holo_decode_all`). A hybrid
+aligned; pass returned `ntp_uris` to `holo_decode_all`). For mixed-polarity
+copies use `diversity_method="polarity_mean"` (balanced weights from `pol`;
+CLI/MCP reject `auto` on mixed polarities because gap-based median/auto can
+pick the corrupted majority at common-mode coordinates): x3 `[+,-,+]` reaches
+1.0000 vs auto 0.8750 at 0 dB/rho=1.0 and 0.2354 at -6 dB/rho=1.0 (+76.46 pp).
+A hybrid
 `diversity_method="auto"` combiner (`auto_gap_factor=8`) selects median only
 at coordinates with an outlier inter-copy gap else mean: across 8 synthetic
 cells (15 trials/cell) it matched the better fixed mean/median on 7 cells

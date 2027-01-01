@@ -61,7 +61,7 @@ class TestReviewRegressions(unittest.TestCase):
         self.assertIn("ntp_uris", tool["inputSchema"]["properties"])
         self.assertEqual(
             tool["inputSchema"]["properties"]["diversity_method"]["enum"],
-            ["mean", "median", "auto"],
+            ["mean", "median", "auto", "polarity_mean"],
         )
         auto_schema = tool["inputSchema"]["properties"]["auto_gap_factor"]
         self.assertEqual(auto_schema.get("exclusiveMinimum"), 0)
@@ -139,7 +139,7 @@ class TestReviewRegressions(unittest.TestCase):
             'name = "holoneuralese-rs"\nversion = "2.1.0"', cargo_lock
         )
         self.assertIn(
-            "Run all 203 mathematical & MCP JSON-RPC unit tests", readme
+            "Run all 204 mathematical & MCP JSON-RPC unit tests", readme
         )
         self.assertIn("Exposes **19 live MCP tools (`v2.1.0`)**", readme)
         self.assertIn("MCP%20Server-19%20Tools", readme)
