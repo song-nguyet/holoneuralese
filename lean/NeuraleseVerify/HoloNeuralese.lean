@@ -203,4 +203,24 @@ theorem normSqList_toList (vector : Vec4) :
   cases vector
   simp [Vec4.toList, normSqList, normSq4] <;> grind
 
+/-- The rational 2-D rotation preserves the Euclidean inner product. -/
+theorem rot_inner (c s x1 y1 x2 y2 : Rat) (h : c^2 + s^2 = 1) :
+    (c*x1 - s*y1)*(c*x2 - s*y2) + (s*x1 + c*y1)*(s*x2 + c*y2) =
+      x1*x2 + y1*y2 := by
+  grind
+
+theorem rot_identity (x y : Rat) : rot 1 0 x y = (x, y) := by
+  simp [rot]
+  constructor <;> grind
+
+def rotDet (c s : Rat) : Rat := c*c - (-s)*s
+
+theorem rot_det_one (c s : Rat) (h : c^2 + s^2 = 1) : rotDet c s = 1 := by
+  unfold rotDet; grind
+
+theorem rot_scale (c s t x y : Rat) :
+    rot c s (t*x) (t*y) = (t * (rot c s x y).1, t * (rot c s x y).2) := by
+  simp [rot]
+  constructor <;> grind
+
 end Neuralese.Holo
