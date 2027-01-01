@@ -41,6 +41,7 @@ from .secure_fec import (
 from .fec import (
     encode_ntp_fec_shards,
     decode_fec_packets,
+    inspect_fec_packets,
 )
 from .mcp_server import main as run_mcp_stdio
 
@@ -439,6 +440,19 @@ def fec_split_command(capsule, data_shards=8, parity_shards=4, *,
     }
 
 
+def fec_inspect_command(packet_paths, *, ignore_corrupt=False):
+    """Inspect Reed-Solomon FEC packet files without decoding the payload."""
+    if not isinstance(packet_paths, (list, tuple)) or not packet_paths:
+        raise ValueError("at least one --packet path is required")
+    packets = []
+    for path in packet_paths:
+        if not isinstance(path, str) or not path:
+            raise ValueError("invalid --packet path")
+        with open(path, "rb") as fh:
+            packets.append(fh.read())
+    return inspect_fec_packets(packets, ignore_corrupt=ignore_corrupt)
+
+
 def fec_join_command(packet_paths, *, ignore_corrupt=False,
                      out=None, out_format="uri"):
     """Decode RS FEC packet files back into a capsule URI/binary file."""
@@ -810,6 +824,13 @@ def main(argv=None):
     )
     p_fsplit.add_argument("--out-dir", type=str, required=True)
 
+    p_fsinsp = sub.add_parser(
+        "fec-inspect",
+        help="Inspect Reed-Solomon FEC packet metadata and shard availability",
+    )
+    p_fsinsp.add_argument("--packet", action="append", required=True)
+    p_fsinsp.add_argument("--ignore-corrupt", action="store_true")
+
     p_fjoin = sub.add_parser(
         "fec-join",
         help="Reconstruct a capsule from Reed-Solomon FEC packet files",
@@ -983,6 +1004,11 @@ def main(argv=None):
                 shard_size=args.shard_size,
                 shards_per_packet=args.shards_per_packet,
                 out_dir=args.out_dir,
+            )
+            print(json.dumps(result, indent=2))
+        elif args.cmd == "fec-inspect":
+            result = fec_inspect_command(
+                args.packet, ignore_corrupt=args.ignore_corrupt
             )
             print(json.dumps(result, indent=2))
         elif args.cmd == "fec-join":

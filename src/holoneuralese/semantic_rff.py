@@ -279,8 +279,14 @@ class BochnerUnitaryEncoder:
 
     def theoretical_kernel_similarity(self, emb1: np.ndarray, emb2: np.ndarray) -> float:
         """Exact analytical Bochner expectation: ((2/d) + ((d-2)/d) * exp(-0.5 * gamma^2 * ||e1 - e2||^2))."""
-        e1 = emb1 / (np.linalg.norm(emb1) + 1e-12)
-        e2 = emb2 / (np.linalg.norm(emb2) + 1e-12)
+        e1 = np.asarray(emb1, dtype=np.float64).ravel()
+        e2 = np.asarray(emb2, dtype=np.float64).ravel()
+        if e1.shape != (self.d_emb,) or e2.shape != (self.d_emb,):
+            raise ValueError("Embedding must have the configured finite dimension")
+        if not np.all(np.isfinite(e1)) or not np.all(np.isfinite(e2)):
+            raise ValueError("Embedding must contain only finite values")
+        e1 = e1 / (np.linalg.norm(e1) + 1e-12)
+        e2 = e2 / (np.linalg.norm(e2) + 1e-12)
         sq_dist = float(np.sum((e1 - e2) ** 2))
         interior_exp = float(np.exp(-0.5 * (self.gamma ** 2) * sq_dist))
         return (2.0 + (self.dim - 2.0) * interior_exp) / self.dim

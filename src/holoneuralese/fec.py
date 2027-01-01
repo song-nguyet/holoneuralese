@@ -495,6 +495,73 @@ def decode_fec_packets(packets, *, ignore_corrupt: bool = False) -> bytes:
     raise ValueError("FEC reconstructed data CRC32 check failed")
 
 
+def inspect_fec_packets(packets, *, ignore_corrupt: bool = False) -> dict:
+    """Inspect self-describing FEC packets without reconstructing the payload.
+
+    Validates per-packet framing/CRC/header and metadata consistency exactly
+    like ``decode_fec_packets``, but does not run Reed-Solomon reconstruction
+    or verify the reconstructed-data CRC. Returns metadata, format
+    (``NTF1``/``NTG1``/``mixed``), available/missing shard indices, corrupt
+    packet count when ``ignore_corrupt=True``, and whether enough shards are
+    present (``recoverable``). Metadata mismatch and duplicate indices still
+    raise even with ``ignore_corrupt=True``.
+    """
+    if type(ignore_corrupt) is not bool:
+        raise ValueError("ignore_corrupt must be a bool")
+    if not isinstance(packets, (list, tuple)) or not 1 <= len(packets) <= 255:
+        raise ValueError("packets must be a list or tuple of 1-255 packets")
+    entries: Dict[int, bytes] = {}
+    meta = None
+    formats = set()
+    corrupt = 0
+    valid_packets = 0
+    for raw in packets:
+        try:
+            k, m, items, original_length, data_crc = _parse_fec_packet(raw)
+        except ValueError:
+            if ignore_corrupt:
+                corrupt += 1
+                continue
+            raise
+        magic = bytes(raw)[:4]
+        formats.add("NTF1" if magic == _PACKET_MAGIC else "NTG1")
+        valid_packets += 1
+        for idx, shard in items:
+            current = (k, m, original_length, len(shard), data_crc)
+            if meta is not None and current != meta:
+                raise ValueError("inconsistent FEC packet metadata")
+            meta = current
+            if idx in entries:
+                raise ValueError("duplicate FEC shard index")
+            entries[idx] = shard
+    if meta is None:
+        raise ValueError("no valid FEC packets")
+    k, m, original_length, shard_size, data_crc = meta
+    available = sorted(entries)
+    missing = [idx for idx in range(k + m) if idx not in entries]
+    packet_format = (
+        next(iter(formats)) if len(formats) == 1 else "mixed"
+    )
+    return {
+        "data_shards": k,
+        "parity_shards": m,
+        "total_shards": k + m,
+        "original_length": original_length,
+        "shard_size": shard_size,
+        "data_crc32": data_crc,
+        "packet_format": packet_format,
+        "input_packets": len(packets),
+        "valid_packets": valid_packets,
+        "corrupt_packets": corrupt,
+        "available_shards": available,
+        "missing_shards": missing,
+        "available_shard_count": len(available),
+        "recoverable": len(available) >= k,
+        "minimum_more_shards": max(0, k - len(available)),
+        "erasure_tolerance_shards": m,
+    }
+
+
 def erasure_recovery_probability(
     data_shards: int,
     parity_shards: int,
@@ -558,6 +625,7 @@ def burst_loss_success_probability(
         raise ValueError("packets must be a positive integer")
     if type(tolerance) is not int or tolerance < 0:
         raise ValueError("tolerance must be a nonnegative integer")
+    numeric = {}
     for name, value in (
         ("mean_loss", mean_loss),
         ("mean_burst_length", mean_burst_length),
@@ -565,11 +633,16 @@ def burst_loss_success_probability(
         if (
             isinstance(value, bool)
             or not isinstance(value, (int, float))
-            or not math.isfinite(float(value))
         ):
             raise ValueError(f"{name} must be finite")
-    p = float(mean_loss)
-    burst_len = float(mean_burst_length)
+        try:
+            numeric[name] = float(value)
+        except (OverflowError, TypeError, ValueError):
+            raise ValueError(f"{name} must be finite") from None
+        if not math.isfinite(numeric[name]):
+            raise ValueError(f"{name} must be finite")
+    p = numeric["mean_loss"]
+    burst_len = numeric["mean_burst_length"]
     if not 0.0 <= p <= 1.0:
         raise ValueError("mean_loss must be in [0, 1]")
     if burst_len < 1.0:
