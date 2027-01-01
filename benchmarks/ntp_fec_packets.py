@@ -1,9 +1,11 @@
 """Self-describing FEC packet overhead and round-trip verification.
 
-Measures payload bytes vs self-describing packet bytes (15 B header/CRC per
-shard packet) for systematic RS(k,m) GF(256) shards wrapping compressed g3
-NTP1 frames (d=1024, M=128, K in {16,48}), verifies NTP round-trip under m
-random packet erasures for 20 patterns/config, and computes exact binomial
+Measures payload bytes vs self-describing packet bytes (19 B header/CRCs
+per shard packet, including original-data CRC) for systematic RS(k,m) GF(256)
+shards wrapping compressed g3 NTP1 frames (d=1024, M=128, K in {16,48}),
+verifies NTP round-trip under m random packet erasures for 20 patterns/config,
+and also under m total losses split as (m-2) erasures + 2 CRC-detectable
+corrupted packets using ``ignore_corrupt=True``. Computes exact binomial
 success probabilities for independent erasures.
 
 Owner-run synthetic measurement; not independent replication.
@@ -77,6 +79,37 @@ def main():
                     and meta["q"] == "g3"
                 ):
                     verified += 1
+            # Mixed loss: (m - 2) erased packets + 2 corrupted packets whose
+            # per-packet CRC fails, skipped via ignore_corrupt=True.
+            n_corrupt = min(2, parity_shards)
+            n_erased = parity_shards - n_corrupt
+            corrupt_rng = np.random.default_rng(
+                9000 + 17 * k + 103 * data_shards + 11 * parity_shards
+            )
+            corrupt_verified = 0
+            for _ in range(20):
+                order = corrupt_rng.permutation(n)
+                erased = set(order[:n_erased].tolist())
+                corrupt_idx = order[n_erased:n_erased + n_corrupt].tolist()
+                received = [
+                    p for i, p in enumerate(packets)
+                    if i not in erased and i not in corrupt_idx
+                ]
+                for i in corrupt_idx:
+                    bad = bytearray(packets[i])
+                    # Flip a payload/shard byte so the per-packet CRC fails.
+                    pos = 15 + (i * 7) % (len(bad) - 19)
+                    bad[pos] ^= 0x01
+                    received.append(bytes(bad))
+                decoded, meta = decode_ntp_fec_packets(
+                    received, ignore_corrupt=True
+                )
+                if (
+                    np.allclose(decoded.psi, expected.psi)
+                    and decoded.manifest_roles == expected.manifest_roles
+                    and meta["q"] == "g3"
+                ):
+                    corrupt_verified += 1
             payload_bytes = n * shard_size
             packet_bytes = sum(len(p) for p in packets)
             row = {
@@ -104,6 +137,10 @@ def main():
                 },
                 "roundtrip_verified": verified == 20,
                 "patterns_verified": verified,
+                "erased_packets_mixed_pattern": n_erased,
+                "corrupt_packets_mixed_pattern": n_corrupt,
+                "ignore_corrupt_verified": corrupt_verified == 20,
+                "ignore_corrupt_patterns_verified": corrupt_verified,
             }
             rows.append(row)
             print(json.dumps(row), flush=True)

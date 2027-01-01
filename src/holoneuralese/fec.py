@@ -268,7 +268,28 @@ class FecShardSet:
         return packets
 
 
-def decode_fec_packets(packets) -> bytes:
+def _parse_fec_packet(raw) -> Tuple[int, int, int, int, int, bytes]:
+    if not isinstance(raw, (bytes, bytearray, memoryview)):
+        raise ValueError("packet must be bytes-like")
+    packet = bytes(raw)
+    if len(packet) < _PACKET_HEADER_BYTES + _PACKET_CRC_BYTES + 1:
+        raise ValueError("truncated FEC packet")
+    body, crc_bytes = packet[:-_PACKET_CRC_BYTES], packet[-_PACKET_CRC_BYTES:]
+    if struct.unpack("<I", crc_bytes)[0] != zlib.crc32(body):
+        raise ValueError("FEC packet CRC32 check failed")
+    if body[:4] != _PACKET_MAGIC:
+        raise ValueError("invalid FEC packet magic")
+    k = int(body[4])
+    m = int(body[5])
+    idx = int(body[6])
+    original_length, data_crc = struct.unpack("<II", body[7:15])
+    shard = body[15:]
+    if k < 1 or m < 1 or k + m > 255 or idx >= k + m:
+        raise ValueError("invalid FEC packet header")
+    return k, m, idx, original_length, data_crc, shard
+
+
+def decode_fec_packets(packets, *, ignore_corrupt: bool = False) -> bytes:
     """Decode self-describing FEC packets (any >= data_shards packets).
 
     Validates per-packet magic, length, CRC32, shard index, and consistent
@@ -276,29 +297,27 @@ def decode_fec_packets(packets) -> bytes:
     then verifies the CRC32 of reconstructed bytes. Duplicate indices,
     malformed packets, inconsistent/mixed messages, and CRC failures raise
     ``ValueError``.
+
+    With ``ignore_corrupt=True``, packets that fail basic packet parsing/CRC/
+    magic/header checks are treated as erased and skipped (as a receiver
+    would discard a CRC-failed packet); metadata consistency and duplicate
+    index checks still raise, and at least ``k`` valid packets are required.
+    This is accidental-corruption erasure handling, not authentication:
+    attackers who can forge valid CRCs are not prevented by it.
     """
+    if type(ignore_corrupt) is not bool:
+        raise ValueError("ignore_corrupt must be a bool")
     if not isinstance(packets, (list, tuple)) or not 1 <= len(packets) <= 255:
         raise ValueError("packets must be a list or tuple of 1-255 packets")
     entries: Dict[int, bytes] = {}
     meta = None
     for raw in packets:
-        if not isinstance(raw, (bytes, bytearray, memoryview)):
-            raise ValueError("packet must be bytes-like")
-        packet = bytes(raw)
-        if len(packet) < _PACKET_HEADER_BYTES + _PACKET_CRC_BYTES + 1:
-            raise ValueError("truncated FEC packet")
-        body, crc_bytes = packet[:-_PACKET_CRC_BYTES], packet[-_PACKET_CRC_BYTES:]
-        if struct.unpack("<I", crc_bytes)[0] != zlib.crc32(body):
-            raise ValueError("FEC packet CRC32 check failed")
-        if body[:4] != _PACKET_MAGIC:
-            raise ValueError("invalid FEC packet magic")
-        k = int(body[4])
-        m = int(body[5])
-        idx = int(body[6])
-        original_length, data_crc = struct.unpack("<II", body[7:15])
-        shard = body[15:]
-        if k < 1 or m < 1 or k + m > 255 or idx >= k + m:
-            raise ValueError("invalid FEC packet header")
+        try:
+            k, m, idx, original_length, data_crc, shard = _parse_fec_packet(raw)
+        except ValueError:
+            if ignore_corrupt:
+                continue
+            raise
         current = (k, m, original_length, len(shard), data_crc)
         if meta is not None and current != meta:
             raise ValueError("inconsistent FEC packet metadata")
@@ -306,6 +325,8 @@ def decode_fec_packets(packets) -> bytes:
         if idx in entries:
             raise ValueError("duplicate FEC shard index")
         entries[idx] = shard
+    if meta is None:
+        raise ValueError("no valid FEC packets")
     k, m, original_length, shard_size, data_crc = meta
     result = _reconstruct_bytes(
         k, m, original_length, shard_size, entries
@@ -410,8 +431,10 @@ def encode_ntp_fec_packets(
     ).packetize()
 
 
-def decode_ntp_fec_packets(packets):
+def decode_ntp_fec_packets(packets, *, ignore_corrupt: bool = False):
     """Decode self-describing FEC packets into ``(capsule, metadata)``."""
     from .capsule import decode_ntp_bytes
 
-    return decode_ntp_bytes(decode_fec_packets(packets))
+    return decode_ntp_bytes(
+        decode_fec_packets(packets, ignore_corrupt=ignore_corrupt)
+    )

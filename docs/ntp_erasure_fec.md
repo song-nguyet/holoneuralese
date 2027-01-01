@@ -39,7 +39,13 @@ repeated full frames?
   original-data-CRC metadata across packets, reject duplicates/malformed/
   mixed-message packets, reconstruct from any `>= k` packets, and verify the
   reconstructed data CRC32. `encode_ntp_fec_packets(...)` produces the framed
-  packets directly.
+  packets directly. Passing `ignore_corrupt=True` to
+  `decode_fec_packets`/`decode_ntp_fec_packets` treats packets that fail
+  per-packet parsing/CRC/magic/header validation as erased and skipped (the
+  receiver discards a CRC-failed packet); consistent metadata, duplicate
+  indices, and the reconstructed-data CRC are still enforced, and at least
+  `k` valid packets are required. This is accidental-corruption handling, not
+  authentication against forged CRCs.
 
 **Caveat:** payload bytes below omit the 19 B per-packet header/CRC; framed
 packet bytes are reported in the packet-framing section. The NTP frame's
@@ -113,7 +119,10 @@ shards). Encoded/decoded shard timing at K=48 was roughly 0.9–8 ms encode and
 `benchmarks/ntp_fec_packets.py` ->
 `ntp_fec_packets_results.jsonl` measures actual framed `NTF1` packets
 (19 B header+CRC per shard, including data CRC) and verifies NTP round-trips
-for 20/20 random erasure patterns per config. At K=48 (compressed g3 frame
+for 20/20 random erasure patterns per config, plus 20/20 mixed patterns that
+replace 2 of the `m` losses with CRC-detectable corrupted packets skipped via
+`ignore_corrupt=True` (2 erasures + 2 corrupt for rs_8_4, 6+2 for rs_8_8 and
+rs_16_8, 14+2 for rs_16_16). At K=48 (compressed g3 frame
 637 B):
 
 | config | shards | shard B | payload B | framed bytes | framing overhead | framed vs rep2 (1274 B) | framed vs rep3 (1911 B) | p=.20 | p=.30 |
@@ -127,9 +136,11 @@ At K=16 (frame 544 B): rs_8_8 framed 1392 B vs rep3 1632 B (0.85×),
 rs_16_16 framed 1696 B vs rep3 1632 B (1.04×). Framing adds 24–56% over
 payload depending on shard count/size; rs_8_8/rs_16_16 still fit below
 three-frame repetition at K=48, and rs_8_4 fits below rep2 at both loads
-(1044/1188 B). All 20/20 erasure-pattern NTP roundtrips passed per config;
+(1044/1188 B). All 20/20 erasure-pattern NTP roundtrips passed per config, as
+did 20/20 mixed erasure+corruption patterns with `ignore_corrupt=True`
+(corrupted packets discarded as erasures, within the same `m` loss budget);
 malformed/tampered/duplicate/inconsistent/mixed-message packets and
-recomputed-packet-CRC shard corruption raise `ValueError`.
+recomputed-packet-CRC shard corruption still raise `ValueError`.
 
 ## Caveats
 

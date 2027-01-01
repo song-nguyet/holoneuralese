@@ -124,7 +124,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 159 mathematical & MCP JSON-RPC unit tests
+# Run all 160 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -1283,7 +1283,9 @@ capsules for 20/20 random erasure patterns. Self-describing `NTF1` packet
 framing adds 19 B/shard (packet CRC + original-data CRC): at K=48 framed
 rs_8_8 is 1584 B (0.83× rep3) and rs_16_16 1888 B (0.99× rep3), with
 per-packet CRC/index/metadata validation, reconstructed-data CRC check
-against cross-message mixing, and 20/20 erasure-pattern roundtrips. Payload
+against cross-message mixing, and 20/20 erasure-pattern roundtrips plus 20/20
+mixed erasure+corrupted-packet patterns with `ignore_corrupt=True` (CRC-failed
+packets skipped within the same loss budget). Payload
 bytes below exclude headers; independent erasure model only; owner-run
 synthetic, not independent replication. Details:
 [`NTP erasure FEC`](docs/ntp_erasure_fec.md); raw rows:

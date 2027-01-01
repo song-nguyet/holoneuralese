@@ -187,6 +187,67 @@ class TestReedSolomonFec(unittest.TestCase):
         self.assertEqual(meta, expected_meta)
         np.testing.assert_allclose(decoded.psi, expected.psi, atol=1e-12)
 
+    def test_ignore_corrupt_packets_skip_detected_corruption(self):
+        data = bytes((i * 29 + 3) % 256 for i in range(150))
+        shards = encode_fec_shards(data, data_shards=4, parity_shards=3, shard_size=40)
+        packets = shards.packetize()
+        # Three damaged packets: payload bit flip (packet CRC fail), truncated
+        # packet, and bad magic with a recomputed CRC.
+        import struct
+        import zlib
+        flipped = bytearray(packets[0])
+        flipped[20] ^= 1
+        truncated = packets[1][:-3]
+        bad_magic_body = bytearray(packets[2][:-4])
+        bad_magic_body[:4] = b"BAD!"
+        bad_magic = bytes(bad_magic_body) + struct.pack("<I", zlib.crc32(bad_magic_body))
+        surviving = packets[3:] + [bytes(flipped), truncated, bad_magic]
+        self.assertEqual(len(surviving), 7)
+        # Default strict mode rejects; ignore_corrupt skips the 3 damaged
+        # packets and reconstructs from the 4 intact ones.
+        with self.assertRaises(ValueError):
+            decode_fec_packets(surviving)
+        self.assertEqual(
+            decode_fec_packets(surviving, ignore_corrupt=True), data
+        )
+        # Fewer than k intact packets after skipping still fails.
+        with self.assertRaises(ValueError):
+            decode_fec_packets(surviving[1:], ignore_corrupt=True)
+        # All packets corrupt / non-bool flag rejected.
+        with self.assertRaises(ValueError):
+            decode_fec_packets([truncated, truncated], ignore_corrupt=True)
+        with self.assertRaises(ValueError):
+            decode_fec_packets(packets, ignore_corrupt=1)
+        # Duplicate index and mixed-message metadata still raise even when
+        # ignore_corrupt=True (they parse as valid packets).
+        with self.assertRaises(ValueError):
+            decode_fec_packets([packets[0], packets[0], *packets[1:3]], ignore_corrupt=True)
+        other = encode_fec_shards(b"z" * 150, 5, 2, shard_size=40).packetize()
+        with self.assertRaises(ValueError):
+            decode_fec_packets([packets[0], other[1]], ignore_corrupt=True)
+
+        # NTP wrapper forwards ignore_corrupt and recovers with corrupted
+        # packets mixed into the received set.
+        d, seed = 128, 11
+        _, cb = sample_unitary_codebook(["u", "v"], d, seed)
+        cap = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        cap.write_branch("a", cb[0])
+        cap.write_branch("b", cb[1])
+        ntp_packets = encode_ntp_fec_packets(
+            cap, data_shards=4, parity_shards=3, bits="g3", compress=True
+        )
+        corrupted = bytearray(ntp_packets[0])
+        corrupted[len(corrupted) // 2] ^= 0xFF
+        received = list(ntp_packets[1:]) + [bytes(corrupted)]
+        with self.assertRaises(ValueError):
+            decode_ntp_fec_packets(received)
+        decoded, meta = decode_ntp_fec_packets(received, ignore_corrupt=True)
+        expected, expected_meta = decode_ntp_bytes(
+            encode_ntp_bytes(cap, bits="g3", compress=True)
+        )
+        self.assertEqual(meta, expected_meta)
+        np.testing.assert_allclose(decoded.psi, expected.psi, atol=1e-12)
+
     def test_validation(self):
         shards = encode_fec_shards(b"payload data", data_shards=3, parity_shards=2)
         for bad in ("not-bytes", None, 123):
