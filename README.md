@@ -88,7 +88,7 @@ headline; do not interpret these as independent replications.
 | :--- | :--- | :--- | :--- | :--- |
 | Unitary self-inversion | Algebraic identity; float64 implementation | $d=1024$ | Max absolute roundtrip error `< 1e-14` | Single bound role; does not establish superposition retrieval |
 | Superposition retrieval | Synthetic fixed codebooks; 30 branch draws/load; seed 2026 | $d=1024$, 256 candidates, float64 | Top-1 `99.69%` at $K=32$; `96.53%` at $K=48$ | No independent codebook interval for this legacy headline |
-| Resonator | Synthetic one-triple draws; 12 trials/codebook size; seed 2026 | $d=1536$, 100 items/factor | Mean `178.75` iterations; `91.7%` exact at $M=100$ | Iteration count is not wall-clock speed; small trial count |
+| Resonator | Synthetic one-triple draws; 12 trials/codebook size; seed 2026 | $d=1536$, 100 items/factor | Mean `219.25` iterations; `91.7%` exact at $M=100$ | Iteration count is not wall-clock speed; small trial count |
 | Synthetic Procrustes | 320 generated pairs; 80 held-out pairs | $128\to256$ dimensions; 220 anchors | Mean held-out cosine `92.75%` | Synthetic aligned spaces, not real model embeddings |
 | Sentence embedding alignment | STS-B; 1,500 sentences, 300 held-out, 10 splits | MiniLM-L6-v2→bge-small-en-v1.5; 400 anchors | Top-1 `94.0%` | Sentence-embedding retrieval, not arbitrary LLM hidden-state exchange |
 | Equal-byte AG News routing | 2,000 examples; 800 anchors, 700 centroid-train, 500 test | 512-byte capsule vs 512-byte JSON | At $K=16/32$, routing `0.720/0.597` vs JSON `0.652/0.496`; exact ID `0.708/0.386` vs JSON `0.845/0.594` | Partial result; routing gain, identification loss; no real-agent study |

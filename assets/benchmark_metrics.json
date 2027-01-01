@@ -1,6 +1,6 @@
 {
   "study_scope": "owner-run synthetic benchmark; fixed seed 2026; not independent replication",
-  "elapsed_sec": 8.32,
+  "elapsed_sec": 32.97,
   "exp1_capacity": {
     "condition": "d=1024, vocabulary=256, 30 branch draws per load, fixed codebooks",
     "k_branches": [
@@ -52,14 +52,14 @@
       1000000
     ],
     "avg_iters": [
-      9.08,
+      12.75,
       27.33,
-      74.25,
+      86.75,
       97.5,
-      178.75
+      219.25
     ],
     "accuracy_pct": [
-      83.3,
+      91.7,
       100.0,
       91.7,
       100.0,
