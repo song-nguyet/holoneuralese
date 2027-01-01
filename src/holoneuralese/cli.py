@@ -389,19 +389,30 @@ def _quantization_label(bits) -> str:
 
 def fec_split_command(capsule, data_shards=8, parity_shards=4, *,
                       bits=None, compress=True, shard_size=None,
-                      out_dir=None):
+                      shards_per_packet=1, out_dir=None):
     """Encode a capsule as self-describing RS FEC packets in ``out_dir``."""
     if not isinstance(out_dir, str) or not out_dir:
         raise ValueError("--out-dir path is required")
+    if type(shards_per_packet) is not int or not 1 <= shards_per_packet <= 255:
+        raise ValueError("shards_per_packet must be an integer in [1, 255]")
     shards = encode_ntp_fec_shards(
         capsule, data_shards, parity_shards,
         bits=bits, compress=compress, shard_size=shard_size,
     )
-    packets = shards.packetize()
+    if shards_per_packet == 1:
+        packets = shards.packetize()
+        packet_format = "NTF1"
+        prefix = "shard"
+        extension = "ntf1"
+    else:
+        packets = shards.packetize_grouped(shards_per_packet)
+        packet_format = "NTG1"
+        prefix = "group"
+        extension = "ntg1"
     os.makedirs(out_dir, exist_ok=True)
     paths = []
     for idx, packet in enumerate(packets):
-        path = os.path.join(out_dir, f"shard_{idx:03d}.ntf1")
+        path = os.path.join(out_dir, f"{prefix}_{idx:03d}.{extension}")
         with open(path, "wb") as fh:
             fh.write(packet)
         paths.append(path)
@@ -415,6 +426,8 @@ def fec_split_command(capsule, data_shards=8, parity_shards=4, *,
         "parity_shards": shards.parity_shards,
         "shard_size": shards.shard_size,
         "original_length": shards.original_length,
+        "packet_format": packet_format,
+        "shards_per_packet": shards_per_packet,
         "packet_count": len(packets),
         "packet_bytes": sum(len(p) for p in packets),
         "packets": paths,
@@ -612,6 +625,10 @@ def main(argv=None):
     p_fsplit.add_argument("--k", dest="data_shards", type=int, default=8)
     p_fsplit.add_argument("--m", dest="parity_shards", type=int, default=4)
     p_fsplit.add_argument("--shard-size", type=int, default=None)
+    p_fsplit.add_argument(
+        "--shards-per-packet", type=int, default=1,
+        help="1 emits NTF1 per shard; >1 emits grouped NTG1 packets",
+    )
     p_fsplit.add_argument("--bits", type=str, choices=("4", "8", "g4", "g3"), default=None)
     p_fsplit.add_argument(
         "--compress", action=argparse.BooleanOptionalAction, default=True,
@@ -748,7 +765,9 @@ def main(argv=None):
             result = fec_split_command(
                 cap, args.data_shards, args.parity_shards,
                 bits=bits, compress=args.compress,
-                shard_size=args.shard_size, out_dir=args.out_dir,
+                shard_size=args.shard_size,
+                shards_per_packet=args.shards_per_packet,
+                out_dir=args.out_dir,
             )
             print(json.dumps(result, indent=2))
         elif args.cmd == "fec-join":

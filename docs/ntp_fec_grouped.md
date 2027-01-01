@@ -76,8 +76,11 @@ lost).
   use AEAD for integrity/confidentiality. The `NTG1` framing adds 20 B per
   packet (1 B more than `NTF1`) and at G=1 is less efficient than `NTF1`;
   use `packetize()` for individual shards.
-- CLI/MCP tools currently call individual `packetize()`; grouped packets are
-  available through the Python API (`FecShardSet.packetize_grouped`).
+- CLI/MCP: grouped packets are exposed via CLI
+  `fec-split --shards-per-packet G` / MCP `holo_fec_split` with
+  `shards_per_packet`, and `fec-join` / `holo_fec_join` accept `NTG1`
+  automatically; `--ignore-corrupt` / `ignore_corrupt` discards CRC-failed
+  groups.
 
 ## Reproduction
 

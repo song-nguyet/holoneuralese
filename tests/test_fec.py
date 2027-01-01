@@ -520,6 +520,134 @@ class TestReedSolomonFec(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_grouped_fec_cli_and_mcp_split_roundtrip(self):
+        from holoneuralese.cli import (
+            fec_split_command,
+            main as cli_main,
+        )
+        from holoneuralese.mcp_server import handle_jsonrpc_request
+
+        d, seed = 128, 27
+        _, cb = sample_unitary_codebook(["u", "v"], d, seed)
+        cap = HolographicThoughtCapsule(dim=d, namespace_seed=seed)
+        cap.write_branch("left", cb[0])
+        cap.write_branch("right", cb[1])
+        source_uri = encode_ntp_uri(cap, bits="g3")
+        source_cap, _ = decode_ntp_uri(source_uri)
+        expected, _ = decode_ntp_bytes(
+            encode_ntp_bytes(source_cap, bits="g3", compress=True)
+        )
+        tmp = tempfile.mkdtemp(
+            prefix="fec_group_cli_",
+            dir=os.environ.get("TMPDIR", tempfile.gettempdir()),
+        )
+        try:
+            out_dir = os.path.join(tmp, "groups")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                cli_main([
+                    "fec-split", "--uri", source_uri,
+                    "--k", "8", "--m", "8", "--bits", "g3",
+                    "--shards-per-packet", "4", "--out-dir", out_dir,
+                ])
+            split = json.loads(buf.getvalue())
+            self.assertEqual(split["packet_format"], "NTG1")
+            self.assertEqual(split["shards_per_packet"], 4)
+            self.assertEqual(split["packet_count"], 4)
+            self.assertTrue(
+                all(path.endswith(".ntg1") for path in split["packets"])
+            )
+            self.assertTrue(
+                all(
+                    os.path.getsize(path) == 20 + 4 * split["shard_size"]
+                    for path in split["packets"]
+                )
+            )
+            # Three of four groups (12 shards) reconstruct without any fallback.
+            keep = split["packets"][1:]
+            argv = ["fec-join"]
+            for path in keep:
+                argv.extend(["--packet", path])
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                cli_main(argv)
+            joined = json.loads(buf.getvalue())
+            self.assertEqual(joined["packet_count"], 3)
+            self.assertEqual(joined["quantization"], "g3")
+            recovered, _ = decode_ntp_uri(joined["ntp_uri"])
+            np.testing.assert_allclose(recovered.psi, expected.psi, atol=0.0)
+
+            # Corrupt one group -> strict fails; --ignore-corrupt skips its 4
+            # shards and reconstructs from the remaining 12.
+            damaged_path = os.path.join(tmp, "damaged.ntg1")
+            with open(split["packets"][0], "rb") as fh:
+                damaged = bytearray(fh.read())
+            damaged[18] ^= 0x01
+            with open(damaged_path, "wb") as fh:
+                fh.write(damaged)
+            all_paths = [damaged_path] + split["packets"][1:]
+            argv = ["fec-join"]
+            for path in all_paths:
+                argv.extend(["--packet", path])
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                cli_main(argv)
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                cli_main(argv + ["--ignore-corrupt"])
+            tolerant = json.loads(buf.getvalue())
+            self.assertTrue(tolerant["ignore_corrupt"])
+            recovered2, _ = decode_ntp_uri(tolerant["ntp_uri"])
+            np.testing.assert_allclose(recovered2.psi, expected.psi, atol=0.0)
+
+            for bad in (0, 256, True, 2.0, "4"):
+                with self.subTest(bad_shards_per_packet=bad), self.assertRaises(ValueError):
+                    fec_split_command(
+                        source_cap, 8, 8, bits="g3",
+                        shards_per_packet=bad, out_dir=out_dir,
+                    )
+
+            split_resp = handle_jsonrpc_request({
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": "holo_fec_split", "arguments": {
+                    "ntp_uri": source_uri, "data_shards": 8,
+                    "parity_shards": 8, "bits": "g3",
+                    "shards_per_packet": 4,
+                }},
+            })
+            payload = json.loads(split_resp["result"]["content"][0]["text"])
+            self.assertEqual(payload["packet_format"], "NTG1")
+            self.assertEqual(payload["shards_per_packet"], 4)
+            self.assertEqual(payload["packet_count"], 4)
+            self.assertTrue(
+                all(
+                    len(base64.b64decode(p)) == 20 + 4 * payload["shard_size"]
+                    for p in payload["packets"]
+                )
+            )
+            join_resp = handle_jsonrpc_request({
+                "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                "params": {"name": "holo_fec_join", "arguments": {
+                    "packets": payload["packets"][1:],
+                }},
+            })
+            joined_mcp = json.loads(join_resp["result"]["content"][0]["text"])
+            self.assertEqual(joined_mcp["quantization"], "g3")
+            recovered3, _ = decode_ntp_uri(joined_mcp["ntp_uri"])
+            np.testing.assert_allclose(recovered3.psi, expected.psi, atol=0.0)
+            for bad in (0, 256, True, "4"):
+                resp = handle_jsonrpc_request({
+                    "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                    "params": {"name": "holo_fec_split", "arguments": {
+                        "ntp_uri": source_uri, "data_shards": 8,
+                        "parity_shards": 8, "bits": "g3",
+                        "shards_per_packet": bad,
+                    }},
+                })
+                self.assertIn("error", resp)
+                self.assertEqual(resp["error"]["code"], -32602)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
     def _join_frame(self, packet_paths):
         packets = []
         for path in packet_paths:

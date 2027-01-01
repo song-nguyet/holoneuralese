@@ -386,8 +386,10 @@ accepts both formats. `benchmarks/ntp_fec_grouped.py` ->
 patterns/cell): K=48 grouped bytes at G=4 are 1360/1440 B for
 `rs_8_8`/`rs_16_16` vs 1584/1888 B `NTF1` (0.71–0.75× rep3; 20/20 recovery
 per cell). Tradeoff: one lost grouped packet erases up to G shards; at p=.20
-rs_8_8 G=4 success is 0.9728 vs 0.9985 for 16 individual packets. Synthetic
-independent packet-loss model only. Details: `docs/ntp_fec_grouped.md`.
+rs_8_8 G=4 success is 0.9728 vs 0.9985 for 16 individual packets. CLI
+`fec-split --shards-per-packet` and MCP `holo_fec_split(shards_per_packet)`
+expose grouped packets. Synthetic independent packet-loss model only.
+Details: `docs/ntp_fec_grouped.md`.
 
 ## 3. What is still not established
 

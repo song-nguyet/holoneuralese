@@ -250,7 +250,7 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
     },
     {
         "name": "holo_fec_split",
-        "description": "Serialize an NTP capsule into systematic Reed-Solomon erasure FEC packets (base64-encoded self-describing NTF1 packets: k data + m parity shards, 19 B framing per shard). Any >= k valid packets reconstruct the exact frame. CRC32 detects accidental corruption/mixed shards but is not authentication; wrap with AEAD when needed.",
+        "description": "Serialize an NTP capsule into systematic Reed-Solomon erasure FEC packets (base64-encoded NTF1 by default, or grouped NTG1 when shards_per_packet > 1 amortizing the 20 B packet header across several shards). Any >= k valid shards reconstruct the exact frame. CRC32 detects accidental corruption/mixed shards but is not authentication; wrap with AEAD when needed.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -263,6 +263,10 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                 },
                 "compress": {"type": "boolean", "default": True},
                 "shard_size": {"type": "integer", "minimum": 1, "maximum": 1000000},
+                "shards_per_packet": {
+                    "type": "integer", "minimum": 1, "maximum": 255, "default": 1,
+                    "description": "1 emits NTF1 packets; >1 emits grouped NTG1 packets (loss granularity in whole groups).",
+                },
             },
             "required": ["ntp_uri"],
         },
@@ -449,7 +453,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         "holo_reconstruct": {"ntp_uri", "candidate_concepts", "roles", "semantic_rff", "joint", "refine_passes", "restarts", "fit_amplitudes", "bits"},
         "holo_resonator_demo": {"actors", "actions", "targets", "true_triple_indices", "dim"},
         "holo_diversity_frames": {"ntp_uri", "copies", "bits", "compress", "alternate_polarity"},
-        "holo_fec_split": {"ntp_uri", "data_shards", "parity_shards", "bits", "compress", "shard_size"},
+        "holo_fec_split": {"ntp_uri", "data_shards", "parity_shards", "bits", "compress", "shard_size", "shards_per_packet"},
         "holo_fec_join": {"packets", "ignore_corrupt"},
         "holo_memory_commit": {"session_id", "topic", "branches"},
         "holo_memory_recall": {"query_text", "role_to_unbind", "candidate_concepts", "top_k", "refine_passes", "session_id"},
@@ -592,6 +596,11 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
             or not 1 <= args["shard_size"] <= 1_000_000
         ):
             raise ValueError("invalid shard_size")
+        if "shards_per_packet" in args and (
+            type(args["shards_per_packet"]) is not int
+            or not 1 <= args["shards_per_packet"] <= 255
+        ):
+            raise ValueError("invalid shards_per_packet")
     elif name == "holo_fec_join":
         arr("packets", min_len=1, max_len=255)
         if any(
@@ -961,6 +970,7 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         cap, _ = decode_ntp_uri(args["ntp_uri"])
         bits = args.get("bits")
         compress = args.get("compress", True)
+        shards_per_packet = args.get("shards_per_packet", 1)
         shards = encode_ntp_fec_shards(
             cap,
             args.get("data_shards", 8),
@@ -969,7 +979,12 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             compress=compress,
             shard_size=args.get("shard_size"),
         )
-        packets = shards.packetize()
+        if shards_per_packet == 1:
+            packets = shards.packetize()
+            packet_format = "NTF1"
+        else:
+            packets = shards.packetize_grouped(shards_per_packet)
+            packet_format = "NTG1"
         if bits is None:
             quantization = "f16"
         elif bits in ("g4", "g3"):
@@ -987,6 +1002,8 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             "original_length": shards.original_length,
             "data_shards": shards.data_shards,
             "parity_shards": shards.parity_shards,
+            "packet_format": packet_format,
+            "shards_per_packet": shards_per_packet,
             "dim": cap.dim,
             "roles": list(cap.manifest_roles),
             "quantization": quantization,

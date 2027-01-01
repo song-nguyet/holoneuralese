@@ -132,7 +132,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 169 mathematical & MCP JSON-RPC unit tests
+# Run all 170 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -1323,7 +1323,11 @@ G contiguous shards) cut K=48 framed bytes to 1360/1440 B for
 packet-level loss tolerance `floor(m/G)`; 20/20 random full-tolerance packet
 erasure patterns recovered per cell (12 cells). Coarser grouping reduces
 packets and success probability under the same per-packet loss probability
-(p=.20: rs_8_8 G=4 0.9728 vs 0.9985 for 16 single packets). Details:
+(p=.20: rs_8_8 G=4 0.9728 vs 0.9985 for 16 single packets). Grouped
+packets are exposed via CLI `fec-split --shards-per-packet G` (writes
+`group_XXX.ntg1`) and MCP `holo_fec_split` (`shards_per_packet`); `fec-join`
+/ `holo_fec_join` auto-detect `NTG1` and `--ignore-corrupt`/`ignore_corrupt`
+skips CRC-failed groups. Details:
 [`grouped FEC packets`](docs/ntp_fec_grouped.md), raw rows:
 `benchmarks/ntp_fec_grouped_results.jsonl`. Payload
 bytes below exclude headers; independent erasure model only; owner-run

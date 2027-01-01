@@ -171,18 +171,23 @@ holoneuralese fec-join --packet fec_packets/shard_000.ntf1 \
   (f16 if omitted) and zlib compression (default `--compress`, disable with
   `--no-compress`), and writes self-describing `shard_XXX.ntf1` packets plus
   JSON metadata (dim, roles, quantization, shard size, packet count/bytes).
+  `--shards-per-packet G` (G>1) emits grouped `NTG1` packets
+  (`group_XXX.ntg1`) amortizing the 20 B header across G contiguous shards;
+  `fec-join` auto-detects both formats.
 - `fec-join` reads one packet per repeated `--packet` path, reconstructs from
-  any `>= k` valid packets, and writes URI/binary/binary-zlib output without
+  any `>= k` valid shards, and writes URI/binary/binary-zlib output without
   re-quantizing (`normalize_ntp_bytes` / `ntp_bytes_to_uri` preserve the exact
   packed quantized frame bytes). `--ignore-corrupt` behaves like the library
-  flag; the default is strict failure on any CRC-failed packet.
+  flag (for a grouped packet it drops all shards in that group); the default
+  is strict failure on any CRC-failed packet.
 - MCP `holo_fec_split` accepts `ntp_uri`, `data_shards`, `parity_shards`,
-  optional `bits`, `compress`, `shard_size`, and returns standard base64
-  `NTF1` packets plus metadata. MCP `holo_fec_join` accepts `packets`
-  (base64 strings) and optional `ignore_corrupt`, returning an `ntp_uri`
-  reconstructed without re-quantization. Both tools report CRC-only scope:
-  they are accidental-corruption/erasure handling, not sender authentication
-  or confidentiality (use AEAD for those).
+  optional `bits`, `compress`, `shard_size`, `shards_per_packet` (1 = NTF1,
+  >1 = grouped NTG1), and returns standard base64 packets plus metadata
+  (`packet_format`, `shards_per_packet`). MCP `holo_fec_join` accepts
+  `packets` (base64 strings) and optional `ignore_corrupt`, returning an
+  `ntp_uri` reconstructed without re-quantization. Both tools report CRC-only
+  scope: they are accidental-corruption/erasure handling, not sender
+  authentication or confidentiality (use AEAD for those).
 
 ## Caveats
 
