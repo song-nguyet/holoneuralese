@@ -314,6 +314,7 @@ class TestQuantizedCapsule(unittest.TestCase):
             dict(base, q="i4", sc=True),
             dict(base, q="i8", sc=float("nan")),
             dict(base, q="i4", sc="1.0"),
+            dict(base, q="i4", sc=10**400),
         ):
             with self.assertRaises(ValueError):
                 decode_ntp_uri(self._raw_uri(bad_meta, bytes(4)))

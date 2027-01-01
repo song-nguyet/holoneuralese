@@ -86,7 +86,13 @@ def _validate_metadata(meta: dict) -> Tuple[int, str]:
         raise ValueError("Invalid NTP1 polarity")
     if q in _QUANT_FLAVORS:
         sc = meta.get("sc")
-        if isinstance(sc, bool) or not isinstance(sc, (int, float)) or not math.isfinite(float(sc)) or float(sc) < 0.0:
+        if isinstance(sc, bool) or not isinstance(sc, (int, float)):
+            raise ValueError("Invalid NTP1 quantization scale")
+        try:
+            scale = float(sc)
+        except (OverflowError, TypeError, ValueError):
+            raise ValueError("Invalid NTP1 quantization scale") from None
+        if not math.isfinite(scale) or scale < 0.0:
             raise ValueError("Invalid NTP1 quantization scale")
     elif "sc" in meta:
         raise ValueError("Invalid NTP1 metadata scale for float precision")
