@@ -44,6 +44,10 @@ theorem conv4_delta_right (u : Vec4) : conv4 u delta4 = u := by
 theorem conv4_comm (u v : Vec4) : conv4 u v = conv4 v u := by
   cases u; cases v; simp [conv4]; grind
 
+
+theorem conv4_assoc (u v w : Vec4) : conv4 (conv4 u v) w = conv4 u (conv4 v w) := by
+  cases u; cases v; cases w; simp [conv4] <;> grind
+
 theorem shift4_inv_convolve : conv4 shift4 shift4Inv = delta4 := by
   simp [conv4, shift4, shift4Inv, delta4]
   grind
