@@ -1,0 +1,2 @@
+{"experiment": "text_embedding_cache", "function": "lightweight_text_embedding", "texts": 64, "warm_repeats": 20, "cache_maxsize": 1024, "cold_mean_ms": 0.372102, "warm_mean_ms": 0.001489, "speedup": 249.96, "warm_ops_per_sec": 671753.1, "cache_hits": 1280, "cache_misses": 64, "cache_currsize": 64}
+{"experiment": "text_embedding_cache", "function": "encode_text", "texts": 64, "warm_repeats": 20, "cache_maxsize": 1024, "cold_mean_ms": 0.663782, "warm_mean_ms": 0.115515, "speedup": 5.75, "warm_ops_per_sec": 8656.9, "cache_hits": 1280, "cache_misses": 64, "cache_currsize": 64}

@@ -458,6 +458,17 @@ rs_8_4/rs_8_8/rs_16_8, G=4): binary envelopes are 73.3–73.6% of URI envelopes
 synthetic; key/nonce/replay policy unchanged and required. Details:
 `docs/binary_aead_envelope.md`.
 
+### 2.26 Text-feature embedding cache
+
+`semantic_rff.lightweight_text_embedding` uses a bounded `lru_cache(1024)` for
+inputs up to 16,384 characters (read-only cached arrays, writable caller
+copies; longer inputs bypass). `benchmarks/text_embedding_cache.py` ->
+`text_embedding_cache_results.jsonl`: 64 fixed texts, 20 warm repeats:
+`lightweight_text_embedding` 0.372→0.00149 ms/call (~250×), `encode_text`
+0.664→0.116 ms/call (~5.75×); cache hits 1,280, misses 64. Owner-run synthetic
+microbenchmark; no semantic/format change. Details:
+`docs/text_embedding_cache.md`.
+
 ## 3. What is still not established
 
 1. **No real learned-embedding decoder study.** The text codebook uses hashed

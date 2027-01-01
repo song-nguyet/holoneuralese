@@ -21,6 +21,7 @@ embedding when that behavior is required.
 """
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 import hashlib
 import math
 import unicodedata
@@ -51,19 +52,18 @@ _SYNONYM_CANON = {
 }
 
 
-def lightweight_text_embedding(text: str, d_emb: int = 128) -> np.ndarray:
-    """Create a deterministic hashed word/character feature vector.
+_TEXT_CACHE_MAX_CHARS = 16384
+_TEXT_CACHE_SIZE = 1024
 
-    The small synonym table is explicit and this representation is not a
-    learned distributional or general semantic embedding. Text preprocessing
-    applies NFKC normalization and retains Unicode letters, numbers, and marks;
-    this preserves orthographic input but does not align meanings across
-    languages. Callers can supply an external dense embedding instead.
-    """
-    if not isinstance(text, str):
-        raise ValueError("text must be a string")
-    if type(d_emb) is not int or d_emb < 1:
-        raise ValueError("d_emb must be a positive integer")
+
+@lru_cache(maxsize=_TEXT_CACHE_SIZE)
+def _lightweight_text_embedding_cached(text: str, d_emb: int) -> np.ndarray:
+    vec = _lightweight_text_embedding_uncached(text, d_emb)
+    vec.setflags(write=False)
+    return vec
+
+
+def _lightweight_text_embedding_uncached(text: str, d_emb: int) -> np.ndarray:
     normalized = unicodedata.normalize("NFKC", text).casefold()
     cleaned = "".join(
         char if unicodedata.category(char)[0] in "LNM" else " "
@@ -97,6 +97,27 @@ def lightweight_text_embedding(text: str, d_emb: int = 128) -> np.ndarray:
 
     norm = float(np.linalg.norm(vec))
     return vec / (norm + 1e-12)
+
+
+def lightweight_text_embedding(text: str, d_emb: int = 128) -> np.ndarray:
+    """Create a deterministic hashed word/character feature vector.
+
+    The small synonym table is explicit and this representation is not a
+    learned distributional or general semantic embedding. Text preprocessing
+    applies NFKC normalization and retains Unicode letters, numbers, and marks;
+    this preserves orthographic input but does not align meanings across
+    languages. Callers can supply an external dense embedding instead.
+    Results for strings up to 16,384 characters are memoised in a bounded LRU
+    cache (1,024 entries) and returned as writable copies; longer inputs are
+    computed without caching.
+    """
+    if not isinstance(text, str):
+        raise ValueError("text must be a string")
+    if type(d_emb) is not int or d_emb < 1:
+        raise ValueError("d_emb must be a positive integer")
+    if len(text) <= _TEXT_CACHE_MAX_CHARS:
+        return _lightweight_text_embedding_cached(text, d_emb).copy()
+    return _lightweight_text_embedding_uncached(text, d_emb)
 
 
 @dataclass

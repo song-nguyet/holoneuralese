@@ -16,6 +16,15 @@ class TestUnicodeTextFeatures(unittest.TestCase):
             actual,
             lightweight_text_embedding("KEY   42", d_emb=128),
         )
+        # Cached vectors are returned as writable copies: mutating a result
+        # must not contaminate later calls.
+        cached_a = lightweight_text_embedding("cache isolation phrase", d_emb=64)
+        baseline = cached_a.copy()
+        cached_a[0] += 123.0
+        cached_b = lightweight_text_embedding("cache isolation phrase", d_emb=64)
+        np.testing.assert_array_equal(cached_b, baseline)
+        with self.assertRaises(ValueError):
+            lightweight_text_embedding(123)
 
     def test_unicode_scripts_remain_nonempty_and_distinct(self):
         phrases = [
