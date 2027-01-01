@@ -613,14 +613,19 @@ def plan_fec_options(
     group_sizes=(1, 2, 4, 8),
     mean_packet_loss: float = 0.0,
     mean_burst_length: float = 1.0,
+    max_packet_bytes: Optional[int] = None,
+    min_burst_success: Optional[float] = None,
 ) -> dict:
     """Compare FEC packetization options by bytes and erasure/burst success.
 
     Computes exact NTF1/NTG1 framed bytes, packet counts, erasure tolerance,
     independent binomial recovery probability and exact two-state burst-loss
     recovery probability for each group size that divides both ``data_shards``
-    and ``parity_shards``. Returns a metadata dict with an ``options`` list;
-    does not choose a winner (bytes vs resilience is caller-dependent).
+    and ``parity_shards``. Optional ``max_packet_bytes``/``min_burst_success``
+    mark per-option fit/meet fields and, when any constraint is given, choose
+    ``recommended_group_size`` as the eligible option with smallest total bytes
+    (ties: higher burst success, smaller group). Without constraints it returns
+    candidates without declaring a winner.
     """
     if type(frame_bytes) is not int or not 1 <= frame_bytes <= 10_000_000:
         raise ValueError("frame_bytes must be an integer in [1, 10,000,000]")
@@ -637,6 +642,17 @@ def plan_fec_options(
     for g in group_sizes:
         if type(g) is not int or not 1 <= g <= 255:
             raise ValueError("group_sizes entries must be integers in [1, 255]")
+    if max_packet_bytes is not None and (
+        type(max_packet_bytes) is not int or max_packet_bytes < 1
+    ):
+        raise ValueError("max_packet_bytes must be a positive integer or None")
+    if min_burst_success is not None and (
+        isinstance(min_burst_success, bool)
+        or not isinstance(min_burst_success, (int, float))
+        or not math.isfinite(float(min_burst_success))
+        or not 0.0 <= float(min_burst_success) <= 1.0
+    ):
+        raise ValueError("min_burst_success must be finite in [0, 1] or None")
     # Validate loss/burst parameters through the exact helper.
     burst_loss_success_probability(
         1, 0, mean_packet_loss, mean_burst_length
@@ -665,6 +681,14 @@ def plan_fec_options(
         burst = burst_loss_success_probability(
             packets, tolerance, p, burst_len
         )
+        fits_packet = (
+            None if max_packet_bytes is None
+            else packet_bytes <= max_packet_bytes
+        )
+        meets_burst = (
+            None if min_burst_success is None
+            else burst >= float(min_burst_success) - 1e-15
+        )
         options.append(
             {
                 "group_size": g,
@@ -680,12 +704,31 @@ def plan_fec_options(
                 "burst_vs_independent_pp": round(
                     100.0 * (burst - independent), 2
                 ),
+                "fits_max_packet_bytes": fits_packet,
+                "meets_min_burst_success": meets_burst,
             }
         )
     if not options:
         raise ValueError(
             "no group_size divides both data_shards and parity_shards"
         )
+    constrained = max_packet_bytes is not None or min_burst_success is not None
+    eligible = [
+        option for option in options
+        if (option["fits_max_packet_bytes"] is not False)
+        and (option["meets_min_burst_success"] is not False)
+    ]
+    recommended = None
+    if constrained and eligible:
+        chosen = min(
+            eligible,
+            key=lambda item: (
+                item["total_bytes"],
+                -item["burst_success_probability"],
+                item["group_size"],
+            ),
+        )
+        recommended = chosen["group_size"]
     return {
         "frame_bytes": frame_bytes,
         "data_shards": k,
@@ -694,6 +737,12 @@ def plan_fec_options(
         "shard_size": shard_size,
         "mean_packet_loss": p,
         "mean_burst_length": burst_len,
+        "max_packet_bytes": max_packet_bytes,
+        "min_burst_success": (
+            None if min_burst_success is None else float(min_burst_success)
+        ),
+        "eligible_option_count": len(eligible),
+        "recommended_group_size": recommended,
         "options": options,
     }
 
@@ -859,12 +908,18 @@ def encode_ntp_fec_packets(
     bits: Optional[object] = None,
     compress: bool = False,
     shard_size: Optional[int] = None,
+    shards_per_packet: int = 1,
 ) -> List[bytes]:
     """Serialize a capsule and return self-describing FEC shard packets."""
-    return encode_ntp_fec_shards(
+    if type(shards_per_packet) is not int or not 1 <= shards_per_packet <= 255:
+        raise ValueError("shards_per_packet must be an integer in [1, 255]")
+    shards = encode_ntp_fec_shards(
         capsule, data_shards, parity_shards,
         bits=bits, compress=compress, shard_size=shard_size,
-    ).packetize()
+    )
+    if shards_per_packet == 1:
+        return shards.packetize()
+    return shards.packetize_grouped(shards_per_packet)
 
 
 def decode_ntp_fec_packets(packets, *, ignore_corrupt: bool = False):

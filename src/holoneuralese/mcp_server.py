@@ -322,6 +322,8 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                 },
                 "mean_packet_loss": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.0},
                 "mean_burst_length": {"type": "number", "minimum": 1, "maximum": 1000000, "default": 1.0},
+                "max_packet_bytes": {"type": "integer", "minimum": 1},
+                "min_burst_success": {"type": "number", "minimum": 0, "maximum": 1},
             },
             "required": ["frame_bytes"],
         },
@@ -496,7 +498,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         "holo_fec_split": {"ntp_uri", "data_shards", "parity_shards", "bits", "compress", "shard_size", "shards_per_packet"},
         "holo_fec_join": {"packets", "ignore_corrupt"},
         "holo_fec_inspect": {"packets", "ignore_corrupt"},
-        "holo_fec_plan": {"frame_bytes", "data_shards", "parity_shards", "group_sizes", "mean_packet_loss", "mean_burst_length"},
+        "holo_fec_plan": {"frame_bytes", "data_shards", "parity_shards", "group_sizes", "mean_packet_loss", "mean_burst_length", "max_packet_bytes", "min_burst_success"},
         "holo_memory_commit": {"session_id", "topic", "branches"},
         "holo_memory_recall": {"query_text", "role_to_unbind", "candidate_concepts", "top_k", "refine_passes", "session_id"},
         "holo_memory_merge": {"episode_ids"},
@@ -690,6 +692,18 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
             or not 1.0 <= float(args["mean_burst_length"]) <= 1_000_000
         ):
             raise ValueError("invalid mean_burst_length")
+        if "max_packet_bytes" in args and (
+            type(args["max_packet_bytes"]) is not int
+            or args["max_packet_bytes"] < 1
+        ):
+            raise ValueError("invalid max_packet_bytes")
+        if "min_burst_success" in args and (
+            isinstance(args["min_burst_success"], bool)
+            or not isinstance(args["min_burst_success"], (int, float))
+            or not np.isfinite(float(args["min_burst_success"]))
+            or not 0.0 <= float(args["min_burst_success"]) <= 1.0
+        ):
+            raise ValueError("invalid min_burst_success")
     elif name == "holo_memory_commit":
         text("session_id", True); text("topic", True); branches()
     elif name == "holo_memory_recall":
@@ -1101,6 +1115,8 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             group_sizes=args.get("group_sizes", [1, 2, 4, 8]),
             mean_packet_loss=args.get("mean_packet_loss", 0.0),
             mean_burst_length=args.get("mean_burst_length", 1.0),
+            max_packet_bytes=args.get("max_packet_bytes"),
+            min_burst_success=args.get("min_burst_success"),
         )
 
     if name == "holo_fec_inspect":

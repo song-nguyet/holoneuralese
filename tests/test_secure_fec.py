@@ -102,13 +102,19 @@ class TestSecureFec(unittest.TestCase):
         wrapped = encode_secure_ntp_fec_packets(
             self.cap, self.transport, 4, 3,
             bits="g3", compress=True, associated_data=ad,
-            nonce=bytes([7]) * 12,
+            nonce=bytes([7]) * 12, shards_per_packet=2,
         )
-        self.assertEqual(len(wrapped), 7)
+        self.assertEqual(len(wrapped), 4)
         decoded_w, _ = decode_secure_ntp_fec_packets(
-            wrapped[:4], self.transport, associated_data=ad
+            wrapped[1:], self.transport, associated_data=ad
         )
         np.testing.assert_allclose(decoded_w.psi, expected.psi, atol=1e-12)
+        for bad_g in (0, 256, True, "2"):
+            with self.assertRaises(ValueError):
+                encode_secure_ntp_fec_packets(
+                    self.cap, self.transport, 4, 3, bits="g3",
+                    shards_per_packet=bad_g,
+                )
 
     def test_secure_fec_authentication_context_tamper_and_validation(self):
         ad = b"peer-A"

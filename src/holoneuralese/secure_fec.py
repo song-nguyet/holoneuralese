@@ -184,14 +184,20 @@ def encode_secure_ntp_fec_packets_sequenced(
     associated_data: bytes = b"",
     nonce=None,
     binary_envelope: bool = False,
+    shards_per_packet: int = 1,
 ):
-    """Return NTF1 packets wrapping a sequence-authenticated AEAD frame."""
-    return encode_secure_fec_shards_sequenced(
+    """Return NTF1/NTG1 packets wrapping a sequence-authenticated AEAD frame."""
+    if type(shards_per_packet) is not int or not 1 <= shards_per_packet <= 255:
+        raise ValueError("shards_per_packet must be an integer in [1, 255]")
+    shards = encode_secure_fec_shards_sequenced(
         capsule, transport, sequence, data_shards, parity_shards,
         bits=bits, compress=compress, shard_size=shard_size,
         associated_data=associated_data, nonce=nonce,
         binary_envelope=binary_envelope,
-    ).packetize()
+    )
+    if shards_per_packet == 1:
+        return shards.packetize()
+    return shards.packetize_grouped(shards_per_packet)
 
 
 def decode_secure_ntp_fec_packets_sequenced(
@@ -228,14 +234,20 @@ def encode_secure_ntp_fec_packets(
     associated_data: bytes = b"",
     nonce=None,
     binary_envelope: bool = False,
+    shards_per_packet: int = 1,
 ):
-    """Return self-describing ``NTF1`` packets wrapping an AEAD-sealed frame."""
-    return encode_secure_fec_shards(
+    """Return self-describing ``NTF1``/``NTG1`` packets wrapping an AEAD-sealed frame."""
+    if type(shards_per_packet) is not int or not 1 <= shards_per_packet <= 255:
+        raise ValueError("shards_per_packet must be an integer in [1, 255]")
+    shards = encode_secure_fec_shards(
         capsule, transport, data_shards, parity_shards,
         bits=bits, compress=compress, shard_size=shard_size,
         associated_data=associated_data, nonce=nonce,
         binary_envelope=binary_envelope,
-    ).packetize()
+    )
+    if shards_per_packet == 1:
+        return shards.packetize()
+    return shards.packetize_grouped(shards_per_packet)
 
 
 def decode_secure_ntp_fec_packets(

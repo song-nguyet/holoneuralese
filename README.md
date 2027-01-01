@@ -130,7 +130,7 @@ holoneuralese decode-all --uri "ntp1://copy0..." --uri "ntp1://copy1..." --conce
 holoneuralese secure-fec-split --uri "ntp1://..." --key-file key.bin --k 8 --m 8 --bits g3 --sequence 7 --out-dir sec_packets
 holoneuralese secure-fec-join --key-file key.bin --packet sec_packets/shard_000.ntf1 ... --replay-db replay.sqlite --out recovered.uri
 holoneuralese fec-inspect --packet fec_packets/shard_000.ntf1 --packet fec_packets/shard_003.ntf1 --ignore-corrupt
-holoneuralese fec-plan --frame-bytes 637 --k 8 --m 8 --mean-packet-loss 0.1 --mean-burst-length 4
+holoneuralese fec-plan --frame-bytes 637 --k 8 --m 8 --mean-packet-loss 0.1 --mean-burst-length 4 --max-packet-bytes 400
 
 # Episodic memory CLI (export/import JSONL, filtered recall)
 holoneuralese memory-export --db mem.sqlite --out episodes.jsonl

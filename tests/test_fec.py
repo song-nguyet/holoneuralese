@@ -344,6 +344,21 @@ class TestReedSolomonFec(unittest.TestCase):
         )
         self.assertEqual(meta, expected_meta)
         np.testing.assert_allclose(decoded.psi, expected.psi, atol=1e-12)
+        # Grouped wrapper convenience for encode_ntp_fec_packets.
+        grouped_wrapped = encode_ntp_fec_packets(
+            cap, 4, 3, bits="g3", compress=True, shards_per_packet=2
+        )
+        self.assertEqual(len(grouped_wrapped), 4)
+        wrapped_frame = decode_fec_packets(grouped_wrapped[1:])
+        wrapped_decoded, wrapped_meta = decode_ntp_bytes(wrapped_frame)
+        self.assertEqual(wrapped_meta, expected_meta)
+        np.testing.assert_allclose(wrapped_decoded.psi, expected.psi, atol=1e-12)
+        for bad_g in (0, 256, True, 2.0, "2"):
+            with self.subTest(bad_g=bad_g), self.assertRaises(ValueError):
+                encode_ntp_fec_packets(
+                    cap, 4, 3, bits="g3", compress=True,
+                    shards_per_packet=bad_g,
+                )
 
     def test_raw_shard_decode_rejects_mixed_messages(self):
         a = encode_fec_shards(b"A" * 100, data_shards=4, parity_shards=3)
@@ -753,6 +768,34 @@ class TestReedSolomonFec(unittest.TestCase):
             opts[4]["burst_success_probability"],
             opts[4]["independent_success_probability"],
         )
+        constrained = plan_fec_options(
+            637, 8, 8, group_sizes=(1, 4, 8),
+            mean_packet_loss=0.1, mean_burst_length=4.0,
+            max_packet_bytes=400,
+        )
+        c_opts = {item["group_size"]: item for item in constrained["options"]}
+        self.assertTrue(c_opts[1]["fits_max_packet_bytes"])
+        self.assertTrue(c_opts[4]["fits_max_packet_bytes"])
+        self.assertFalse(c_opts[8]["fits_max_packet_bytes"])
+        self.assertIsNone(c_opts[4]["meets_min_burst_success"])
+        self.assertEqual(constrained["eligible_option_count"], 2)
+        self.assertEqual(constrained["recommended_group_size"], 4)
+        burst_limited = plan_fec_options(
+            637, 8, 8, group_sizes=(1, 4, 8),
+            mean_packet_loss=0.1, mean_burst_length=4.0,
+            min_burst_success=0.94,
+        )
+        b_opts = {item["group_size"]: item for item in burst_limited["options"]}
+        self.assertTrue(b_opts[1]["meets_min_burst_success"])
+        self.assertFalse(b_opts[4]["meets_min_burst_success"])
+        self.assertEqual(burst_limited["recommended_group_size"], 1)
+        none_ok = plan_fec_options(
+            637, 8, 8, group_sizes=(1, 4, 8),
+            mean_packet_loss=0.1, mean_burst_length=4.0,
+            min_burst_success=0.99,
+        )
+        self.assertIsNone(none_ok["recommended_group_size"])
+        self.assertEqual(none_ok["eligible_option_count"], 0)
 
         for kwargs in (
             {"frame_bytes": 0},
@@ -768,6 +811,13 @@ class TestReedSolomonFec(unittest.TestCase):
             {"mean_packet_loss": -0.1},
             {"mean_packet_loss": 1.1},
             {"mean_burst_length": 0.5},
+            {"max_packet_bytes": 0},
+            {"max_packet_bytes": True},
+            {"max_packet_bytes": "400"},
+            {"min_burst_success": -0.1},
+            {"min_burst_success": 1.1},
+            {"min_burst_success": True},
+            {"min_burst_success": "0.9"},
         ):
             args = {"frame_bytes": 637, "data_shards": 8, "parity_shards": 8}
             args.update(kwargs)
@@ -801,6 +851,18 @@ class TestReedSolomonFec(unittest.TestCase):
              for item in payload["options"]},
             {1: 1584, 4: 1360, 8: 1320},
         )
+        constrained_resp = handle_jsonrpc_request({
+            "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+            "params": {"name": "holo_fec_plan", "arguments": {
+                "frame_bytes": 637, "data_shards": 8, "parity_shards": 8,
+                "group_sizes": [1, 4, 8], "mean_packet_loss": 0.1,
+                "mean_burst_length": 4.0, "max_packet_bytes": 400,
+            }},
+        })
+        constrained_payload = json.loads(
+            constrained_resp["result"]["content"][0]["text"]
+        )
+        self.assertEqual(constrained_payload["recommended_group_size"], 4)
         for bad in (
             {"frame_bytes": 0},
             {"frame_bytes": True},
@@ -810,6 +872,10 @@ class TestReedSolomonFec(unittest.TestCase):
              "mean_packet_loss": 1.1},
             {"frame_bytes": 637, "data_shards": 8, "parity_shards": 8,
              "mean_burst_length": 0.5},
+            {"frame_bytes": 637, "data_shards": 8, "parity_shards": 8,
+             "max_packet_bytes": 0},
+            {"frame_bytes": 637, "data_shards": 8, "parity_shards": 8,
+             "min_burst_success": 1.1},
         ):
             err_resp = handle_jsonrpc_request({
                 "jsonrpc": "2.0", "id": 2, "method": "tools/call",

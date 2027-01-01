@@ -192,11 +192,15 @@ holoneuralese fec-join --packet fec_packets/shard_000.ntf1 \
   decode but does not reconstruct the payload or verify reconstructed-data
   CRC. MCP `holo_fec_inspect` exposes the same inspection on base64 packets.
 - `fec-plan --frame-bytes N --k K --m M --group-sizes 1,2,4,8
-  --mean-packet-loss P --mean-burst-length L` compares NTF1/NTG1 group sizes
-  by exact framed bytes, packet count/tolerance, independent binomial success
-  and exact two-state burst-loss success via `plan_fec_options`. It returns
-  candidates, not an automatic winner; group sizes not dividing both k and m
-  are skipped. MCP `holo_fec_plan` exposes the same planner.
+  --mean-packet-loss P --mean-burst-length L [--max-packet-bytes B]
+  [--min-burst-success S]` compares NTF1/NTG1 group sizes by exact framed
+  bytes, packet count/tolerance, independent binomial success and exact
+  two-state burst-loss success via `plan_fec_options`. It returns candidates;
+  when constraints are supplied, each option reports `fits_max_packet_bytes` /
+  `meets_min_burst_success` and `recommended_group_size` picks the eligible
+  option with smallest total bytes (ties: higher burst success, smaller group);
+  no recommendation without constraints. Group sizes not dividing both k and m
+  are skipped. MCP `holo_fec_plan` exposes the same planner and options.
 - `fec-join` reads one packet per repeated `--packet` path, reconstructs from
   any `>= k` valid shards, and writes URI/binary/binary-zlib output without
   re-quantizing (`normalize_ntp_bytes` / `ntp_bytes_to_uri` preserve the exact

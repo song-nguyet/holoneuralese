@@ -443,13 +443,16 @@ def fec_split_command(capsule, data_shards=8, parity_shards=4, *,
 
 def fec_plan_command(frame_bytes, data_shards=8, parity_shards=4,
                      group_sizes=(1, 2, 4, 8), mean_packet_loss=0.0,
-                     mean_burst_length=1.0):
+                     mean_burst_length=1.0, max_packet_bytes=None,
+                     min_burst_success=None):
     """Compare FEC packet grouping options by bytes and exact loss success."""
     return plan_fec_options(
         frame_bytes, data_shards, parity_shards,
         group_sizes=group_sizes,
         mean_packet_loss=mean_packet_loss,
         mean_burst_length=mean_burst_length,
+        max_packet_bytes=max_packet_bytes,
+        min_burst_success=min_burst_success,
     )
 
 
@@ -854,6 +857,8 @@ def main(argv=None):
     p_fsplan.add_argument("--group-sizes", type=str, default="1,2,4,8")
     p_fsplan.add_argument("--mean-packet-loss", type=float, default=0.0)
     p_fsplan.add_argument("--mean-burst-length", type=float, default=1.0)
+    p_fsplan.add_argument("--max-packet-bytes", type=int, default=None)
+    p_fsplan.add_argument("--min-burst-success", type=float, default=None)
 
     p_fjoin = sub.add_parser(
         "fec-join",
@@ -1045,6 +1050,8 @@ def main(argv=None):
                 group_sizes=groups,
                 mean_packet_loss=args.mean_packet_loss,
                 mean_burst_length=args.mean_burst_length,
+                max_packet_bytes=args.max_packet_bytes,
+                min_burst_success=args.min_burst_success,
             )
             print(json.dumps(result, indent=2))
         elif args.cmd == "fec-join":
