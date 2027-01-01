@@ -417,10 +417,13 @@ replay state remain caller-owned. Details: `docs/secure_fec_pipeline.md`,
 
 `capsule._validate_metadata` now rejects unknown metadata keys (allowlist
 `d,s,r,q,sc,pol`), rejects `sc` on float `f16`/`f32` frames, and validates
-`pol in {-1,1}`. Tests cover extra/hidden metadata keys and stray float
-scale fields; all normal f16/i4/i8/g4/g3/polarity frames still round-trip.
-This is structural validation, not sender authentication; role names and
-vector bytes remain unauthenticated on bare capsules.
+`pol in {-1,1}`. Metadata JSON parsing uses `object_pairs_hook` to reject
+duplicate object keys and `parse_constant` to reject non-standard
+`NaN`/`Infinity`, making decode deterministic across JSON implementations.
+Tests cover extra/hidden metadata keys, duplicate keys, non-finite constants
+and stray float scale fields; all normal f16/i4/i8/g4/g3/polarity frames still
+round-trip. This is structural validation, not sender authentication; role
+names and vector bytes remain unauthenticated on bare capsules.
 
 ## 3. What is still not established
 

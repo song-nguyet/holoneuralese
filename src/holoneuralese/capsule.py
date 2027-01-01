@@ -98,6 +98,27 @@ def _validate_metadata(meta: dict) -> Tuple[int, str]:
     return dim, q
 
 
+def _reject_duplicate_metadata_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate NTP1 metadata key")
+        result[key] = value
+    return result
+
+
+def _reject_metadata_constant(value):
+    raise ValueError(f"Invalid NTP1 metadata constant: {value}")
+
+
+def _load_metadata_json(text: str) -> dict:
+    return json.loads(
+        text,
+        object_pairs_hook=_reject_duplicate_metadata_keys,
+        parse_constant=_reject_metadata_constant,
+    )
+
+
 def _expected_vector_bytes(dim: int, q: str) -> int:
     if q in _DTYPES:
         return dim * _DTYPES[q].itemsize
@@ -298,7 +319,9 @@ def _decode_frame(framed: bytes) -> Tuple[HolographicThoughtCapsule, dict]:
     if not meta_len or vector_offset >= len(body):
         raise ValueError("Invalid NTP1 metadata length")
     try:
-        meta = json.loads(body[6:vector_offset].decode("utf-8"))
+        meta = _load_metadata_json(
+            body[6:vector_offset].decode("utf-8")
+        )
     except (ValueError, RecursionError) as exc:
         raise ValueError("Invalid NTP1 metadata JSON") from exc
     dim, q_name = _validate_metadata(meta)

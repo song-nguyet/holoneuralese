@@ -132,7 +132,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 178 mathematical & MCP JSON-RPC unit tests
+# Run all 179 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -172,10 +172,11 @@ manage unique nonces. Never trust a bare capsule from an untrusted sender. Pinne
 
 Bare NTP1 frames also enforce a strict metadata schema: only `d`, `s`, `r`,
 `q`, `sc` (quantized formats only) and `pol` (`-1`/`1`) are accepted; unknown
-metadata keys and stray float-precision scale fields raise `ValueError`. This
-removes silent extra-JSON metadata as an accidental/free-form channel, but it
-is **not** authentication and does not prevent covert data encoded in role
-names or vector values.
+metadata keys and stray float-precision scale fields raise `ValueError`. JSON
+parsing rejects duplicate object keys and non-standard `NaN`/`Infinity`
+constants. This removes silent extra-JSON metadata as an
+accidental/free-form channel, but it is **not** authentication and does not
+prevent covert data encoded in role names or vector values.
 
 ### Optional standard AEAD envelope
 

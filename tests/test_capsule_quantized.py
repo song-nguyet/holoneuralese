@@ -238,6 +238,37 @@ class TestQuantizedCapsule(unittest.TestCase):
         b64 = base64.urlsafe_b64encode(zlib.compress(framed)).decode("ascii").rstrip("=")
         return "ntp1://" + b64
 
+    def test_duplicate_and_nonstandard_metadata_json_rejected(self):
+        def raw_from_json(meta_text, payload):
+            meta_bytes = meta_text.encode("utf-8")
+            body = (
+                b"NTP1"
+                + struct.pack("<H", len(meta_bytes))
+                + meta_bytes
+                + payload
+            )
+            framed = body + struct.pack("<I", zlib.crc32(body))
+            b64 = base64.urlsafe_b64encode(
+                zlib.compress(framed)
+            ).decode("ascii").rstrip("=")
+            return "ntp1://" + b64
+
+        payload = bytes(16)
+        good = '{"d":8,"s":1,"r":[],"q":"f16"}'
+        decoded, meta = decode_ntp_uri(raw_from_json(good, payload))
+        self.assertEqual(decoded.dim, 8)
+        self.assertEqual(meta["q"], "f16")
+        for bad_text in (
+            '{"d":8,"d":16,"s":1,"r":[],"q":"f16"}',
+            '{"d":8,"s":1,"r":[],"q":"f16","pol":NaN}',
+            '{"d":8,"s":1,"r":[],"q":"f16","pol":Infinity}',
+            '{"d":8,"s":1,"r":[],"q":"f16","pol":-Infinity}',
+            '{"d":8,"s":1,"r":[],"q":"g3","sc":NaN}',
+            '{"d":8,"s":1,"r":[],"q":"f16","hidden":{"a":1,"a":2}}',
+        ):
+            with self.subTest(bad_text=bad_text), self.assertRaises(ValueError):
+                decode_ntp_uri(raw_from_json(bad_text, payload))
+
     def test_unknown_metadata_keys_and_float_scale_rejected(self):
         cap = HolographicThoughtCapsule(dim=32)
         cap.write_branch("r", np.ones(32) / np.sqrt(32))
