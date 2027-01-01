@@ -12,6 +12,11 @@ compatibility between models.
 case measured in ``benchmarks/alignment_anchor_poisoning.py`` and
 ``benchmarks/robust_procrustes_bridge.py``. Trimming also discards some clean
 anchors, so it is an opt-in robustness trade-off, not a default.
+
+``fit(..., center=True)`` adds a Kabsch-style centered orthogonal fit in
+padded bus coordinates (storing source/target means for mapping), measured
+in ``benchmarks/procrustes_centering.py``: it improves held-out cosine under
+nonzero mean shifts but is opt-in/default unchanged.
 """
 
 from dataclasses import dataclass
@@ -59,12 +64,40 @@ class ProcrustesHeterogeneousBridge:
     alignment_cosine: float = 0.0
     robust: bool = False
     inlier_fraction: float = 1.0
+    center: bool = False
+    source_mean: Optional[np.ndarray] = None
+    target_mean: Optional[np.ndarray] = None
 
     @staticmethod
     def _orthogonal_fit(a_pad: np.ndarray, b_pad: np.ndarray) -> np.ndarray:
         cross_cov = a_pad.T @ b_pad  # [d_bus, d_bus]
         u, _, vt = np.linalg.svd(cross_cov, full_matrices=True)
         return u @ vt
+
+    @classmethod
+    def _map_aligned(cls, a_pad, w, source_mean, target_mean, center):
+        if not center:
+            return a_pad @ w
+        mapped = (a_pad - source_mean) @ w + target_mean
+        norms = np.linalg.norm(mapped, axis=1, keepdims=True)
+        return mapped / (norms + 1e-15)
+
+    @classmethod
+    def _fit_centered(cls, a_pad, b_pad, center):
+        if not center:
+            w = cls._orthogonal_fit(a_pad, b_pad)
+            return w, None, None, cls._map_aligned(
+                a_pad, w, None, None, center
+            )
+        source_mean = a_pad.mean(axis=0)
+        target_mean = b_pad.mean(axis=0)
+        w = cls._orthogonal_fit(
+            a_pad - source_mean, b_pad - target_mean
+        )
+        aligned = cls._map_aligned(
+            a_pad, w, source_mean, target_mean, center
+        )
+        return w, source_mean, target_mean, aligned
 
     @classmethod
     def fit(
@@ -76,6 +109,7 @@ class ProcrustesHeterogeneousBridge:
         robust: bool = False,
         trim_fraction: float = 0.25,
         trim_iters: int = 4,
+        center: bool = False,
     ) -> "ProcrustesHeterogeneousBridge":
         """Fit the orthogonal bridge, optionally trimming outlier anchors.
 
@@ -99,6 +133,8 @@ class ProcrustesHeterogeneousBridge:
             raise ValueError("Sender and Receiver anchor counts must match")
         if not isinstance(robust, bool):
             raise ValueError("robust must be a bool")
+        if not isinstance(center, bool):
+            raise ValueError("center must be a bool")
         if isinstance(trim_fraction, bool) or not isinstance(trim_fraction, (int, float)) or not math.isfinite(float(trim_fraction)) or not 0.0 <= float(trim_fraction) < 1.0:
             raise ValueError("trim_fraction must be finite and in [0, 1)")
         if type(trim_iters) is not int or trim_iters < 0:
@@ -115,13 +151,18 @@ class ProcrustesHeterogeneousBridge:
         b_pad = _pad_and_normalize(b_raw, target_bus)
         n = a_pad.shape[0]
 
-        w_opt = cls._orthogonal_fit(a_pad, b_pad)
+        w_opt, source_mean, target_mean, aligned = cls._fit_centered(
+            a_pad, b_pad, center
+        )
         inlier_fraction = 1.0
         if robust and float(trim_fraction) > 0.0 and trim_iters > 0 and n > 1:
             min_keep = min(n, max(1, target_bus))
             keep = np.ones(n, dtype=bool)
             for _ in range(trim_iters):
-                residual = 1.0 - np.sum((a_pad @ w_opt) * b_pad, axis=1)
+                aligned = cls._map_aligned(
+                    a_pad, w_opt, source_mean, target_mean, center
+                )
+                residual = 1.0 - np.sum(aligned * b_pad, axis=1)
                 n_keep = max(min_keep, int(math.ceil((1.0 - float(trim_fraction)) * n)))
                 n_keep = min(n_keep, n)
                 if n_keep >= n:
@@ -130,10 +171,14 @@ class ProcrustesHeterogeneousBridge:
                     ix = np.argpartition(residual, n_keep - 1)[:n_keep]
                     keep[:] = False
                     keep[ix] = True
-                w_opt = cls._orthogonal_fit(a_pad[keep], b_pad[keep])
+                w_opt, source_mean, target_mean, _subset_aligned = (
+                    cls._fit_centered(a_pad[keep], b_pad[keep], center)
+                )
+            aligned = cls._map_aligned(
+                a_pad, w_opt, source_mean, target_mean, center
+            )
             inlier_fraction = float(np.mean(keep))
 
-        aligned = a_pad @ w_opt
         cos_mean = float(np.mean(np.sum(aligned * b_pad, axis=1)))
         return cls(
             d_sender=d_a,
@@ -143,6 +188,9 @@ class ProcrustesHeterogeneousBridge:
             alignment_cosine=cos_mean,
             robust=bool(robust),
             inlier_fraction=inlier_fraction,
+            center=bool(center),
+            source_mean=source_mean,
+            target_mean=target_mean,
         )
 
     def sender_to_bus(self, h_sender: np.ndarray) -> np.ndarray:
@@ -154,7 +202,15 @@ class ProcrustesHeterogeneousBridge:
         if arr.ndim not in (1, 2) or arr.shape[-1] != self.d_sender:
             raise ValueError(f"Expected sender dimension {self.d_sender}")
         a_pad = _pad_and_normalize(arr, self.d_bus)
-        bus = a_pad @ self.w_ortho
+        if self.center:
+            if self.source_mean is None or self.target_mean is None:
+                raise ValueError("centered bridge is missing fitted means")
+            bus = self._map_aligned(
+                a_pad, self.w_ortho, self.source_mean,
+                self.target_mean, True,
+            )
+        else:
+            bus = a_pad @ self.w_ortho
         return bus[0] if single else bus
 
     def bus_to_receiver(self, h_bus: np.ndarray) -> np.ndarray:

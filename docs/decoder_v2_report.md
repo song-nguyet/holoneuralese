@@ -486,6 +486,19 @@ resilience for bytes (p=.1,L=4: G=1 0.9889/1888 B vs G=8 0.9286/1360 B).
 Owner-run synthetic exact calculation, not RF traces or independent
 replication. Details: `docs/ntp_fec_burst_loss.md`.
 
+### 2.28 Centered orthogonal Procrustes bridge option
+
+`ProcrustesHeterogeneousBridge.fit(..., center=True)` fits the rotation on
+padded/normalized anchors after subtracting source/target bus means and stores
+means for `sender_to_bus`; robust trimming refits means/rotation per kept set.
+`benchmarks/procrustes_centering.py` ->
+`procrustes_centering_results.jsonl` (d=64, 128 anchors, 256 held-out pairs,
+5 seeds, noise 0.03, shift 0/0.5/1/2): centered vs uncentered held-out cosine
+0.9624 vs 0.9629 (-0.05 pp) at shift 0, 0.9050 vs 0.7007 (+20.43 pp) at 0.5,
+0.8983 vs 0.8123 (+8.60 pp) at 1.0, 0.9442 vs 0.9287 (+1.55 pp) at 2.0.
+Synthetic only; not raw-embedding protocol or independent replication.
+Details: `docs/procrustes_centering.md`.
+
 ## 3. What is still not established
 
 1. **No real learned-embedding decoder study.** The text codebook uses hashed

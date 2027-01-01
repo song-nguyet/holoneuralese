@@ -71,6 +71,74 @@ class TestRobustProcrustes(unittest.TestCase):
         bridge = ProcrustesHeterogeneousBridge.fit(a_tr, b_tr, robust=True)
         self.assertEqual(bridge.inlier_fraction, 1.0)
 
+    def test_centered_fit_improves_shifted_alignment_and_validates(self):
+        d, n, nt = 64, 128, 256
+        plain_scores, centered_scores, unshifted_delta = [], [], []
+        for seed in range(3):
+            rng = np.random.default_rng(500 + seed)
+            q = _ortho(rng, d)
+            shift_s = np.full(d, 0.7)
+            shift_t = np.full(d, -0.5)
+            latent = rng.normal(size=(n, d))
+            latent_test = rng.normal(size=(nt, d))
+            a_tr = _norm(latent + shift_s)
+            b_tr = _norm(
+                _norm(latent @ q) + shift_t
+                + 0.03 * rng.normal(size=(n, d))
+            )
+            a_te = _norm(latent_test + shift_s)
+            b_te = _norm(
+                _norm(latent_test @ q) + shift_t
+                + 0.03 * rng.normal(size=(nt, d))
+            )
+            plain = ProcrustesHeterogeneousBridge.fit(a_tr, b_tr)
+            centered = ProcrustesHeterogeneousBridge.fit(
+                a_tr, b_tr, center=True
+            )
+            self.assertFalse(plain.center)
+            self.assertTrue(centered.center)
+            self.assertIsNotNone(centered.source_mean)
+            self.assertIsNotNone(centered.target_mean)
+            self.assertIsNone(plain.source_mean)
+            plain_pred = plain.bus_to_receiver(plain.sender_to_bus(a_te))
+            cent_pred = centered.bus_to_receiver(
+                centered.sender_to_bus(a_te)
+            )
+            self.assertTrue(
+                np.allclose(np.linalg.norm(cent_pred, axis=1), 1.0, atol=1e-9)
+            )
+            plain_scores.append(
+                float(np.mean(np.sum(plain_pred * b_te, axis=1)))
+            )
+            centered_scores.append(
+                float(np.mean(np.sum(cent_pred * b_te, axis=1)))
+            )
+            # Unshifted anchors: centering should stay close to plain.
+            a2 = _norm(rng.normal(size=(n, d)))
+            b2 = _norm(a2 @ q + 0.03 * rng.normal(size=(n, d)))
+            a2_te = _norm(rng.normal(size=(nt, d)))
+            b2_te = _norm(a2_te @ q + 0.03 * rng.normal(size=(nt, d)))
+            p2 = ProcrustesHeterogeneousBridge.fit(a2, b2)
+            c2 = ProcrustesHeterogeneousBridge.fit(a2, b2, center=True)
+            p2_pred = p2.bus_to_receiver(p2.sender_to_bus(a2_te))
+            c2_pred = c2.bus_to_receiver(c2.sender_to_bus(a2_te))
+            unshifted_delta.append(
+                abs(
+                    float(np.mean(np.sum(p2_pred * b2_te, axis=1)))
+                    - float(np.mean(np.sum(c2_pred * b2_te, axis=1)))
+                )
+            )
+        self.assertGreater(
+            float(np.mean(centered_scores)),
+            float(np.mean(plain_scores)) + 0.08,
+        )
+        self.assertLess(float(np.mean(unshifted_delta)), 0.03)
+        a_tr = _norm(np.random.default_rng(1).normal(size=(32, 16)))
+        b_tr = _norm(np.random.default_rng(2).normal(size=(32, 16)))
+        for bad in (1, 0, "true", None):
+            with self.assertRaises(ValueError):
+                ProcrustesHeterogeneousBridge.fit(a_tr, b_tr, center=bad)
+
     def test_robust_options_are_validated(self):
         a_tr, b_tr, _, _ = self._scenario(3)
         for bad in (-0.1, 1.0, 1.5, float("nan"), True, "0.25"):
