@@ -152,9 +152,13 @@ def project_quantized(psi: np.ndarray, bits: int = 4) -> np.ndarray:
     spread-spectrum payloads at int8/int4. Use reconstruct_from_decoded()
     for structural erasure; quantization is a bandwidth tool.
     """
-    if bits < 2:
-        raise ValueError("bits must be >= 2")
+    if type(bits) is not int or not 2 <= bits <= 64:
+        raise ValueError("bits must be an integer in [2, 64]")
     vec = np.asarray(psi, dtype=np.float64)
+    if vec.ndim != 1 or vec.size == 0:
+        raise ValueError("psi must be a nonempty one-dimensional vector")
+    if not np.all(np.isfinite(vec)):
+        raise ValueError("psi must contain only finite values")
     levels = 2**bits - 1
     scale = float(np.max(np.abs(vec))) + 1e-15
     q = np.round(vec / scale * (levels / 2)) / (levels / 2) * scale

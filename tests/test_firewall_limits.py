@@ -52,6 +52,16 @@ class TestFirewallLimits(unittest.TestCase):
         self.assertTrue(audit.anomaly_detected)
         self.assertGreater(audit.clamped_bins, 0)
 
+    def test_firewall_input_validation(self):
+        for bad in (-1, 0, np.nan, np.inf, True, "10"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                HolographicStegoFirewall(max_papr_db=bad)
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                HolographicStegoFirewall(clamp_sigma_mult=bad)
+        fw = HolographicStegoFirewall()
+        with self.assertRaises(ValueError):
+            fw.audit_and_sanitize(np.ones(8), sanitize="yes")
+
 
 if __name__ == "__main__":
     unittest.main()

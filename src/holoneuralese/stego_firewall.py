@@ -5,6 +5,7 @@ capsules and are not claimed to be detected by this module.
 """
 
 from dataclasses import dataclass
+import math
 import numpy as np
 
 
@@ -22,14 +23,24 @@ class HolographicStegoFirewall:
     """Audit bounded real vectors for narrowband spectral spikes."""
 
     def __init__(self, max_papr_db: float = 10.8, clamp_sigma_mult: float = 2.6):
-        if not np.isfinite(max_papr_db) or max_papr_db <= 0:
-            raise ValueError("max_papr_db must be finite and positive")
-        if not np.isfinite(clamp_sigma_mult) or clamp_sigma_mult <= 0:
-            raise ValueError("clamp_sigma_mult must be finite and positive")
+        for value, name in (
+            (max_papr_db, "max_papr_db"),
+            (clamp_sigma_mult, "clamp_sigma_mult"),
+        ):
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError(f"{name} must be finite and positive")
+            try:
+                numeric = float(value)
+            except (OverflowError, TypeError, ValueError):
+                raise ValueError(f"{name} must be finite and positive") from None
+            if not math.isfinite(numeric) or numeric <= 0:
+                raise ValueError(f"{name} must be finite and positive")
         self.max_papr_db = float(max_papr_db)
         self.clamp_sigma_mult = float(clamp_sigma_mult)
 
     def audit_and_sanitize(self, psi: np.ndarray, sanitize: bool = True) -> FirewallAuditResult:
+        if type(sanitize) is not bool:
+            raise ValueError("sanitize must be a bool")
         vec = np.asarray(psi, dtype=np.float64)
         if vec.ndim != 1 or vec.size < 4 or vec.size % 2:
             raise ValueError("psi must be a one-dimensional even vector of length >= 4")

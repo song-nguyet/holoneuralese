@@ -212,6 +212,19 @@ class TestStructuralProjection(unittest.TestCase):
             recovered += int(np.sum(est == bits)); total += 32
         self.assertGreater(recovered / total, 0.80)
 
+    def test_project_quantized_input_validation(self):
+        for bits in (1, 65, 10**6, 4.0, True, "4"):
+            with self.subTest(bits=bits), self.assertRaises(ValueError):
+                project_quantized(np.ones(8), bits=bits)
+        for bad_psi in (
+            np.array([np.nan, 1.0, 2.0, 3.0]),
+            np.array([np.inf, 1.0, 2.0, 3.0]),
+            np.ones((2, 4)),
+            np.array([]),
+        ):
+            with self.subTest(bad_psi=bad_psi), self.assertRaises(ValueError):
+                project_quantized(bad_psi, bits=4)
+
 
 if __name__ == "__main__":
     unittest.main()
