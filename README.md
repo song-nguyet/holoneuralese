@@ -132,7 +132,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 174 mathematical & MCP JSON-RPC unit tests
+# Run all 176 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -1357,9 +1357,13 @@ secure individual packets are 1.29–1.36× plain FEC, grouped at G=4 remain
 individual and grouped erasure patterns recovered exact capsule/metadata and
 forged encryption was rejected per cell (`benchmarks/secure_fec_pipeline.py`
 -> `secure_fec_pipeline_results.jsonl`,
-[`secure FEC pipeline`](docs/secure_fec_pipeline.md)). Requires the optional
-`[aead]` extra; nonces must be unique per key and replay policy remains
-caller-owned; owner-run synthetic, not independent replication.
+[`secure FEC pipeline`](docs/secure_fec_pipeline.md)). Sequenced
+replay-protected wrappers (`encode/decode_secure_*_sequenced` with
+`ReplayWindow`) authenticate sequence numbers, reject replays/old sequences,
+and failed auth does not consume window state; sequenced envelope adds 3 B at
+one-digit sequences (787→790 B K=16, 911→914 B K=48). Requires the optional
+`[aead]` extra; nonces must be unique per key and replay-window state is
+process-local (not durable); owner-run synthetic, not independent replication.
 
 ## Binary NTP1 wire API (2026-12-30)
 

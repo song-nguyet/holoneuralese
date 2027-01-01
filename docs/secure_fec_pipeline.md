@@ -27,6 +27,15 @@ to NTP decoding?
   ignore_corrupt=False)` use self-describing `NTF1` packets; grouped packets
   are available with `encode_secure_fec_shards(...).packetize_grouped(G)` and
   are auto-detected by `decode_secure_ntp_fec_packets`.
+- **Sequenced replay-protected variants:** `encode_secure_fec_shards_sequenced`,
+  `decode_secure_fec_shards_sequenced`, `encode_secure_ntp_fec_packets_sequenced`
+  and `decode_secure_ntp_fec_packets_sequenced` use
+  `AEADTransport.seal_sequenced`/`open_sequenced` with a caller-owned
+  `ReplayWindow`; the sequence number is authenticated, a duplicate/out-of-window
+  sequence raises `replayed or out-of-window`, and a failed key/context/sequence
+  authentication does not consume replay-window state. The sequenced envelope
+  adds 3 UTF-8 bytes for one-digit sequences in this benchmark (e.g. 787→790 B
+  at K=16, 911→914 B at K=48, plus 3 shard/count-dependent packet framing).
 - Validation: `transport` must be an `AEADTransport`, `shard_set` must be a
   `FecShardSet`, non-UTF-8 reconstructed payloads are rejected, and wrong
   keys/associated data/tampered ciphertext raise `ValueError`
@@ -43,10 +52,11 @@ to NTP decoding?
    A forged FEC message with valid FEC CRCs/data CRC but altered ciphertext
    fails AEAD (verified per row below). Wrong key or wrong associated data
    fails authentication.
-4. Replay is **not** handled by these helpers; use caller sequence numbers /
-   associated data and a `ReplayWindow` (or `seal_sequenced`) when needed.
-   Nonces must be unique per key; the benchmark uses distinct 12-byte counter
-   nonces per message for one measurement key.
+4. Replay is not handled by the base `seal_bytes` helpers; use the sequenced
+   variants above with a `ReplayWindow`, or supply caller sequence numbers /
+   associated data. Replay window state is in-process only (not durable across
+   restarts). Nonces must be unique per key; the benchmark uses distinct
+   12-byte counter nonces per message for one measurement key.
 
 ## Protocol
 
@@ -76,7 +86,9 @@ framing; all decoded against expected capsule/metadata.
   (`rs_8_8` is ~1.0×).
 - All 20/20 individual and grouped erasure patterns recovered exact
   capsule/metadata; every forged-ciphertext message (valid FEC framing, wrong
-  AEAD tag) was rejected with `authentication failed`.
+  AEAD tag) was rejected with `authentication failed`. Sequenced envelopes add
+  3 bytes for one-digit sequences (787→790 B at K=16; 911→914 B at K=48) and
+  also pass roundtrip/replay/tamper tests in `tests/test_secure_fec.py`.
 
 ## Caveats
 

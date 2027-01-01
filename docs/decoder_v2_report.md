@@ -402,9 +402,12 @@ expands frames ~1.43–1.45× (K=48 637→911 B); secure individual packets are
 1.29–1.36× plain FEC; grouped G=4 secure bytes are 0.75–0.81× rep3 for
 rs_8_4/rs_16_8 (rs_8_8 ~1.0×). All 20/20 individual and grouped erasure
 patterns recovered exact capsule/metadata; forged valid-FEC tampered
-ciphertexts and wrong key/context were rejected. Owner-run synthetic; replay
-handling and nonce management remain caller-owned. Details:
-`docs/secure_fec_pipeline.md`.
+ciphertexts and wrong key/context were rejected. Sequenced variants
+(`*_sequenced` with `ReplayWindow`) authenticate sequence numbers, reject
+replays/out-of-window sequences, and failed AEAD does not consume window
+state; sequenced envelope adds 3 B for one-digit sequences (787→790 B K=16;
+911→914 B K=48). Owner-run synthetic; nonce uniqueness, durable/distributed
+replay state remain caller-owned. Details: `docs/secure_fec_pipeline.md`.
 
 ### 2.23 Strict NTP1 metadata schema
 

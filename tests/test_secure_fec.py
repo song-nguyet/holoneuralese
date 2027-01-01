@@ -10,13 +10,18 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..",
 from holoneuralese import (
     AEADTransport,
     HolographicThoughtCapsule,
+    ReplayWindow,
     decode_ntp_bytes,
     decode_secure_fec_shards,
+    decode_secure_fec_shards_sequenced,
     decode_secure_ntp_fec_packets,
+    decode_secure_ntp_fec_packets_sequenced,
     encode_fec_shards,
     encode_ntp_bytes,
     encode_secure_fec_shards,
+    encode_secure_fec_shards_sequenced,
     encode_secure_ntp_fec_packets,
+    encode_secure_ntp_fec_packets_sequenced,
     sample_unitary_codebook,
 )
 
@@ -163,6 +168,140 @@ class TestSecureFec(unittest.TestCase):
         with self.assertRaises(ValueError):
             decode_secure_fec_shards(
                 "not-a-shard-set", self.transport, []
+            )
+
+
+    def test_sequenced_secure_fec_roundtrip_erasure_grouped_and_replay(self):
+        ad = b"peer-A"
+        expected, expected_meta = decode_ntp_bytes(
+            encode_ntp_bytes(self.cap, bits="g3", compress=True)
+        )
+        packets = encode_secure_ntp_fec_packets_sequenced(
+            self.cap, self.transport, 10, 4, 3,
+            bits="g3", compress=True, associated_data=ad,
+            nonce=bytes([11]) * 12,
+        )
+        self.assertEqual(len(packets), 7)
+        window = ReplayWindow(window_size=4)
+        decoded, meta, seq = decode_secure_ntp_fec_packets_sequenced(
+            [packets[i] for i in (0, 2, 4, 6)],
+            self.transport, window, associated_data=ad,
+        )
+        self.assertEqual(seq, 10)
+        self.assertEqual(meta, expected_meta)
+        np.testing.assert_allclose(decoded.psi, expected.psi, atol=1e-12)
+        with self.assertRaisesRegex(ValueError, "replayed or out-of-window"):
+            decode_secure_ntp_fec_packets_sequenced(
+                packets[:4], self.transport, window, associated_data=ad
+            )
+
+        # Out-of-order newer sequence is accepted; old one is rejected.
+        p12 = encode_secure_ntp_fec_packets_sequenced(
+            self.cap, self.transport, 12, 4, 3,
+            bits="g3", compress=True, associated_data=ad,
+            nonce=bytes([12]) * 12,
+        )
+        _, _, seq12 = decode_secure_ntp_fec_packets_sequenced(
+            p12[:4], self.transport, window, associated_data=ad
+        )
+        self.assertEqual(seq12, 12)
+        p11 = encode_secure_ntp_fec_packets_sequenced(
+            self.cap, self.transport, 11, 4, 3,
+            bits="g3", compress=True, associated_data=ad,
+            nonce=bytes([13]) * 12,
+        )
+        _, _, seq11 = decode_secure_ntp_fec_packets_sequenced(
+            p11[:4], self.transport, window, associated_data=ad
+        )
+        self.assertEqual(seq11, 11)
+        # Sequence 8 is now 4 behind highest 12 with window_size 4 -> reject.
+        p8 = encode_secure_ntp_fec_packets_sequenced(
+            self.cap, self.transport, 8, 4, 3,
+            bits="g3", compress=True, associated_data=ad,
+            nonce=bytes([14]) * 12,
+        )
+        with self.assertRaisesRegex(ValueError, "replayed or out-of-window"):
+            decode_secure_ntp_fec_packets_sequenced(
+                p8[:4], self.transport, window, associated_data=ad
+            )
+
+        # Shard-set + grouped NTG1 sequenced paths.
+        seq_shards = encode_secure_fec_shards_sequenced(
+            self.cap, self.transport, 20, 4, 3,
+            bits="g3", compress=True, associated_data=ad,
+            nonce=bytes([20]) * 12,
+        )
+        shard_cap, _, shard_seq = decode_secure_fec_shards_sequenced(
+            seq_shards, self.transport, ReplayWindow(),
+            {i: seq_shards.shards[i] for i in (0, 2, 4, 6)},
+            associated_data=ad,
+        )
+        self.assertEqual(shard_seq, 20)
+        np.testing.assert_allclose(shard_cap.psi, expected.psi, atol=1e-12)
+        grouped = seq_shards.packetize_grouped(2)
+        self.assertEqual(len(grouped), 4)
+        g_cap, _, g_seq = decode_secure_ntp_fec_packets_sequenced(
+            grouped[1:], self.transport, ReplayWindow(), associated_data=ad
+        )
+        self.assertEqual(g_seq, 20)
+        np.testing.assert_allclose(g_cap.psi, expected.psi, atol=1e-12)
+        damaged = bytearray(grouped[0])
+        damaged[20] ^= 0x01
+        skip_cap, _, skip_seq = decode_secure_ntp_fec_packets_sequenced(
+            [bytes(damaged), *grouped[1:]],
+            self.transport, ReplayWindow(), ignore_corrupt=True,
+            associated_data=ad,
+        )
+        self.assertEqual(skip_seq, 20)
+        np.testing.assert_allclose(skip_cap.psi, expected.psi, atol=1e-12)
+
+    def test_sequenced_fec_auth_failure_does_not_consume_replay_window(self):
+        ad = b"peer-A"
+        packets = encode_secure_ntp_fec_packets_sequenced(
+            self.cap, self.transport, 5, 4, 3,
+            bits="g3", compress=True, associated_data=ad,
+            nonce=bytes([30]) * 12,
+        )
+        window = ReplayWindow(window_size=4)
+        with self.assertRaisesRegex(ValueError, "authentication failed"):
+            decode_secure_ntp_fec_packets_sequenced(
+                packets[:4], AEADTransport(b"z" * 32), window,
+                associated_data=ad,
+            )
+        with self.assertRaisesRegex(ValueError, "authentication failed"):
+            decode_secure_ntp_fec_packets_sequenced(
+                packets[:4], self.transport, window,
+                associated_data=b"other",
+            )
+        # Failed authentication must not mark sequence 5 as seen.
+        _, _, seq = decode_secure_ntp_fec_packets_sequenced(
+            packets[:4], self.transport, window, associated_data=ad
+        )
+        self.assertEqual(seq, 5)
+
+        # Tampered sequence field in a valid envelope fails AEAD before replay.
+        frame = encode_ntp_bytes(self.cap, bits="g3", compress=True)
+        envelope = self.transport.seal_sequenced(
+            frame, 7, associated_data=ad, nonce=bytes([31]) * 12
+        )
+        prefix, seq_text, nonce_hex, ciphertext = envelope.rsplit(".", 3)
+        tampered = f"{prefix}.8.{nonce_hex}.{ciphertext}"
+        forged = encode_fec_shards(
+            tampered.encode("utf-8"), 4, 3
+        ).packetize()
+        with self.assertRaisesRegex(ValueError, "authentication failed"):
+            decode_secure_ntp_fec_packets_sequenced(
+                forged, self.transport, ReplayWindow(), associated_data=ad
+            )
+
+        # Replay window/type validation.
+        with self.assertRaises(ValueError):
+            decode_secure_ntp_fec_packets_sequenced(
+                packets[:4], self.transport, object(), associated_data=ad
+            )
+        with self.assertRaises(ValueError):
+            decode_secure_ntp_fec_packets_sequenced(
+                packets[:4], object(), ReplayWindow(), associated_data=ad
             )
 
 

@@ -45,8 +45,12 @@ from .fec import (
 from .secure_fec import (
     encode_secure_fec_shards,
     decode_secure_fec_shards,
+    encode_secure_fec_shards_sequenced,
+    decode_secure_fec_shards_sequenced,
     encode_secure_ntp_fec_packets,
     decode_secure_ntp_fec_packets,
+    encode_secure_ntp_fec_packets_sequenced,
+    decode_secure_ntp_fec_packets_sequenced,
 )
 from .swarm_consensus import (
     RiemannianSwarmConsensus,
@@ -125,8 +129,12 @@ __all__ = [
     "decode_ntp_fec_packets",
     "encode_secure_fec_shards",
     "decode_secure_fec_shards",
+    "encode_secure_fec_shards_sequenced",
+    "decode_secure_fec_shards_sequenced",
     "encode_secure_ntp_fec_packets",
     "decode_secure_ntp_fec_packets",
+    "encode_secure_ntp_fec_packets_sequenced",
+    "decode_secure_ntp_fec_packets_sequenced",
     "RiemannianSwarmConsensus",
     "SwarmConsensusResult",
     "SharedKeyUnitaryCipher",

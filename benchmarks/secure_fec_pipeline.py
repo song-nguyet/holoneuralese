@@ -161,6 +161,12 @@ def main():
                 tamper_rejected = "authentication failed" in str(exc)
             assert tamper_rejected
 
+            seq_envelope = transport.seal_sequenced(
+                frame_bytes, row_index, associated_data=ad,
+                nonce=(row_index + 2000).to_bytes(12, "little"),
+            )
+            seq_env_bytes = len(seq_envelope.encode("utf-8"))
+
             def ratio(a, b):
                 return round(a / b, 4)
 
@@ -172,6 +178,8 @@ def main():
                 "plain_shard_size": plain.shard_size,
                 "secure_shard_size": secure.shard_size,
                 "aead_envelope_bytes": envelope_bytes,
+                "sequenced_envelope_bytes": seq_env_bytes,
+                "sequenced_overhead_bytes": seq_env_bytes - envelope_bytes,
                 "envelope_overhead_ratio": ratio(envelope_bytes, len(frame_bytes)),
                 "plain_ntf1_bytes": sum(map(len, plain_pkts)),
                 "secure_ntf1_bytes": sum(map(len, secure_pkts)),
