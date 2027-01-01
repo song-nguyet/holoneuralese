@@ -1,0 +1,6 @@
+{"dim": 64, "anchors": 128, "poison_fraction": 0.0, "trials": 10, "noise": 0.03, "test_pairs_per_trial": 256, "poison_weight": 0.05, "plain_cosine": 0.9633, "weighted_cosine": 0.9633, "robust_weighted_cosine": 0.9578}
+{"dim": 64, "anchors": 128, "poison_fraction": 0.2, "trials": 10, "noise": 0.03, "test_pairs_per_trial": 256, "poison_weight": 0.05, "plain_cosine": 0.824, "weighted_cosine": 0.9587, "robust_weighted_cosine": 0.9572}
+{"dim": 64, "anchors": 128, "poison_fraction": 0.3, "trials": 10, "noise": 0.03, "test_pairs_per_trial": 256, "poison_weight": 0.05, "plain_cosine": 0.7257, "weighted_cosine": 0.9541, "robust_weighted_cosine": 0.9554}
+{"dim": 128, "anchors": 256, "poison_fraction": 0.0, "trials": 10, "noise": 0.03, "test_pairs_per_trial": 256, "poison_weight": 0.05, "plain_cosine": 0.9279, "weighted_cosine": 0.9279, "robust_weighted_cosine": 0.9163}
+{"dim": 128, "anchors": 256, "poison_fraction": 0.2, "trials": 10, "noise": 0.03, "test_pairs_per_trial": 256, "poison_weight": 0.05, "plain_cosine": 0.7848, "weighted_cosine": 0.9198, "robust_weighted_cosine": 0.9166}
+{"dim": 128, "anchors": 256, "poison_fraction": 0.3, "trials": 10, "noise": 0.03, "test_pairs_per_trial": 256, "poison_weight": 0.05, "plain_cosine": 0.6915, "weighted_cosine": 0.9105, "robust_weighted_cosine": 0.9119}

@@ -140,7 +140,7 @@ holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 holoneuralese memory-list --db mem2.sqlite --session-id s1 --limit 10
 holoneuralese memory-stats --db mem2.sqlite
 
-# Run all 207 mathematical & MCP JSON-RPC unit tests
+# Run all 208 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -885,6 +885,21 @@ Trimming costs ~0.6-1.1 cosine points on clean anchors and gains 13-18 points
 at 20-30% poison in this synthetic setup. It is not a guarantee against
 adversarial poison consistent with a competing map, and not a substitute for
 real-model validation. Results: `benchmarks/robust_procrustes_bridge_results.jsonl`.
+
+## Weighted Procrustes bridge (2027-01-01)
+
+`ProcrustesHeterogeneousBridge.fit(..., sample_weight=w)` adds optional
+positive finite per-anchor weights (weighted cross-covariance, weighted means
+when `center=True`, weighted alignment cosine, and kept weights during
+`robust=True` refits). Uniform weights reproduce the unweighted fit. On the
+same synthetic orthogonal setup with oracle weights (`0.05` for corrupted
+anchors, `1.0` clean), weighted held-out cosine rose from `0.8240`/`0.7257`
+to `0.9587`/`0.9541` at d=64 and from `0.7848`/`0.6915` to
+`0.9198`/`0.9105` at d=128 for 20%/30% poison, matching plain on clean
+anchors. **Caveat:** the benchmark assumes corrupted anchors are known; no
+automatic poison detector or real-model validation is provided. See
+[docs/weighted_procrustes_bridge.md](docs/weighted_procrustes_bridge.md) and
+`benchmarks/weighted_procrustes_bridge_results.jsonl`.
 
 ## Episodic recall scoring + vector index cache (2026-12-29)
 

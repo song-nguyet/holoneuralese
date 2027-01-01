@@ -139,6 +139,63 @@ class TestRobustProcrustes(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ProcrustesHeterogeneousBridge.fit(a_tr, b_tr, center=bad)
 
+    def test_weighted_fit_downweights_poisoned_anchors(self):
+        plain_scores, weighted_scores = [], []
+        for seed in range(4):
+            a_tr, b_tr, a_te, b_te = self._scenario(2000 + seed, poison=0.2)
+            n_bad = int(round(0.2 * len(a_tr)))
+            weights = np.ones(len(a_tr))
+            weights[:n_bad] = 0.05
+            plain = ProcrustesHeterogeneousBridge.fit(a_tr, b_tr)
+            weighted = ProcrustesHeterogeneousBridge.fit(
+                a_tr, b_tr, sample_weight=weights
+            )
+            p_pred = plain.bus_to_receiver(plain.sender_to_bus(a_te))
+            w_pred = weighted.bus_to_receiver(
+                weighted.sender_to_bus(a_te)
+            )
+            plain_scores.append(
+                float(np.mean(np.sum(p_pred * b_te, axis=1)))
+            )
+            weighted_scores.append(
+                float(np.mean(np.sum(w_pred * b_te, axis=1)))
+            )
+        self.assertGreater(
+            float(np.mean(weighted_scores)),
+            float(np.mean(plain_scores)) + 0.03,
+        )
+        # Uniform weights reproduce unweighted fit/mapping.
+        a_tr, b_tr, a_te, b_te = self._scenario(99, poison=0.0)
+        plain = ProcrustesHeterogeneousBridge.fit(a_tr, b_tr)
+        uniform = ProcrustesHeterogeneousBridge.fit(
+            a_tr, b_tr, sample_weight=np.ones(len(a_tr))
+        )
+        np.testing.assert_allclose(
+            plain.bus_to_receiver(plain.sender_to_bus(a_te)),
+            uniform.bus_to_receiver(uniform.sender_to_bus(a_te)),
+            atol=1e-12,
+        )
+        self.assertAlmostEqual(
+            plain.alignment_cosine, uniform.alignment_cosine, places=12
+        )
+        # Weighted + centered + robust combination works and reduces to plain
+        # shape validation for bad weights.
+        combined = ProcrustesHeterogeneousBridge.fit(
+            a_tr, b_tr, sample_weight=np.ones(len(a_tr)),
+            center=True, robust=True,
+        )
+        self.assertTrue(combined.center and combined.robust)
+        n = len(a_tr)
+        for bad in (
+            np.ones(n - 1), np.zeros(n), np.r_[1.0, -1.0, np.ones(n - 2)],
+            np.r_[1.0, np.nan, np.ones(n - 2)], np.r_[1.0, np.inf, np.ones(n - 2)],
+            True, "all", [1.0] * (n - 1),
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                ProcrustesHeterogeneousBridge.fit(
+                    a_tr, b_tr, sample_weight=bad
+                )
+
     def test_robust_options_are_validated(self):
         a_tr, b_tr, _, _ = self._scenario(3)
         for bad in (-0.1, 1.0, 1.5, float("nan"), True, "0.25"):
