@@ -705,6 +705,8 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
             fb = args.get("frame_bytes")
             if type(fb) is not int or not 1 <= fb <= 10_000_000:
                 raise ValueError("invalid frame_bytes")
+            if "bits" in args or "compress" in args:
+                raise ValueError("bits/compress require ntp_uri")
         k = args.get("data_shards", 8)
         m = args.get("parity_shards", 4)
         if type(k) is not int or not 1 <= k <= 254:

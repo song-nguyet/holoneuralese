@@ -902,6 +902,12 @@ class TestReedSolomonFec(unittest.TestCase):
             ])
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             cli_main(["fec-plan"])
+        for bad_cli in (
+            ["fec-plan", "--frame-bytes", "637", "--bits", "g3"],
+            ["fec-plan", "--frame-bytes", "637", "--no-compress"],
+        ):
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                cli_main(bad_cli)
         mcp_cap_resp = handle_jsonrpc_request({
             "jsonrpc": "2.0", "id": 5, "method": "tools/call",
             "params": {"name": "holo_fec_plan", "arguments": {
@@ -920,6 +926,8 @@ class TestReedSolomonFec(unittest.TestCase):
         for bad in (
             {"frame_bytes": 637, "ntp_uri": cap_uri},
             {"frame_bytes": 637, "ntp_uri": cap_uri, "bits": "g3"},
+            {"frame_bytes": 637, "bits": "g3"},
+            {"frame_bytes": 637, "compress": False},
         ):
             bad_plan = handle_jsonrpc_request({
                 "jsonrpc": "2.0", "id": 6, "method": "tools/call",

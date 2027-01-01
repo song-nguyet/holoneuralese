@@ -1142,6 +1142,10 @@ def main(argv=None):
                     max_packet_bytes=args.max_packet_bytes,
                     min_burst_success=args.min_burst_success,
                 )
+            elif args.bits is not None or args.compress is not True:
+                raise ValueError(
+                    "--bits/--compress only apply with --uri/--file"
+                )
             else:
                 result = fec_plan_command(
                     args.frame_bytes, args.data_shards, args.parity_shards,
