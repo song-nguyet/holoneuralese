@@ -119,4 +119,88 @@ theorem rot_comp_norm (c1 s1 c2 s2 : Rat)
     (c1*c2 - s1*s2)^2 + (s1*c2 + c1*s2)^2 = 1 := by
   grind
 
+/-- Rotate left by splitting at `offset`; offsets at or beyond the length are
+identity shifts. The empty list is also fixed. -/
+def shiftList (offset : Nat) (values : List Rat) : List Rat :=
+  values.drop offset ++ values.take offset
+
+/-- Squared Euclidean norm of an arbitrary rational list. -/
+def normSqList : List Rat → Rat
+  | [] => 0
+  | value :: rest => value^2 + normSqList rest
+
+private theorem shiftList_split (front suffix : List Rat) :
+    shiftList front.length (front ++ suffix) = suffix ++ front := by
+  have parts : (front ++ suffix).take front.length = front ∧
+      (front ++ suffix).drop front.length = suffix := by
+    induction front with
+    | nil => exact ⟨rfl, rfl⟩
+    | cons value front ih =>
+      change value :: (front ++ suffix).take front.length = value :: front ∧
+        (front ++ suffix).drop front.length = suffix
+      exact ⟨congrArg (List.cons value) ih.1, ih.2⟩
+  simp only [shiftList, parts.1, parts.2]
+
+private theorem normSqList_append (left right : List Rat) :
+    normSqList (left ++ right) = normSqList left + normSqList right := by
+  induction left with
+  | nil => simp [normSqList] <;> grind
+  | cons value rest ih =>
+    simp only [List.cons_append, normSqList, ih]
+    grind
+
+theorem shiftList_length (offset : Nat) (values : List Rat) :
+    (shiftList offset values).length = values.length := by
+  calc
+    (shiftList offset values).length =
+        (values.take offset ++ values.drop offset).length := by
+      simp only [shiftList, List.length_append, Nat.add_comm]
+    _ = values.length := congrArg List.length (List.take_append_drop offset values)
+
+/-- The complementary shift undoes the rotation for every list length. -/
+theorem shiftList_roundtrip (offset : Nat) (values : List Rat) :
+    shiftList (values.length - offset) (shiftList offset values) = values := by
+  have swapped := shiftList_split (values.drop offset) (values.take offset)
+  rw [List.length_drop] at swapped
+  exact swapped.trans (List.take_append_drop offset values)
+
+theorem shiftList_isometry (offset : Nat) (values : List Rat) :
+    normSqList (shiftList offset values) = normSqList values := by
+  calc
+    normSqList (shiftList offset values) =
+        normSqList (values.take offset ++ values.drop offset) := by
+      simp only [shiftList, normSqList_append, Rat.add_comm]
+    _ = normSqList values := congrArg normSqList (List.take_append_drop offset values)
+
+def Vec4.toList (vector : Vec4) : List Rat :=
+  [vector.a0, vector.a1, vector.a2, vector.a3]
+
+/-- The length-four public shift agrees with the existing convolution model. -/
+theorem shift4_agrees_with_list (vector : Vec4) :
+    (conv4 shift4 vector).toList = shiftList 3 vector.toList := by
+  cases vector
+  simp [Vec4.toList, shiftList, conv4, shift4] <;> grind
+
+theorem shift4Inv_agrees_with_list (vector : Vec4) :
+    (conv4 shift4Inv vector).toList = shiftList 1 vector.toList := by
+  cases vector
+  simp [Vec4.toList, shiftList, conv4, shift4Inv] <;> grind
+
+/-- A fixed split shift is injective, even on lists of different lengths. -/
+theorem shiftList_injective (offset : Nat) {left right : List Rat}
+    (h : shiftList offset left = shiftList offset right) : left = right := by
+  have hlen : left.length = right.length := by
+    simpa only [shiftList_length] using congrArg List.length h
+  calc
+    left = shiftList (left.length - offset) (shiftList offset left) :=
+      (shiftList_roundtrip offset left).symm
+    _ = shiftList (right.length - offset) (shiftList offset right) := by rw [hlen, h]
+    _ = right := shiftList_roundtrip offset right
+
+/-- The list norm is the existing four-coordinate norm on `Vec4`. -/
+theorem normSqList_toList (vector : Vec4) :
+    normSqList vector.toList = normSq4 vector := by
+  cases vector
+  simp [Vec4.toList, normSqList, normSq4] <;> grind
+
 end Neuralese.Holo
