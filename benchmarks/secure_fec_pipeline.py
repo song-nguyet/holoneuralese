@@ -108,6 +108,7 @@ def main():
                 ):
                     verified += 1
 
+            assert verified == 20, f"individual erasure patterns: {verified}/20"
             if k % GROUP_SIZE == 0 and m % GROUP_SIZE == 0:
                 g_rng = np.random.default_rng(
                     16000 + 29 * k_roles + 83 * k + 7 * m
@@ -139,6 +140,8 @@ def main():
                         g_verified += 1
             else:
                 g_verified = None
+            if g_verified is not None:
+                assert g_verified == 20, f"grouped erasure patterns: {g_verified}/20"
 
             # Forge a valid FEC message with a tampered AEAD ciphertext; the
             # FEC layer accepts it, AEAD must reject it before NTP decode.

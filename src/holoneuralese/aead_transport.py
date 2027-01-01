@@ -116,49 +116,89 @@ class SqliteReplayWindow:
             raise ValueError("db_path must be a nonempty file path")
         if type(window_size) is not int or not 1 <= window_size <= 4096:
             raise ValueError("window_size must be an integer in [1, 4096]")
-        if (
-            isinstance(timeout, bool)
-            or not isinstance(timeout, (int, float))
-            or not math.isfinite(float(timeout))
-            or float(timeout) <= 0
-        ):
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
+            raise ValueError("timeout must be finite and positive")
+        try:
+            timeout_value = float(timeout)
+        except (OverflowError, TypeError, ValueError) as exc:
+            raise ValueError("timeout must be finite and positive") from exc
+        if not math.isfinite(timeout_value) or timeout_value <= 0:
             raise ValueError("timeout must be finite and positive")
         self.db_path = db_path
         self.window_size = window_size
-        self._timeout = float(timeout)
+        self._timeout = timeout_value
         self._lock = threading.Lock()
-        conn = sqlite3.connect(self.db_path, timeout=self._timeout)
         try:
+            conn = sqlite3.connect(
+                self.db_path, timeout=self._timeout, isolation_level=None
+            )
+        except sqlite3.Error as exc:
+            raise ValueError("replay window database unavailable") from exc
+        try:
+            conn.execute("BEGIN IMMEDIATE")
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS replay_window_state ("
                 "id INTEGER PRIMARY KEY CHECK (id = 1), "
-                "highest INTEGER NOT NULL, bitmap TEXT NOT NULL, "
+                "highest TEXT NOT NULL, bitmap TEXT NOT NULL, "
                 "window_size INTEGER NOT NULL)"
             )
-            columns = {
-                row[1]
-                for row in conn.execute(
-                    "PRAGMA table_info(replay_window_state)"
-                ).fetchall()
-            }
-            if "window_size" not in columns:
+            info = conn.execute(
+                "PRAGMA table_info(replay_window_state)"
+            ).fetchall()
+            column_types = {row[1]: str(row[2]).upper() for row in info}
+            if "window_size" not in column_types:
                 conn.execute(
                     "ALTER TABLE replay_window_state "
                     f"ADD COLUMN window_size INTEGER NOT NULL DEFAULT {int(self.window_size)}"
                 )
+                column_types["window_size"] = "INTEGER"
+            if column_types.get("highest") != "TEXT":
+                conn.execute(
+                    "CREATE TABLE replay_window_state_new ("
+                    "id INTEGER PRIMARY KEY CHECK (id = 1), "
+                    "highest TEXT NOT NULL, bitmap TEXT NOT NULL, "
+                    "window_size INTEGER NOT NULL)"
+                )
+                conn.execute(
+                    "INSERT INTO replay_window_state_new"
+                    "(id, highest, bitmap, window_size) "
+                    "SELECT id, CAST(highest AS TEXT), bitmap, window_size "
+                    "FROM replay_window_state"
+                )
+                conn.execute("DROP TABLE replay_window_state")
+                conn.execute(
+                    "ALTER TABLE replay_window_state_new "
+                    "RENAME TO replay_window_state"
+                )
             conn.execute(
                 "INSERT OR IGNORE INTO replay_window_state"
-                "(id, highest, bitmap, window_size) VALUES(1, -1, '0', ?)",
+                "(id, highest, bitmap, window_size) VALUES(1, '-1', '0', ?)",
                 (self.window_size,),
             )
             row = conn.execute(
                 "SELECT window_size FROM replay_window_state WHERE id = 1"
             ).fetchone()
-            if row is None or int(row[0]) != self.window_size:
+            try:
+                stored_window_size = int(row[0]) if row is not None else None
+            except (TypeError, ValueError) as exc:
+                raise ValueError("replay window state corrupted") from exc
+            if stored_window_size != self.window_size:
                 raise ValueError(
                     "replay window size does not match existing database state"
                 )
-            conn.commit()
+            conn.execute("COMMIT")
+        except ValueError:
+            try:
+                conn.execute("ROLLBACK")
+            except sqlite3.Error:
+                pass
+            raise
+        except sqlite3.Error as exc:
+            try:
+                conn.execute("ROLLBACK")
+            except sqlite3.Error:
+                pass
+            raise ValueError("replay window database unavailable") from exc
         finally:
             conn.close()
 
@@ -180,18 +220,20 @@ class SqliteReplayWindow:
                     raise ValueError("replay window state missing")
                 try:
                     stored_window_size = int(row[2])
+                    highest = int(row[0])
+                    bitmap = int(row[1])
                 except (TypeError, ValueError) as exc:
                     raise ValueError("replay window state corrupted") from exc
                 if stored_window_size != self.window_size:
                     raise ValueError(
                         "replay window size does not match existing database state"
                     )
-                highest = int(row[0])
-                try:
-                    bitmap = int(row[1])
-                except (TypeError, ValueError) as exc:
-                    raise ValueError("replay window bitmap corrupted") from exc
-                if highest < -1 or bitmap < 0:
+                if (
+                    highest < -1
+                    or highest >= 2**64
+                    or bitmap < 0
+                    or bitmap >= (1 << self.window_size)
+                ):
                     raise ValueError("replay window state corrupted")
                 accepted, new_highest, new_bitmap = _advance_replay_state(
                     highest, bitmap, self.window_size, sequence
@@ -199,10 +241,16 @@ class SqliteReplayWindow:
                 if accepted:
                     conn.execute(
                         "UPDATE replay_window_state SET highest = ?, bitmap = ? WHERE id = 1",
-                        (new_highest, str(new_bitmap)),
+                        (str(new_highest), str(new_bitmap)),
                     )
                 conn.execute("COMMIT")
                 return accepted
+            except sqlite3.Error as exc:
+                try:
+                    conn.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+                raise ValueError("replay window database unavailable") from exc
             except Exception:
                 try:
                     conn.execute("ROLLBACK")
@@ -319,20 +367,13 @@ class AEADTransport:
         encoded = base64.urlsafe_b64encode(ciphertext).decode("ascii").rstrip("=")
         return f"{URI_SCHEME}{_SEQUENCED_VERSION}.{sequence}.{nonce_bytes.hex()}.{encoded}"
 
-    def open_sequenced(
+    def _open_sequenced_authenticated(
         self,
         envelope: str,
-        replay_window: ReplayWindow | SqliteReplayWindow,
         *,
         associated_data: bytes = b"",
     ) -> tuple[bytes, int]:
-        """Authenticate then enforce a caller-owned replay window.
-
-        Sequence numbers are part of the authenticated data. The replay state
-        changes only after successful AEAD verification.
-        """
-        if not isinstance(replay_window, (ReplayWindow, SqliteReplayWindow)):
-            raise ValueError("replay_window must be a ReplayWindow or SqliteReplayWindow")
+        """Authenticate a sequenced envelope without mutating replay state."""
         if not isinstance(envelope, str) or not envelope.startswith(URI_SCHEME):
             raise ValueError("invalid AEAD URI scheme")
         if len(envelope) > 4 * ((_MAX_CIPHERTEXT_BYTES + 2) // 3) + 100:
@@ -357,6 +398,25 @@ class AEADTransport:
             )
         except self._invalid_tag:
             raise ValueError("AEAD authentication failed") from None
+        return payload, sequence
+
+    def open_sequenced(
+        self,
+        envelope: str,
+        replay_window: ReplayWindow | SqliteReplayWindow,
+        *,
+        associated_data: bytes = b"",
+    ) -> tuple[bytes, int]:
+        """Authenticate then enforce a caller-owned replay window.
+
+        Sequence numbers are part of the authenticated data. The replay state
+        changes only after successful AEAD verification.
+        """
+        if not isinstance(replay_window, (ReplayWindow, SqliteReplayWindow)):
+            raise ValueError("replay_window must be a ReplayWindow or SqliteReplayWindow")
+        payload, sequence = self._open_sequenced_authenticated(
+            envelope, associated_data=associated_data
+        )
         if not replay_window.accept(sequence):
             raise ValueError("replayed or out-of-window AEAD sequence")
         return payload, sequence

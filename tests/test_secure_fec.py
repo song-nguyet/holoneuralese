@@ -304,6 +304,26 @@ class TestSecureFec(unittest.TestCase):
                 packets[:4], object(), ReplayWindow(), associated_data=ad
             )
 
+    def test_sequenced_fec_undecodable_payload_does_not_consume_sequence(self):
+        ad = b"peer-A"
+        bad_envelope = self.transport.seal_sequenced(
+            b"not an ntp frame", 5, associated_data=ad, nonce=bytes([41]) * 12
+        )
+        bad_packets = encode_fec_shards(bad_envelope.encode("utf-8"), 4, 3).packetize()
+        window = ReplayWindow(window_size=4)
+        with self.assertRaises(ValueError):
+            decode_secure_ntp_fec_packets_sequenced(
+                bad_packets[:4], self.transport, window, associated_data=ad
+            )
+        good_packets = encode_secure_ntp_fec_packets_sequenced(
+            self.cap, self.transport, 5, 4, 3,
+            bits="g3", compress=True, associated_data=ad,
+            nonce=bytes([42]) * 12,
+        )
+        _, _, seq = decode_secure_ntp_fec_packets_sequenced(
+            good_packets[:4], self.transport, window, associated_data=ad
+        )
+        self.assertEqual(seq, 5)
 
 if __name__ == "__main__":
     unittest.main()

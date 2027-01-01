@@ -96,6 +96,32 @@ class TestSqliteReplayWindow(unittest.TestCase):
         finally:
             self._cleanup(path)
 
+    def test_high_sequences_and_database_errors_use_value_error(self):
+        path = self._path("highseq")
+        self._cleanup(path)
+        try:
+            window = SqliteReplayWindow(path, window_size=8)
+            self.assertTrue(window.accept(2**63 - 1))
+            self.assertTrue(window.accept(2**63))
+            self.assertTrue(window.accept(2**64 - 1))
+            self.assertFalse(window.accept(2**63))
+            with self.assertRaises(ValueError):
+                SqliteReplayWindow(os.path.join(os.path.dirname(path), "missing-dir", "r.sqlite"))
+            with self.assertRaises(ValueError):
+                SqliteReplayWindow(self._path("timeout"), timeout=10**400)
+            # Corrupt persisted state is reported as ValueError, not sqlite errors.
+            import sqlite3
+            conn = sqlite3.connect(path)
+            try:
+                conn.execute("UPDATE replay_window_state SET highest = 'abc' WHERE id = 1")
+                conn.commit()
+            finally:
+                conn.close()
+            with self.assertRaises(ValueError):
+                window.accept(2**64 - 2)
+        finally:
+            self._cleanup(path)
+
     def test_concurrent_instances_and_sequenced_aead_integration(self):
         path = self._path("concurrent")
         self._cleanup(path)

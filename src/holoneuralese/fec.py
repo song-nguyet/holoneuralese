@@ -140,14 +140,22 @@ def _gf_invert_matrix(matrix: np.ndarray) -> np.ndarray:
     return aug[:, n:].copy()
 
 
-_GEN_CACHE: Dict[Tuple[int, int], np.ndarray] = {}
+_GEN_CACHE_MAX = 128
 
 
-def _generator_matrix(data_shards: int, parity_shards: int) -> np.ndarray:
-    key = (data_shards, parity_shards)
-    cached = _GEN_CACHE.get(key)
-    if cached is not None:
-        return cached
+class _GeneratorCacheProxy(dict):
+    def __len__(self):
+        return _cached_generator_matrix.cache_info().currsize
+
+    def clear(self):
+        _cached_generator_matrix.cache_clear()
+
+
+_GEN_CACHE = _GeneratorCacheProxy()
+
+
+@lru_cache(maxsize=_GEN_CACHE_MAX)
+def _cached_generator_matrix(data_shards: int, parity_shards: int) -> np.ndarray:
     n = data_shards + parity_shards
     if n > 255:
         raise ValueError("data_shards + parity_shards must be <= 255")
@@ -161,8 +169,12 @@ def _generator_matrix(data_shards: int, parity_shards: int) -> np.ndarray:
     top = v[:data_shards]
     top_inv = _gf_invert_matrix(top)
     gen = _gf_mat_mul(v, top_inv)
-    _GEN_CACHE[key] = gen
+    gen.flags.writeable = False
     return gen
+
+
+def _generator_matrix(data_shards: int, parity_shards: int) -> np.ndarray:
+    return _cached_generator_matrix(data_shards, parity_shards).copy()
 
 
 @lru_cache(maxsize=128)
@@ -214,6 +226,31 @@ class FecShardSet:
     shards: Tuple[bytes, ...]
     data_crc32: Optional[int] = None
 
+    def __post_init__(self):
+        k = self.data_shards
+        m = self.parity_shards
+        if type(k) is not int or type(m) is not int or not 1 <= k <= 254 or not 1 <= m <= 254:
+            raise ValueError("data_shards and parity_shards must be integers in [1, 254]")
+        if k + m > 255:
+            raise ValueError("data_shards + parity_shards must be <= 255")
+        if type(self.original_length) is not int or not 0 <= self.original_length <= 0xFFFFFFFF:
+            raise ValueError("invalid original_length")
+        if type(self.shard_size) is not int or not 1 <= self.shard_size <= 1_000_000:
+            raise ValueError("invalid shard_size")
+        if self.original_length > k * self.shard_size:
+            raise ValueError("original_length exceeds capacity of data shards")
+        if not isinstance(self.shards, tuple) or len(self.shards) != k + m:
+            raise ValueError("shards must be a tuple of k + m entries")
+        if any(not isinstance(s, (bytes, bytearray, memoryview)) for s in self.shards):
+            raise ValueError("shards must be bytes-like")
+        if any(len(s) != self.shard_size for s in self.shards):
+            raise ValueError("shard length mismatch")
+        if self.data_crc32 is not None and (
+            type(self.data_crc32) is not int
+            or not 0 <= self.data_crc32 <= 0xFFFFFFFF
+        ):
+            raise ValueError("invalid data_crc32")
+
     @property
     def total_shards(self) -> int:
         return self.data_shards + self.parity_shards
@@ -259,10 +296,13 @@ class FecShardSet:
                 entries[idx] = shard
         else:
             raise ValueError("available must be a sequence or mapping")
-        return _reconstruct_bytes(
+        result = _reconstruct_bytes(
             k, self.parity_shards, self.original_length,
             self.shard_size, entries,
         )
+        if self.data_crc32 is not None and zlib.crc32(result) != self.data_crc32:
+            raise ValueError("FEC reconstructed data CRC32 check failed")
+        return result
 
     def packetize(self) -> List[bytes]:
         """Return self-describing packets (header + shard + CRC32 each).
@@ -347,6 +387,8 @@ def _parse_fec_packet(raw):
         shard = body[15:]
         if k < 1 or m < 1 or k + m > 255 or idx >= k + m:
             raise ValueError("invalid FEC packet header")
+        if len(shard) > 1_000_000 or original_length > k * len(shard):
+            raise ValueError("invalid FEC packet bounds")
         return k, m, [(idx, shard)], original_length, data_crc
     if magic != _GROUP_MAGIC:
         raise ValueError("invalid FEC packet magic")
@@ -364,7 +406,7 @@ def _parse_fec_packet(raw):
     if len(payload) % count:
         raise ValueError("invalid FEC group payload length")
     shard_size = len(payload) // count
-    if shard_size < 1:
+    if shard_size < 1 or shard_size > 1_000_000 or original_length > k * shard_size:
         raise ValueError("invalid FEC group shard size")
     items = [
         (start + j, payload[j * shard_size:(j + 1) * shard_size])
@@ -416,12 +458,40 @@ def decode_fec_packets(packets, *, ignore_corrupt: bool = False) -> bytes:
     if meta is None:
         raise ValueError("no valid FEC packets")
     k, m, original_length, shard_size, data_crc = meta
-    result = _reconstruct_bytes(
-        k, m, original_length, shard_size, entries
-    )
-    if zlib.crc32(result) != data_crc:
-        raise ValueError("FEC reconstructed data CRC32 check failed")
-    return result
+    indices = sorted(entries)
+    if len(indices) == k:
+        subsets = [tuple(indices)]
+    elif len(indices) > k:
+        # Try the first k sorted shards, then bounded alternatives when a
+        # spare shard exists (e.g. one forged CRC-valid shard poisoned the
+        # default subset, or a stale/corrupt shard slipped through).
+        first = tuple(indices[:k])
+        subsets = [first]
+        if len(indices) > k:
+            subsets.extend(
+                tuple(indices[:i] + indices[i + 1:k + 1])
+                for i in range(k - 1, -1, -1)
+            )
+        subsets = subsets[:min(len(subsets), 64)]
+    else:
+        raise ValueError(f"need at least {k} shards, got {len(indices)}")
+    last_error = None
+    for subset in subsets:
+        subset_entries = {idx: entries[idx] for idx in subset}
+        try:
+            result = _reconstruct_bytes(
+                k, m, original_length, shard_size, subset_entries
+            )
+        except ValueError as exc:
+            last_error = exc
+            continue
+        if zlib.crc32(result) != data_crc:
+            last_error = ValueError("FEC reconstructed data CRC32 check failed")
+            continue
+        return result
+    if last_error is not None:
+        raise last_error
+    raise ValueError("FEC reconstructed data CRC32 check failed")
 
 
 def encode_fec_shards(

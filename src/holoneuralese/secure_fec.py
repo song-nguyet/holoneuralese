@@ -81,20 +81,9 @@ def _open_sequenced_envelope_bytes(
         envelope = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise ValueError("AEAD envelope is not UTF-8") from exc
-    return transport.open_sequenced(
-        envelope, _AuthProbeReplayWindow(),
-        associated_data=associated_data,
+    return transport._open_sequenced_authenticated(
+        envelope, associated_data=associated_data
     )
-
-
-class _AuthProbeReplayWindow(ReplayWindow):
-    """Non-mutating replay-window probe used only to authenticate a sequence."""
-
-    def __init__(self):
-        super().__init__(window_size=1)
-
-    def accept(self, sequence: int) -> bool:
-        return True
 
 
 def encode_secure_fec_shards_sequenced(

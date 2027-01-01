@@ -172,14 +172,14 @@ class TestReedSolomonFec(unittest.TestCase):
         with self.assertRaises(ValueError):
             decode_fec_packets([packets[0], *same_shape[1:4]])
         # A shard modified with a recomputed packet CRC still fails the
-        # reconstructed-data CRC check.
+        # reconstructed-data CRC check when no spare shard is available.
         import struct
         import zlib
         body = bytearray(packets[0][:-4])
         body[15] ^= 1
         bad_data = bytes(body) + struct.pack("<I", zlib.crc32(body))
         with self.assertRaises(ValueError):
-            decode_fec_packets([bad_data, *packets[1:]])
+            decode_fec_packets([bad_data, *packets[1:4]])
 
         d, seed = 128, 9
         _, cb = sample_unitary_codebook(["x", "y"], d, seed)
@@ -339,6 +339,69 @@ class TestReedSolomonFec(unittest.TestCase):
         )
         self.assertEqual(meta, expected_meta)
         np.testing.assert_allclose(decoded.psi, expected.psi, atol=1e-12)
+
+    def test_raw_shard_decode_rejects_mixed_messages(self):
+        a = encode_fec_shards(b"A" * 100, data_shards=4, parity_shards=3)
+        b = encode_fec_shards(b"B" * 100, data_shards=4, parity_shards=3)
+        mixed = list(a.shards)
+        mixed[0] = b.shards[0]
+        mixed[2] = b.shards[2]
+        with self.assertRaises(ValueError):
+            a.decode(mixed)
+
+    def test_packet_decode_recovers_from_forged_crc_valid_shard(self):
+        data = bytes((i * 53 + 7) % 256 for i in range(150))
+        shards = encode_fec_shards(data, data_shards=4, parity_shards=3, shard_size=40)
+        packets = shards.packetize()
+        import struct
+        import zlib
+        body = bytearray(packets[0][:-4])
+        body[15] ^= 1
+        forged = bytes(body) + struct.pack("<I", zlib.crc32(body))
+        self.assertEqual(decode_fec_packets([forged, *packets[1:]]), data)
+        self.assertEqual(
+            decode_fec_packets([forged, *packets[1:]], ignore_corrupt=True), data
+        )
+
+    def test_packet_headers_enforce_encoder_bounds(self):
+        import struct
+        import zlib
+
+        def packet(k, m, idx, original_length, shard):
+            body = (
+                b"NTF1" + bytes([k, m, idx])
+                + struct.pack("<II", original_length, zlib.crc32(shard[:original_length]))
+                + shard
+            )
+            return body + struct.pack("<I", zlib.crc32(body))
+
+        with self.assertRaises(ValueError):
+            decode_fec_packets([packet(1, 1, 0, 9999, b"x" * 19)])
+        with self.assertRaises(ValueError):
+            decode_fec_packets([
+                packet(1, 1, 0, 1_000_001, b"x" * 1_000_001)
+            ])
+
+    def test_shard_set_construction_validates_fields(self):
+        for kwargs in (
+            dict(data_shards=0, parity_shards=1, original_length=0, shard_size=1, shards=(b"x",)),
+            dict(data_shards=1, parity_shards=1, original_length=1, shard_size=1, shards=(b"x",)),
+            dict(data_shards=1, parity_shards=1, original_length=1, shard_size=1, shards=(b"x", b"y"), data_crc32=-1),
+            dict(data_shards=1, parity_shards=1, original_length=2, shard_size=1, shards=(b"x", b"y")),
+        ):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                FecShardSet(**kwargs)
+
+    def test_generator_cache_is_bounded_and_copied(self):
+        from holoneuralese.fec import _GEN_CACHE, _generator_matrix
+
+        _GEN_CACHE.clear()
+        for m in range(1, 140):
+            _generator_matrix(1, m)
+        self.assertLessEqual(len(_GEN_CACHE), 128)
+        matrix = _generator_matrix(4, 3)
+        matrix[0, 0] ^= 0xFF
+        self.assertNotEqual(int(_generator_matrix(4, 3)[0, 0]), int(matrix[0, 0]))
 
     def test_gf_matmul_matches_reference_and_fast_paths(self):
         from holoneuralese.fec import _gf_mat_mul, _selected_inverse
