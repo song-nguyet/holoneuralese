@@ -40,6 +40,7 @@ from .capsule import (
 from .fec import (
     encode_ntp_fec_shards,
     decode_fec_packets,
+    inspect_fec_packets,
 )
 
 TOOLS_SCHEMA: List[Dict[str, Any]] = [
@@ -291,6 +292,21 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
         },
     },
     {
+        "name": "holo_fec_inspect",
+        "description": "Inspect base64 NTF1/NTG1 FEC packets without reconstructing the payload: returns k/m/shard metadata, format, available/missing shard indices, corrupt count (with ignore_corrupt), and whether enough shards are present. Validates framing/CRC/metadata/duplicates like decode but does not verify reconstructed-data CRC. CRC32 is not authentication.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "packets": {
+                    "type": "array", "items": {"type": "string"},
+                    "minItems": 1, "maxItems": 255,
+                },
+                "ignore_corrupt": {"type": "boolean", "default": False},
+            },
+            "required": ["packets"],
+        },
+    },
+    {
         "name": "holo_memory_commit",
         "description": "Persist a role-value capsule and supplied labels to a local SQLite database for later retrieval.",
         "inputSchema": {
@@ -459,6 +475,7 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         "holo_diversity_frames": {"ntp_uri", "copies", "bits", "compress", "alternate_polarity"},
         "holo_fec_split": {"ntp_uri", "data_shards", "parity_shards", "bits", "compress", "shard_size", "shards_per_packet"},
         "holo_fec_join": {"packets", "ignore_corrupt"},
+        "holo_fec_inspect": {"packets", "ignore_corrupt"},
         "holo_memory_commit": {"session_id", "topic", "branches"},
         "holo_memory_recall": {"query_text", "role_to_unbind", "candidate_concepts", "top_k", "refine_passes", "session_id"},
         "holo_memory_merge": {"episode_ids"},
@@ -607,6 +624,15 @@ def _validate_tool_args(name: str, args: Any) -> Dict[str, Any]:
         ):
             raise ValueError("invalid shards_per_packet")
     elif name == "holo_fec_join":
+        arr("packets", min_len=1, max_len=255)
+        if any(
+            not isinstance(item, str) or not item or len(item) > 1_400_000
+            for item in args["packets"]
+        ):
+            raise ValueError("invalid packet string")
+        if "ignore_corrupt" in args and type(args["ignore_corrupt"]) is not bool:
+            raise ValueError("invalid flag")
+    elif name == "holo_fec_inspect":
         arr("packets", min_len=1, max_len=255)
         if any(
             not isinstance(item, str) or not item or len(item) > 1_400_000
@@ -1017,6 +1043,22 @@ def dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             "quantization": quantization,
             "compress": bool(compress),
         }
+
+    if name == "holo_fec_inspect":
+        raw_packets = args["packets"]
+        if not isinstance(raw_packets, list):
+            raise ValueError("packets must be a list")
+        packets = []
+        for item in raw_packets:
+            if not isinstance(item, str) or not item:
+                raise ValueError("packet must be a nonempty base64 string")
+            try:
+                packets.append(base64.b64decode(item, validate=True))
+            except (binascii.Error, ValueError) as exc:
+                raise ValueError("packet must be valid base64") from exc
+        return inspect_fec_packets(
+            packets, ignore_corrupt=args.get("ignore_corrupt", False)
+        )
 
     if name == "holo_fec_join":
         raw_packets = args["packets"]

@@ -184,6 +184,13 @@ holoneuralese fec-join --packet fec_packets/shard_000.ntf1 \
   `--shards-per-packet G` (G>1) emits grouped `NTG1` packets
   (`group_XXX.ntg1`) amortizing the 20 B header across G contiguous shards;
   `fec-join` auto-detects both formats.
+- `fec-inspect` reads repeated `--packet` files and reports metadata
+  (k/m, original length, shard size, data CRC, format NTF1/NTG1/mixed),
+  available/missing shard indices, corrupt packet count with
+  `--ignore-corrupt`, and whether at least `k` shards are present
+  (`recoverable`); it validates packet framing/CRC/metadata/duplicates like
+  decode but does not reconstruct the payload or verify reconstructed-data
+  CRC. MCP `holo_fec_inspect` exposes the same inspection on base64 packets.
 - `fec-join` reads one packet per repeated `--packet` path, reconstructs from
   any `>= k` valid shards, and writes URI/binary/binary-zlib output without
   re-quantizing (`normalize_ntp_bytes` / `ntp_bytes_to_uri` preserve the exact

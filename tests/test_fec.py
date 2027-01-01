@@ -30,6 +30,7 @@ from holoneuralese import (
     encode_ntp_fec_shards,
     encode_ntp_uri,
     erasure_recovery_probability,
+    inspect_fec_packets,
     normalize_ntp_bytes,
     ntp_bytes_to_uri,
     sample_unitary_codebook,
@@ -714,6 +715,118 @@ class TestReedSolomonFec(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_inspect_fec_packets_library_cli_and_mcp(self):
+        from holoneuralese.cli import fec_inspect_command, main as cli_main
+        from holoneuralese.mcp_server import handle_jsonrpc_request
+
+        data = bytes((i * 41 + 3) % 256 for i in range(180))
+        shards = encode_fec_shards(
+            data, data_shards=8, parity_shards=8, shard_size=25
+        )
+        singles = shards.packetize()
+        grouped = shards.packetize_grouped(4)
+        info = inspect_fec_packets(singles[:8])
+        self.assertEqual(info["packet_format"], "NTF1")
+        self.assertEqual(info["data_shards"], 8)
+        self.assertEqual(info["parity_shards"], 8)
+        self.assertEqual(info["original_length"], 180)
+        self.assertEqual(info["shard_size"], 25)
+        self.assertEqual(info["available_shards"], list(range(8)))
+        self.assertEqual(info["missing_shards"], list(range(8, 16)))
+        self.assertTrue(info["recoverable"])
+        self.assertEqual(info["minimum_more_shards"], 0)
+        partial = inspect_fec_packets(singles[:7])
+        self.assertFalse(partial["recoverable"])
+        self.assertEqual(partial["minimum_more_shards"], 1)
+        grouped_info = inspect_fec_packets(grouped)
+        self.assertEqual(grouped_info["packet_format"], "NTG1")
+        self.assertEqual(grouped_info["available_shards"], list(range(16)))
+        self.assertTrue(grouped_info["recoverable"])
+        mixed_info = inspect_fec_packets([singles[0], *grouped[1:]])
+        self.assertEqual(mixed_info["packet_format"], "mixed")
+        self.assertEqual(mixed_info["missing_shards"], [1, 2, 3])
+        self.assertTrue(mixed_info["recoverable"])
+
+        bad = bytearray(singles[0])
+        bad[20] ^= 1
+        with self.assertRaises(ValueError):
+            inspect_fec_packets([bytes(bad), *singles[1:8]])
+        tolerant = inspect_fec_packets(
+            [bytes(bad), *singles[1:8]], ignore_corrupt=True
+        )
+        self.assertEqual(tolerant["corrupt_packets"], 1)
+        self.assertEqual(tolerant["valid_packets"], 7)
+        self.assertEqual(tolerant["input_packets"], 8)
+        self.assertFalse(tolerant["recoverable"])
+        with self.assertRaises(ValueError):
+            inspect_fec_packets([singles[0], singles[0]])
+        for bad_arg in ([], "not-list", [123]):
+            with self.assertRaises(ValueError):
+                inspect_fec_packets(bad_arg)
+        with self.assertRaises(ValueError):
+            inspect_fec_packets(singles[:1], ignore_corrupt=1)
+
+        tmp = tempfile.mkdtemp(
+            prefix="fec_inspect_",
+            dir=os.environ.get("TMPDIR", tempfile.gettempdir()),
+        )
+        try:
+            paths = []
+            for idx, packet in enumerate(singles[:8]):
+                path = os.path.join(tmp, f"p{idx}.ntf1")
+                with open(path, "wb") as fh:
+                    fh.write(bytes(bad) if idx == 0 else packet)
+                paths.append(path)
+            argv = ["fec-inspect"]
+            for path in paths:
+                argv.extend(["--packet", path])
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                cli_main(argv + ["--ignore-corrupt"])
+            cli_out = json.loads(buf.getvalue())
+            self.assertEqual(cli_out["corrupt_packets"], 1)
+            self.assertEqual(cli_out["valid_packets"], 7)
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                cli_main(argv)
+            direct = fec_inspect_command(paths, ignore_corrupt=True)
+            self.assertEqual(direct["available_shard_count"], 7)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+        encoded = [base64.b64encode(p).decode("ascii") for p in singles[:8]]
+        encoded[0] = base64.b64encode(bytes(bad)).decode("ascii")
+        resp = handle_jsonrpc_request({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": "holo_fec_inspect", "arguments": {
+                "packets": encoded, "ignore_corrupt": True,
+            }},
+        })
+        payload = json.loads(resp["result"]["content"][0]["text"])
+        self.assertEqual(payload["corrupt_packets"], 1)
+        self.assertEqual(payload["valid_packets"], 7)
+        self.assertFalse(payload["recoverable"])
+        strict_resp = handle_jsonrpc_request({
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": {"name": "holo_fec_inspect", "arguments": {
+                "packets": encoded,
+            }},
+        })
+        self.assertIn("error", strict_resp)
+        for bad_packets in (["not***base64"], [], "not-a-list"):
+            err_resp = handle_jsonrpc_request({
+                "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                "params": {"name": "holo_fec_inspect", "arguments": {
+                    "packets": bad_packets,
+                }},
+            })
+            self.assertIn("error", err_resp)
+        listing = handle_jsonrpc_request({
+            "jsonrpc": "2.0", "id": 4, "method": "tools/list",
+        })
+        names = {t["name"] for t in listing["result"]["tools"]}
+        self.assertEqual(len(names), 18)
+        self.assertIn("holo_fec_inspect", names)
+
     def _join_frame(self, packet_paths):
         packets = []
         for path in packet_paths:
@@ -820,7 +933,7 @@ class TestReedSolomonFec(unittest.TestCase):
             "jsonrpc": "2.0", "id": 6, "method": "tools/list",
         })
         names = {t["name"] for t in listing["result"]["tools"]}
-        self.assertEqual(len(names), 17)
+        self.assertEqual(len(names), 18)
         self.assertIn("holo_fec_split", names)
         self.assertIn("holo_fec_join", names)
         self.assertIn("holo_diversity_frames", names)

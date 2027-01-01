@@ -209,7 +209,7 @@ class TestPolarityDiversity(unittest.TestCase):
                 "jsonrpc": "2.0", "id": 4, "method": "tools/list",
             })
             names = {t["name"] for t in listing["result"]["tools"]}
-            self.assertEqual(len(names), 17)
+            self.assertEqual(len(names), 18)
             self.assertIn("holo_diversity_frames", names)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
