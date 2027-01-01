@@ -155,6 +155,16 @@ success for `rs_8_8` G=4 is 0.9728 vs 0.9985 for 16 individual packets.
 Full tables and burst-model caveats: [`grouped FEC packets`](ntp_fec_grouped.md);
 raw rows `benchmarks/ntp_fec_grouped_results.jsonl`.
 
+## Authenticated transport composition
+
+`secure_fec.py` composes `AEADTransport` AES-256-GCM with this FEC codec:
+frames are sealed first, the envelope bytes are sharded, and the reconstructed
+envelope is authenticated/decrypted before NTP decoding. See
+[`secure FEC pipeline`](secure_fec_pipeline.md) and
+`benchmarks/secure_fec_pipeline_results.jsonl` for wire overhead (envelope
+~1.43–1.45× raw frame; secure packets 1.29–1.36× plain FEC) and tamper
+rejection tests. Per-shard CRC32 remains accidental-corruption detection only.
+
 ## CLI and MCP exposure
 
 The packet codec is available without writing Python:

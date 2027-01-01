@@ -132,7 +132,7 @@ holoneuralese memory-import --db mem2.sqlite --in episodes.jsonl
 holoneuralese memory-recall --db mem2.sqlite --query "jwt timeout" --top-k 3 --session-id s1
 holoneuralese memory-delete --db mem2.sqlite --episode-id 1
 
-# Run all 170 mathematical & MCP JSON-RPC unit tests
+# Run all 172 mathematical & MCP JSON-RPC unit tests
 python -m unittest discover -s tests -v
 
 # Build & benchmark zero-dependency Rust Radix-2 FFT engine
@@ -1337,6 +1337,22 @@ synthetic, not independent replication. Details:
 `benchmarks/ntp_fec_packets_results.jsonl`,
 `benchmarks/fec_speed_results.jsonl`,
 `benchmarks/ntp_fec_grouped_results.jsonl`.
+
+**Authenticated FEC pipeline (2027-01-01).** `encode_secure_fec_shards` /
+`decode_secure_fec_shards` and `encode_secure_ntp_fec_packets` /
+`decode_secure_ntp_fec_packets` seal the compressed NTP1 frame with
+`AEADTransport` AES-256-GCM before RS sharding, then verify/decrypt the
+reconstructed envelope **before** NTP decode. Wrong key/context and forged
+valid-FEC tampered ciphertexts raise `authentication failed`. Wire cost:
+AEAD envelope expands the g3 frame ~1.43–1.45× (K=48 637 B → 911 B envelope);
+secure individual packets are 1.29–1.36× plain FEC, grouped at G=4 remain
+0.75–0.81× rep3 for `rs_8_4`/`rs_16_8` (`rs_8_8` ~1.0×). All 20/20
+individual and grouped erasure patterns recovered exact capsule/metadata and
+forged encryption was rejected per cell (`benchmarks/secure_fec_pipeline.py`
+-> `secure_fec_pipeline_results.jsonl`,
+[`secure FEC pipeline`](docs/secure_fec_pipeline.md)). Requires the optional
+`[aead]` extra; nonces must be unique per key and replay policy remains
+caller-owned; owner-run synthetic, not independent replication.
 
 ## Binary NTP1 wire API (2026-12-30)
 

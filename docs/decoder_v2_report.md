@@ -391,6 +391,21 @@ rs_8_8 G=4 success is 0.9728 vs 0.9985 for 16 individual packets. CLI
 expose grouped packets. Synthetic independent packet-loss model only.
 Details: `docs/ntp_fec_grouped.md`.
 
+### 2.22 Authenticated AEAD + FEC pipeline
+
+`src/holoneuralese/secure_fec.py` composes `AEADTransport` (AES-256-GCM) with
+RS FEC: seal NTP1 frame -> shard UTF-8 envelope -> reconstruct any >= k shards
+-> authenticate/decrypt before NTP decode. `benchmarks/secure_fec_pipeline.py`
+-> `secure_fec_pipeline_results.jsonl` (d=1024/M=128, compressed g3, K in
+{16,48}, rs_8_4/rs_8_8/rs_16_8, 20 erasure patterns/cell): AEAD envelope
+expands frames ~1.43–1.45× (K=48 637→911 B); secure individual packets are
+1.29–1.36× plain FEC; grouped G=4 secure bytes are 0.75–0.81× rep3 for
+rs_8_4/rs_16_8 (rs_8_8 ~1.0×). All 20/20 individual and grouped erasure
+patterns recovered exact capsule/metadata; forged valid-FEC tampered
+ciphertexts and wrong key/context were rejected. Owner-run synthetic; replay
+handling and nonce management remain caller-owned. Details:
+`docs/secure_fec_pipeline.md`.
+
 ## 3. What is still not established
 
 1. **No real learned-embedding decoder study.** The text codebook uses hashed
