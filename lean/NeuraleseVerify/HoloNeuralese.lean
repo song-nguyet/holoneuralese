@@ -223,4 +223,32 @@ theorem rot_scale (c s t x y : Rat) :
   simp [rot]
   constructor <;> grind
 
+def zero4 : Vec4 := ⟨0, 0, 0, 0⟩
+
+def scale4 (c : Rat) (u : Vec4) : Vec4 := ⟨c*u.a0, c*u.a1, c*u.a2, c*u.a3⟩
+
+theorem conv4_zero_left (u : Vec4) : conv4 zero4 u = zero4 := by
+  cases u; simp [conv4, zero4]; grind
+
+theorem conv4_zero_right (u : Vec4) : conv4 u zero4 = zero4 := by
+  cases u; simp [conv4, zero4]; grind
+
+theorem conv4_scale_left (c : Rat) (u v : Vec4) :
+    conv4 (scale4 c u) v = scale4 c (conv4 u v) := by
+  cases u; cases v; simp [conv4, scale4]; grind
+
+theorem conv4_scale_right (c : Rat) (u v : Vec4) :
+    conv4 u (scale4 c v) = scale4 c (conv4 u v) := by
+  cases u; cases v; simp [conv4, scale4]; grind
+
+theorem normSq4_nonneg (u : Vec4) : 0 ≤ normSq4 u := by
+  cases u with
+  | mk a0 a1 a2 a3 =>
+    simp [normSq4]
+    have h0 := rat_sq_nonneg a0
+    have h1 := rat_sq_nonneg a1
+    have h2 := rat_sq_nonneg a2
+    have h3 := rat_sq_nonneg a3
+    grind
+
 end Neuralese.Holo
