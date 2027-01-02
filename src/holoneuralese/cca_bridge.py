@@ -23,7 +23,7 @@ import math
 from typing import Optional
 import numpy as np
 
-from .procrustes_bridge import _pad_and_normalize
+from .procrustes_bridge import _pad_and_normalize, _relative_sample_weights
 
 
 def _validate_rank(rank, max_rank: int) -> int:
@@ -53,7 +53,6 @@ def _validate_sample_weight(sample_weight, n: int):
         or weights.shape[0] != n
         or not np.all(np.isfinite(weights))
         or np.any(weights <= 0.0)
-        or float(np.sum(weights)) <= 0.0
     ):
         raise ValueError(
             "sample_weight must contain positive finite weights matching anchors"
@@ -137,6 +136,7 @@ class CCAHeterogeneousBridge:
             target_cov = (b_centered.T @ b_centered) / total
             cross_cov = (a_centered.T @ b_centered) / total
         else:
+            weights = _relative_sample_weights(weights)
             total = float(np.sum(weights))
             source_mean = (weights @ a_pad) / total
             target_mean = (weights @ b_pad) / total

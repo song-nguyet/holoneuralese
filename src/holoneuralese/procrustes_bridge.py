@@ -52,6 +52,11 @@ def _pad_and_normalize(x: np.ndarray, d_bus: int) -> np.ndarray:
     return out
 
 
+def _relative_sample_weights(weights: np.ndarray) -> np.ndarray:
+    """Rescale validated weights for this fit, including any trimmed subset."""
+    return weights / np.max(weights)
+
+
 @dataclass
 class ProcrustesHeterogeneousBridge:
     """
@@ -103,6 +108,8 @@ class ProcrustesHeterogeneousBridge:
 
     @classmethod
     def _fit_centered(cls, a_pad, b_pad, center, weights=None):
+        if weights is not None:
+            weights = _relative_sample_weights(weights)
         if not center:
             w = cls._orthogonal_fit(a_pad, b_pad, weights)
             return w, None, None, cls._map_aligned(
@@ -127,7 +134,6 @@ class ProcrustesHeterogeneousBridge:
             or weights.shape[0] != n
             or not np.all(np.isfinite(weights))
             or np.any(weights <= 0.0)
-            or float(np.sum(weights)) <= 0.0
         ):
             raise ValueError(
                 "sample_weight must contain positive finite weights matching anchors"
@@ -228,7 +234,7 @@ class ProcrustesHeterogeneousBridge:
         if weights is None:
             cos_mean = float(np.mean(cos_values))
         else:
-            cos_mean = float(np.average(cos_values, weights=weights))
+            cos_mean = float(np.average(cos_values, weights=_relative_sample_weights(weights)))
         return cls(
             d_sender=d_a,
             d_receiver=d_b,
