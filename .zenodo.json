@@ -1,9 +1,8 @@
 {
   "title": "HoloNeuralese: Unitary Fourier-Phase Thought Superposition, Byzantine Riemannian Swarm Consensus, and Tangent-Bundle Redaction",
-  "description": "<p>Unitary Fourier-phase holographic thought superposition, Byzantine-resilient Riemannian swarm consensus and an MCP server for multi-agent neuralese. Empirical measurement C09: alignment cosines are training-anchor fits; the held-out Procrustes curve is the honest generalization measure.</p>",
+  "description": "<p>Experimental structured vector-symbolic software for role-value retrieval, alignment of paired embeddings, and MCP tooling. Results are limited to the documented experimental conditions.</p>",
   "upload_type": "software",
-  "publication_date": "2026-12-14",
-  "version": "2.0.0",
+  "version": "2.2.0",
   "license": "MIT",
   "creators": [
     {
@@ -31,5 +30,5 @@
       "scheme": "url"
     }
   ],
-  "notes": "Part of the Neuralese Baseline 2026 (v5.0.0). Claim status: Empirical measurement C09. Alignment values 0.9162/0.9162/0.7101 are training-anchor fits, not held-out generalization. External independent reproductions: 0 as of 2026-12-16."
+  "notes": "The historical HoloNeuralese v2.0.0 archive is available at https://doi.org/10.5281/zenodo.25467742. That DOI does not identify v2.2.0."
 }

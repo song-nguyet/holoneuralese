@@ -3,7 +3,7 @@
 > 📖 **[HoloNeuralese Explained — full scientific explainer (EN/VI) / Giải thích khoa học đầy đủ song ngữ Anh–Việt](https://song-nguyet.github.io/holoneuralese/explained.html)**
 
 
-> **Zenodo DOI:** [`10.5281/zenodo.25467742`](https://doi.org/10.5281/zenodo.25467742) (record version `2.0.0`; archived from the archive-only patch release `v2.0.1`).
+> **Historical Zenodo DOI:** [`10.5281/zenodo.25467742`](https://doi.org/10.5281/zenodo.25467742) (record version `2.0.0`; archived from the archive-only patch release `v2.0.1`).
 
 <p align="center">
   <a href="https://github.com/song-nguyet/holoneuralese/actions"><img src="https://img.shields.io/github/actions/workflow/status/song-nguyet/holoneuralese/ci.yml?branch=main&label=Python%20%2B%20Rust%20CI" alt="CI Status" /></a>
@@ -38,6 +38,8 @@
 > **Balanced multi-domain CCA result:** on held-out SST-2/E5/K=32, a 256+256 Banking77/AG-News anchor mix scored 7.078% and beat the mean of the two single-source CCA fits by +1.352 pp (95% CI +0.641 to +2.102), below the +5 pp materiality threshold. It did not clearly beat AG-News-only CCA and stayed 78.734 pp below E5 self-space. See the [bilingual report](docs/cca_balanced_multidomain_lodo.md) and [locked protocol](docs/cca_balanced_multidomain_lodo_preregistration.md).
 
 ---
+
+See the [changelog](CHANGELOG.md) for changes staged for `v2.2.0`.
 
 ## Historical `v2.0.0` release notes — heterogeneous torus bus & compiled paper
 
@@ -159,7 +161,7 @@ cd rust && cargo test --release && cargo run --release
   }
 }
 ```
-Exposes **21 live MCP tools (`v2.1.0`)**:
+Exposes **21 live MCP tools (`v2.2.0`)**:
 - `holo_compose_capsule`, `holo_query_branch`, `holo_surgical_redact`, `holo_redact_codebook` *(single `role` or batch `roles`; experimental semantic-RFF option; codebook-guided redaction requires an authoritative codebook; redaction quality depends on codebook and target distribution and is not a safety guarantee)*, `holo_reconstruct` *(structural codebook projection; optional weight-preserving `fit_amplitudes` tradeoff documented in `docs/weight_preserving_reconstruction.md`)*
 - `holo_firewall_audit`, `holo_decode_all` (joint residual decoding of every role; optional `ntp_uris` + `diversity_method` mean/median repetition-diversity path and `energy_fallback_margin`), `holo_resonator_demo`
 - **Repetition / polarity diversity:** `holo_diversity_frames` *(encode an NTP URI as 1–64 `ntp1://` diversity copies, optional `alternate_polarity` for common-mode cancellation; pass `ntp_uris` to `holo_decode_all`)*

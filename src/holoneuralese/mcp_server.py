@@ -1321,7 +1321,7 @@ def handle_jsonrpc_request(req: Dict[str, Any]) -> Dict[str, Any]:
             "result": {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "holoneuralese-mcp", "version": "2.1.0"},
+                "serverInfo": {"name": "holoneuralese-mcp", "version": "2.2.0"},
             },
         }
     if method.startswith("notifications/"):
