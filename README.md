@@ -38,6 +38,7 @@
 > **Balanced multi-domain CCA result:** on held-out SST-2/E5/K=32, a 256+256 Banking77/AG-News anchor mix scored 7.078% and beat the mean of the two single-source CCA fits by +1.352 pp (95% CI +0.641 to +2.102), below the +5 pp materiality threshold. It did not clearly beat AG-News-only CCA and stayed 78.734 pp below E5 self-space. See the [bilingual report](docs/cca_balanced_multidomain_lodo.md) and [locked protocol](docs/cca_balanced_multidomain_lodo_preregistration.md).
 > **Real-embedding anchor-corruption result:** with 102/512 Banking77 pairs deliberately mismatched, CCA r=32 scored 38.734% at K=32 versus 25.125% for centered Procrustes (+13.609 pp, 95% CI +11.312 to +15.922; 48/50 replicates). CCA fell 42.516 pp from clean anchors and was 44.094 pp below E5 self-space. At 205 mismatches, the CCA advantage was +1.094 pp with a CI including zero. See the [bilingual report](docs/cca_real_anchor_corruption.md) and [locked protocol](docs/cca_real_anchor_corruption_preregistration.md).
 > **CCA shrinkage-sensitivity result:** on Banking77/E5/K=32, rho=.001 scored 55.719% versus 80.938% at the registered rho=.05 reference (−25.219 pp, 95% CI −27.641 to −22.766). At rho=1.0 the change was +4.031 pp, with CI +1.828 to +6.219 extending beyond the registered ±5 pp equivalence band. The planned stability rule failed; the five-rho score range was 31.016 pp. See the [bilingual report](docs/cca_shrinkage_sensitivity.md) and [locked protocol](docs/cca_shrinkage_sensitivity_preregistration.md).
+> **Next anchor-budget test (protocol locked 2027-01-02):** uses nested Banking77 anchor counts of 64, 128, 256, 512 and 1,024 for fixed-rank-32 CCA and Procrustes. The primary cell is Banking77/E5/K=32 with 256 anchors; target candidates stay fixed across all anchor counts. See the [bilingual preregistration](docs/cca_anchor_budget_preregistration.md); outcomes are not yet computed.
 
 ---
 
@@ -1271,6 +1272,10 @@ This preregistered stress test fit CCA r=32 and centered Procrustes at five Bank
 ## CCA covariance-shrinkage sensitivity (protocol locked 2027-01-02)
 
 This sensitivity study fit rank-32 CCA on the same 512 Banking77 anchors at five frozen covariance-shrinkage coefficients (`rho = 0.001, 0.01, 0.05, 0.25, 1.0`) and applied each map to shared candidates from Banking77, SST-2 and AG News. The primary ±5 pp equivalence rule failed: at Banking77/E5/K=32, rho=.001 scored **55.719%** versus **80.938%** at rho=.05 (−25.219 pp [95% CI −27.641, −22.766]); rho=1.0 changed the point estimate by **+4.031 pp** [1.828, 6.219], with its CI extending past +5 pp. The full five-rho range was **31.016 pp** on Banking77. All five settings still beat centered Procrustes on that pool at K=32. See the [bilingual result report](docs/cca_shrinkage_sensitivity.md), [locked protocol](docs/cca_shrinkage_sensitivity_preregistration.md), and [Science Lab JSONL](https://github.com/song-nguyet/holoneuralese-science/blob/main/benchmarks/cca_shrinkage_sensitivity_results.jsonl).
+
+## CCA paired-anchor budget (protocol locked 2027-01-02)
+
+The next preregistered sample-complexity study fits rank-32 CCA with 64, 128, 256, 512 and 1,024 nested Banking77 anchor pairs. Candidate IDs are fixed across anchor counts and evaluated on Banking77, SST-2 and AG News. The primary endpoint is CCA minus centered-forward Procrustes at Banking77/E5/K=32 with 256 anchors; the material-gain threshold is +5 pp. See the [bilingual protocol](docs/cca_anchor_budget_preregistration.md); outcomes are not yet computed.
 
 ## Space-link receiver: MAD winsorization + joint residual decode (2026-12-30)
 
