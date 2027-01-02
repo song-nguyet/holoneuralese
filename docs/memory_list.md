@@ -16,8 +16,10 @@ Date: 2027-01-01. Source: `src/holoneuralese/episodic_memory.py`,
 - CLI: `memory-list --db ... [--session-id ...] [--limit N] [--offset N]`
   and `memory-stats --db ...`.
 - MCP: `holo_memory_list` with optional `session_id`, `limit` (1-200),
-  `offset` (0-1,000,000); invalid args return JSON-RPC `-32602`. Total MCP
-  tools now 20.
+  `offset` (0-1,000,000); invalid args return JSON-RPC `-32602`.
+  `holo_memory_stats` takes an empty arguments object and returns
+  `EpisodicMemoryStore.stats()`; unknown/extra args return `-32602`.
+  Total MCP tools now 21.
 
 ## Notes and caveats
 

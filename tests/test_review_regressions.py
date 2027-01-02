@@ -141,8 +141,8 @@ class TestReviewRegressions(unittest.TestCase):
         self.assertIn(
             "Run all 212 mathematical & MCP JSON-RPC unit tests", readme
         )
-        self.assertIn("Exposes **20 live MCP tools (`v2.1.0`)**", readme)
-        self.assertIn("MCP%20Server-20%20Tools", readme)
+        self.assertIn("Exposes **21 live MCP tools (`v2.1.0`)**", readme)
+        self.assertIn("MCP%20Server-21%20Tools", readme)
 
 
 if __name__ == "__main__":

@@ -958,7 +958,7 @@ class TestReedSolomonFec(unittest.TestCase):
             "jsonrpc": "2.0", "id": 3, "method": "tools/list",
         })
         names = {t["name"] for t in listing["result"]["tools"]}
-        self.assertEqual(len(names), 20)
+        self.assertEqual(len(names), 21)
         self.assertIn("holo_fec_plan", names)
 
     def test_inspect_fec_packets_library_cli_and_mcp(self):
@@ -1070,7 +1070,7 @@ class TestReedSolomonFec(unittest.TestCase):
             "jsonrpc": "2.0", "id": 4, "method": "tools/list",
         })
         names = {t["name"] for t in listing["result"]["tools"]}
-        self.assertEqual(len(names), 20)
+        self.assertEqual(len(names), 21)
         self.assertIn("holo_fec_inspect", names)
 
     def _join_frame(self, packet_paths):
@@ -1179,7 +1179,7 @@ class TestReedSolomonFec(unittest.TestCase):
             "jsonrpc": "2.0", "id": 6, "method": "tools/list",
         })
         names = {t["name"] for t in listing["result"]["tools"]}
-        self.assertEqual(len(names), 20)
+        self.assertEqual(len(names), 21)
         self.assertIn("holo_fec_split", names)
         self.assertIn("holo_fec_join", names)
         self.assertIn("holo_diversity_frames", names)

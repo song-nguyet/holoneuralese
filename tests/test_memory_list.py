@@ -127,12 +127,32 @@ class TestMemoryListAndStats(unittest.TestCase):
                                    "arguments": bad_args},
                     })
                     self.assertIn("error", bad_resp)
+                stats_resp = handle_jsonrpc_request({
+                    "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+                    "params": {"name": "holo_memory_stats", "arguments": {}},
+                })
+                stats_payload = json.loads(
+                    stats_resp["result"]["content"][0]["text"]
+                )
+                self.assertEqual(stats_payload["dim"], 1024)
+                self.assertEqual(stats_payload["episodes"], 3)
+                self.assertEqual(stats_payload["sessions"], 2)
+                self.assertIsNotNone(stats_payload["earliest_created_at"])
+                for bad_args in ({"extra": 1}, {"dim": 128}):
+                    bad_resp = handle_jsonrpc_request({
+                        "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+                        "params": {"name": "holo_memory_stats",
+                                   "arguments": bad_args},
+                    })
+                    self.assertIn("error", bad_resp)
+                    self.assertEqual(bad_resp["error"]["code"], -32602)
                 listing = handle_jsonrpc_request({
                     "jsonrpc": "2.0", "id": 3, "method": "tools/list",
                 })
                 names = {t["name"] for t in listing["result"]["tools"]}
-                self.assertEqual(len(names), 20)
+                self.assertEqual(len(names), 21)
                 self.assertIn("holo_memory_list", names)
+                self.assertIn("holo_memory_stats", names)
             finally:
                 os.environ.pop("HOLONEURALESE_MEMORY_DB", None)
         finally:
