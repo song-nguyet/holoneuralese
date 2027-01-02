@@ -50,7 +50,7 @@ from .mcp_server import main as run_mcp_stdio
 
 def run_demo():
     dim = 1024
-    print("=== HOLONEURALESE v2.1.0 — ROLE-VALUE VECTOR DEMO ===")
+    print("=== HOLONEURALESE v2.2.0 — ROLE-VALUE VECTOR DEMO ===")
 
     # 1. Superimpose role-value branches into one 1024-D vector
     cap = HolographicThoughtCapsule(dim=dim)

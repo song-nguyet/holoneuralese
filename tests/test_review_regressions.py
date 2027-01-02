@@ -123,7 +123,7 @@ class TestReviewRegressions(unittest.TestCase):
         initialize = handle_jsonrpc_request(
             {"jsonrpc": "2.0", "id": 20, "method": "initialize"}
         )
-        self.assertEqual(holoneuralese.__version__, "2.1.0")
+        self.assertEqual(holoneuralese.__version__, "2.2.0")
         self.assertEqual(
             initialize["result"]["serverInfo"]["version"],
             holoneuralese.__version__,
@@ -133,15 +133,15 @@ class TestReviewRegressions(unittest.TestCase):
         cargo = (ROOT / "rust" / "Cargo.toml").read_text(encoding="utf-8")
         cargo_lock = (ROOT / "rust" / "Cargo.lock").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("HOLONEURALESE v2.1.0", cli)
-        self.assertIn('version = "2.1.0"', cargo)
+        self.assertIn("HOLONEURALESE v2.2.0", cli)
+        self.assertIn('version = "2.2.0"', cargo)
         self.assertIn(
-            'name = "holoneuralese-rs"\nversion = "2.1.0"', cargo_lock
+            'name = "holoneuralese-rs"\nversion = "2.2.0"', cargo_lock
         )
         self.assertIn(
             "Run all 212 mathematical & MCP JSON-RPC unit tests", readme
         )
-        self.assertIn("Exposes **21 live MCP tools (`v2.1.0`)**", readme)
+        self.assertIn("Exposes **21 live MCP tools (`v2.2.0`)**", readme)
         self.assertIn("MCP%20Server-21%20Tools", readme)
 
 

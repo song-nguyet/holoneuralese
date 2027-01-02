@@ -87,7 +87,7 @@ from .channel_robust import (
 from .aead_transport import AEADTransport, ReplayWindow, SqliteReplayWindow
 from .persistent_replay import PersistentSqliteReplayWindow
 
-__version__ = "2.1.0"
+__version__ = "2.2.0"
 __all__ = [
     "AuthenticatedCapsule",
     "project_quantized",
