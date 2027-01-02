@@ -301,6 +301,13 @@ def _run_replicate(
         POISON_SEED_BASE + POISON_SEED_STRIDE * replicate
     ).permutation(512)
     selections = _selections(replicate)
+    map_fits = []
+    for poison_count in POISON_COUNTS:
+        corrupted_receiver = _poisoned_receiver_anchors(
+            receiver_anchor, poison_order, poison_count,
+        )
+        fitted, rank, cca = _fit_maps(source_anchor, corrupted_receiver)
+        map_fits.append((poison_count, fitted, rank, cca))
     rows = []
 
     for target_dataset in DATASETS:
@@ -337,11 +344,7 @@ def _run_replicate(
                 "decoder_rows": decoder_rows,
             })
 
-        for poison_count in POISON_COUNTS:
-            corrupted_receiver = _poisoned_receiver_anchors(
-                receiver_anchor, poison_order, poison_count,
-            )
-            fitted, rank, cca = _fit_maps(source_anchor, corrupted_receiver)
+        for poison_count, fitted, rank, cca in map_fits:
             forward = _apply_map(minilm_candidate, fitted["minilm_centered_forward"])
             cca_sender = _apply_cca(
                 minilm_candidate, cca["source_mean"], cca["source_cca_basis"], 32,
